@@ -1,0 +1,107 @@
+/* =====================================================================
+ * Fingers on the picture of a session (phone, tablet): the gesture machine of touch-gestures.js decides, touch-ui.js shows ring and mark, this file does what the gesture says (click, drag, scroll, zoom of the
+ * view). Moved from JulOS (app.js, wireTouch and runGesture); the mouse of a computer stays with mouse.js. Modes: tablet (swipe scrolls, tap clicks, hold drags, longer hold = right click, pinch zooms the
+ * view), direct (the finger is the mouse) and pad (the finger moves the pointer like a touchpad). The settings are kept in this browser (docs/DECISIONS.md, 6).
+ * ===================================================================== */
+import { t } from './i18n.js';
+import { mouseState } from './mouse.js';
+import { padStep } from './touch-pointer.js';
+import { TouchGestures, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
+import { TouchUi, bindSurface } from './touch-ui.js';
+import { openTouchSettings } from './touch-settings.js';
+
+const STORE = 'rs.touch.v1';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function loadTouch(storage = localStorage) {
+  try { return normalizeTouch(JSON.parse(storage.getItem(STORE))); } catch { return normalizeTouch(null); }
+}
+
+/**
+ * @param {{stage: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, storage?: Storage}} o
+ */
+export function attachTouch(o) {
+  const storage = o.storage || localStorage;
+  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, pad = null, dragging = false, chain = Promise.resolve();
+  const wheel = new WheelAccum(scrollStep(cfg.scrollSpeed));
+  const g = new TouchGestures(cfg);
+  try { g.setOptions({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* the default */ }
+  const ui = new TouchUi(o.stage, () => cfg.vibrate);
+
+  const elOf = () => { const d = o.getDisplay(); return d ? d.getElement() : null; };
+  const send = (x, y, l = false, r = false) => { const c = o.getClient(); if (c && c.connected) c.sendMouseState(mouseState(x, y, l, false, r)); };
+  const remoteXY = (cx, cy) => { const e = elOf(), d = o.getDisplay(); return e && d ? toVm(cx, cy, e.getBoundingClientRect(), d.getScale() || 1, view.z) : { x: 0, y: 0 }; };
+  const padPoint = () => { const d = o.getDisplay(); if (!pad && d) pad = padStep(null, 0, 0, 1, d.getWidth(), d.getHeight()); return pad ? { ...pad } : { x: 0, y: 0 }; };
+  const bounds = () => {
+    const r = o.stage.getBoundingClientRect(), d = o.getDisplay(), s = d ? d.getScale() : 1;
+    return { stage: { w: r.width, h: r.height }, content: { w: d ? d.getWidth() * s : 0, h: d ? d.getHeight() * s : 0 }, base };
+  };
+  function applyView() {
+    const e = elOf(); if (!e) return;
+    if (view.z > 1) view = clampView(view, bounds());
+    e.style.transform = view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : '';
+    g.setOptions({ zoomed: view.z > 1, viewZoomed: view.z > 1 });
+  }
+  function resetView() { view = { ...VIEW_ONE }; applyView(); }
+  function setConfig(patch) {
+    cfg = normalizeTouch({ ...cfg, ...patch });
+    try { storage.setItem(STORE, JSON.stringify(cfg)); } catch { /* kept for this page only */ }
+    g.setConfig(cfg); wheel.step = scrollStep(cfg.scrollSpeed);
+    if (cfg.mode !== 'tablet' || cfg.pinch !== 'view') resetView();
+  }
+
+  async function exec(a) {
+    const c = o.getClient(); if (!c || !c.connected) return;
+    switch (a.type) {
+      case 'hover': { const q = remoteXY(a.x, a.y); send(q.x, q.y); break; }
+      case 'click': {
+        const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y), right = a.button === 'right';
+        send(q.x, q.y); await sleep(10); send(q.x, q.y, !right, right); await sleep(35); send(q.x, q.y); break;
+      }
+      case 'press': { const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y); send(q.x, q.y); send(q.x, q.y, true); dragging = true; break; }
+      case 'move':
+        if (a.where === 'pointer') { const d = o.getDisplay(); padPoint(); pad = padStep(pad, a.dx, a.dy, d ? d.getScale() : 1, d ? d.getWidth() : 0, d ? d.getHeight() : 0); send(pad.x, pad.y, dragging); }
+        else { const q = remoteXY(a.x, a.y); send(q.x, q.y, true); }
+        break;
+      case 'release': { const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y); send(q.x, q.y); dragging = false; break; }
+      case 'scroll': {
+        const d = o.getDisplay();
+        if (cfg.mode === 'tablet' && d) wheel.step = scrollStep(cfg.scrollSpeed, d.getScale() * view.z);
+        const n = wheel.add(a.dx, a.dy); if (!n.v && !n.h) break;
+        const q = remoteXY(a.x, a.y);
+        // one notch per message: the remote machine counts one notch for each, whatever the value (measured in JulOS)
+        for (let i = 0; i < Math.min(Math.abs(n.v), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, n.v > 0 ? -120 : 120, 0));
+        for (let i = 0; i < Math.min(Math.abs(n.h), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, 0, n.h > 0 ? 120 : -120));
+        break;
+      }
+      case 'zoomReset': resetView(); o.say(t('touch.zoomReset')); break;
+      default: break;                           // pinch (the size of the machine), log: not part of this move
+    }
+  }
+  function viewGesture(a) {
+    const r = o.stage.getBoundingClientRect(), b = bounds();
+    if (a.type === 'zoom') {
+      if (a.start || !zoomFrom) zoomFrom = { view: { ...view } };
+      view = zoomAbout(zoomFrom.view, a.ratio, { x: a.from.x - r.left, y: a.from.y - r.top }, { x: a.x - r.left, y: a.y - r.top }, b);
+    } else if (a.type === 'zoomEnd') { zoomFrom = null; if (view.z < 1.05) view = { ...VIEW_ONE }; }
+    else view = panView(view, a.dx, a.dy, b);
+    applyView();
+  }
+  const surface = bindSurface(o.stage, g, (acts) => {
+    for (const a of acts) {
+      ui.show(a);
+      if (a.type === 'zoom' || a.type === 'zoomEnd' || a.type === 'pan') { viewGesture(a); continue; }
+      chain = chain.then(() => exec(a)).catch(() => {});       // in order: a click takes 45 ms and a drag must not start before it
+    }
+  });
+
+  return {
+    config: () => cfg,
+    setConfig,
+    openSettings: () => openTouchSettings({ get: () => cfg, set: setConfig }),
+    /** The picture was fitted: the margins around it are the base of the view. */
+    fitted(x, y) { base = { x, y }; pad = null; applyView(); },
+    resetView,
+    destroy() { surface.dispose(); ui.dispose(); },
+  };
+}

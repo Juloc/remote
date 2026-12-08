@@ -15,6 +15,8 @@ import { readDeviceText, copyToDevice } from './clipperm.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError } from './login.js';
+import { attachTouch } from './touch-session.js';
+import { KeyRows } from './key-rows.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
@@ -37,6 +39,8 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null, soundBtn = null;
+  const touch = attachTouch({ stage: frame.stage, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
+  const coarse = matchMedia('(pointer: coarse)').matches;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
   const stageSize = () => { const r = frame.stage.getBoundingClientRect(); return { w: Math.max(400, Math.round(r.width)), h: Math.max(300, Math.round(r.height)) }; };
@@ -45,6 +49,7 @@ function RemoteSession(rootEl) {
   /* ---------- toolbar ---------- */
   frame.button(t('rs.js.cad'), () => chord('ctrl+alt+delete'), { icon: 'key' });
   frame.button(t('rs.js.keys'), toggleKeys, { icon: 'keyboard' });
+  if (coarse) frame.button(t('rs.js.touch'), () => touch.openSettings(), { icon: 'hand' });
   frame.button(t('rs.js.clipboard'), toggleClipboard, { icon: 'clipboard' });
   frame.button(t('rs.js.resolution'), toggleResolution, { icon: 'monitor' });
   frame.button(t('rs.js.quality') + ': ' + qualityOf(quality).label, (e) => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); e.currentTarget.textContent = t('rs.js.quality') + ': ' + qualityOf(quality).label; });
@@ -62,12 +67,7 @@ function RemoteSession(rootEl) {
   }
   function toggleKeys() {
     if (frame.panelOpen()) return frame.closePanel();
-    const box = el('div', 'rs-keys');
-    for (const [label, text] of [['Esc', 'esc'], ['Tab', 'tab'], ['Win', 'super'], ['Alt+Tab', 'alt+tab'], ['Alt+F4', 'alt+f4'], ['Strg+Umschalt+Esc', 'ctrl+shift+esc'], ['Strg+C', 'ctrl+c'], ['Strg+V', 'ctrl+v'], ['F5', 'f5']]) {
-      const b = el('button', 'rs-btn', label); b.type = 'button'; b.addEventListener('pointerdown', (e) => e.preventDefault()); b.addEventListener('click', () => chord(text)); box.append(b);
-    }
-    const kb = el('button', 'rs-btn', t('rs.js.device_keyboard')); kb.type = 'button'; kb.addEventListener('click', () => { frame.closePanel(); kbInput.focus(); }); box.append(kb);
-    frame.openPanel(box);
+    frame.openPanel(rows.root);
   }
   function toggleClipboard() {
     if (frame.panelOpen()) return frame.closePanel();
@@ -119,6 +119,18 @@ function RemoteSession(rootEl) {
   kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
   function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); } }
 
+  /* ---------- the key rows (keys, combos, hold keys, own keys; kept in this browser) ---------- */
+  const rows = new KeyRows({
+    kind: 'desktop', connId: spec.id, say: (text) => note(text),
+    down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
+    actions: {
+      keyboard: () => { frame.closePanel(); kbInput.focus(); },
+      pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
+      clip: () => { frame.closePanel(); toggleClipboard(); },
+      fullscreen: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); },
+    },
+  });
+
   /* ---------- the keyboard of a computer ---------- */
   frame.stage.addEventListener('keydown', (e) => {
     if (!client || !client.connected || e.isComposing) return;
@@ -135,7 +147,7 @@ function RemoteSession(rootEl) {
     e.preventDefault(); held.delete(e.code); client.sendKeyEvent(false, sym);
   });
   frame.stage.addEventListener('paste', (e) => { const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
-  frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); });
+  frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
   /* ---------- the picture ---------- */
@@ -149,6 +161,7 @@ function RemoteSession(rootEl) {
     e.style.transformOrigin = '0 0';
     e.style.marginLeft = Math.max(0, Math.round((r.width - w * scale) / 2)) + 'px';
     e.style.marginTop = Math.max(0, Math.round((r.height - h * scale) / 2)) + 'px';
+    touch.fitted(parseFloat(e.style.marginLeft) || 0, parseFloat(e.style.marginTop) || 0);
   }
   let sizeTimer = 0;
   function pushSize() {
@@ -161,7 +174,7 @@ function RemoteSession(rootEl) {
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) pushSize(); }).observe(frame.stage);
   document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); status.setActive(!document.hidden); });
-  addEventListener('pagehide', () => { if (client) client.disconnect(true); });
+  addEventListener('pagehide', () => { rows.releaseMods(); if (client) client.disconnect(true); });
 
   /* ---------- opening and keeping the session ---------- */
   async function start() {
@@ -209,7 +222,7 @@ function RemoteSession(rootEl) {
       if (client !== c) return;
       if (st === 3) { everConnected = true; resume.connected(); frame.hideMessage(); fit(); pushSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
-        resume.lost(); frame.message(t('rs.js.reconnecting'), [], true);
+        rows.releaseMods(); resume.lost(); frame.message(t('rs.js.reconnecting'), [], true);
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
         else frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
       }
