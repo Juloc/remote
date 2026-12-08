@@ -109,7 +109,7 @@ function toHex(css, fallback) {
 }
 function cssColor(el, names, fallback) {
   const probe = document.createElement('i');
-  probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden';
+  Object.assign(probe.style, { position: 'absolute', width: '0', height: '0', visibility: 'hidden' });         // property by property: the policy of the page allows no cssText (SEC-02)
   el.appendChild(probe);
   try {
     for (const n of names) {
@@ -494,7 +494,7 @@ export class TerminalView {
     catch {
       // Ohne Zwischenablage-Zugriff (kein HTTPS, Berechtigung): der alte Weg ueber ein verstecktes Textfeld
       const ta = Object.assign(document.createElement('textarea'), { value: text });
-      ta.style.cssText = 'position:fixed;opacity:0;left:-1000px';
+      Object.assign(ta.style, { position: 'fixed', opacity: '0', left: '-1000px' });
       document.body.appendChild(ta); ta.select();
       let ok = false; try { ok = document.execCommand('copy'); } catch { /* egal */ }
       ta.remove(); this.focus();
@@ -547,7 +547,7 @@ export class TerminalView {
   }
   pickFiles() {
     const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
-    input.style.cssText = 'position:fixed;left:-1000px;opacity:0';
+    Object.assign(input.style, { position: 'fixed', left: '-1000px', opacity: '0' });
     document.body.appendChild(input);
     input.addEventListener('change', () => { const files = [...input.files]; input.remove(); this._files(files); });
     input.addEventListener('cancel', () => input.remove());

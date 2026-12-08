@@ -28,7 +28,7 @@ export async function postTicket(body) {
     const resp = await fetch('/api/remote/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, signal: AbortSignal.timeout(10000), body: JSON.stringify(body) });
     const data = await resp.json().catch(() => ({}));
     if (resp.ok) return { ok: true, status: resp.status, data };
-    return { ok: false, status: resp.status, data, code: data && data.code, message: resp.status === 401 ? t('rs.js.session_ended') : bodyMsg(data, resp.status) };
+    return { ok: false, status: resp.status, data, code: data && data.error, message: resp.status === 401 ? t('rs.js.session_ended') : bodyMsg(data, resp.status) };
   } catch (e) {
     return { ok: false, status: 0, data: {}, message: e && (e.name === 'TimeoutError' || e.name === 'TypeError') ? t('app.errNoServer') : String(e && e.message || e) };
   }

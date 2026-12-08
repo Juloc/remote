@@ -40,3 +40,8 @@
 /settings/access-tokens
 /settings/access-tokens/new
 /settings/access-tokens/00000000-0000-7000-8000-0000000000e1/revoke
+# the connections: JulOS is not connected here, so each says so (the list of rows comes from JulOS and is tested with JulOS in memory)
+/connections/new?kind=rdp
+/connections/new?kind=ssh
+/settings
+/settings/remote

@@ -28,7 +28,8 @@ Built on the shared base of the app family. base version: **2.0.0-dev.27** (the 
 | `src/Remote/Data/Connections/` | Records: `Connection` (no secret), `StoredConnection` (with), `ConnectionInput` (checks itself), `ConnectionJson` (the vault entry `conn.<uuid>`, `v`). |
 | `src/Remote/Logic/Connections/` | `ConnectionBook`: list merged with the machines, save with version, delete, trust; `DoorErrors`. No database: the data is in JulOS. |
 | `src/Remote/Service/Connections/` | One class per operation (`ListConnections`, `ReadConnection`, `SaveConnection`, `DeleteConnection`, `ConfirmHostKey`, `RememberCertificate`), all execute, permission `remote.use`. |
-| `src/Remote/Pages/` | One class per page (`Settings/SettingsPage.cs`; the pages of the connections come next). |
+| `src/Remote/Pages/` | One class per page: `Connections/` (list, new, edit, delete, `ConnectionForm`), `Sessions/` (`SessionPage`, `TerminalPage`, the workspaces, with `SessionPage.js` / `TerminalPage.js` and the moved modules beside them, `SessionTexts`), `Settings/` (appearance, `RemoteSettingsPage`), `Home/` (`/` leads to `/connections`). |
+| `src/Remote/Service/Sessions/`, `Logic/Sessions/`, `Data/Sessions/` | `OpenSession` (the ticket), the kept sessions, `SessionDoors` (the two sockets and the clipboard download, listed in `RawDoors`), `SessionPlanner`, `SessionSettings` and the `SettingRule`s, `TrustWriter`. |
 | `src/Remote/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
 | `src/Remote/Integrations/` | `JulOs/` (the client of the vault, hosts and agent doors, and the finder of the key and the `sub`), `Display/` (RDP, VNC), `Ssh/`. |
 | `src/Remote/Texts/` | `de.txt` and `en.txt`: every text a person reads. |

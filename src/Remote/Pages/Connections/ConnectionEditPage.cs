@@ -40,7 +40,7 @@ public sealed class ConnectionEditPage(ReadConnection read, ListConnections list
     {
         if (_row is null) return;
         var c = _row.Connection;
-        page.TitleOf(c.Name).Back("/connections");
+        page.TitleOf(c.Name).Back("/connections").Layout("narrow stack");
         page.Add(new El(Tag.Div,
             new LinkButton("/session/" + c.Id, "rs.open", ButtonKind.Primary) { IconName = Ic.Monitor },
             new LinkButton($"/connections/{c.Id}/delete", "rs.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("form-actions"));

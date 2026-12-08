@@ -72,11 +72,11 @@ export function serverMsg(text) {
 }
 
 /**
- * The message of a failed call of the app's own doors (the JSON of the base: { code, message }): the text of the code when there is one (<c>err.&lt;code&gt;</c> of the app's texts),
+ * The message of a failed call of the app's own doors (the JSON of the base: { error: the code, message }): the text of the code when there is one (<c>err.&lt;code&gt;</c> of the app's texts),
  * else the English message of the server, else a general one. A code is never shown raw.
  */
 export function bodyMsg(body, status) {
-  const code = body && typeof body.code === 'string' ? body.code : '';
+  const code = body && typeof body.error === 'string' ? body.error : '';
   const known = code ? t('rs.err.' + code) : '';
   if (known) return known;
   const text = body && typeof body.message === 'string' ? body.message : '';
