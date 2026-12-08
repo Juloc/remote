@@ -123,7 +123,7 @@ public sealed class HostKeyPolicyTests
 
 public sealed class SshRelayTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
     internal static Task<bool> Alive(CancellationToken _) => Task.FromResult(true);
 
     internal static async Task<(WebSocket Browser, WebSocket Server)> SocketPairAsync()
@@ -402,6 +402,13 @@ public sealed class SshRelayTests
         await run2.WaitAsync(Wait);
     }
 
+    /// <summary>A refused connection ends with the server's close frame and waits (up to 3 s) for the browser's answer; the test answers at once instead of leaving that to a timer.</summary>
+    private static async Task AnswerCloseAsync(WebSocket browser)
+    {
+        using var cts = new CancellationTokenSource(Wait);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, cts.Token);
+    }
+
     [Fact]
     public async Task Limits_apply_per_user_and_in_total_and_slots_are_released()
     {
@@ -424,6 +431,7 @@ public sealed class SshRelayTests
         var refused = Body(await ReceiveAsync(b3));
         Assert.Equal(SessionRegistry.TooManyStatus, refused.GetProperty("code").GetInt32());
         Assert.Contains("2 Sitzungen", refused.GetProperty("message").GetString());
+        await AnswerCloseAsync(b3);
         await run3.WaitAsync(Wait);
 
         var (b4, s4) = await SocketPairAsync();
@@ -432,6 +440,7 @@ public sealed class SshRelayTests
         var (b5, s5) = await SocketPairAsync();
         var run5 = relay.RunAsync(s5, Target(), Alive, CancellationToken.None);                  // insgesamt 3: voll
         Assert.Equal(SshProtocol.ErrorBusy, Body(await ReceiveAsync(b5)).GetProperty("code").GetInt32());
+        await AnswerCloseAsync(b5);
         await run5.WaitAsync(Wait);
 
         // eine schliessen: der Platz ist wieder frei

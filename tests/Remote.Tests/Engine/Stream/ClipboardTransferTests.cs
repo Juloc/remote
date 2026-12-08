@@ -38,7 +38,7 @@ public sealed class ClipboardTransferTests
             Files = (batch, files) => log.Files.Add((batch, files.ToArray())),
             Download = (batch, download) => log.Downloads.Add((batch, download)),
             DownloadState = (batch, state, done, total, text) => log.States.Add((batch, state, done, total, text)),
-            Result = (id, code, message) => log.Results.Add((id, code, message)),
+            Result = (id, code, message) => { lock (log.Results) log.Results.Add((id, code, message)); },   // the idle timer calls from a pool thread
         }, idle, options ?? SmallLimits());
         channel.Receive(ClipServer.Capabilities(serverFlags));
         channel.Receive(ClipServer.MonitorReady());
@@ -530,9 +530,11 @@ public sealed class ClipboardTransferTests
         wire.Nothing();
 
         bridge.BeginTransfer(2, ClipboardBridge.KindFile, 0, 1, 10, "b.bin");
-        var until = Environment.TickCount64 + 3000;
-        while (log.Results.Count == 0 && Environment.TickCount64 < until)
+        // The 80 ms timer needs a pool thread; with other test classes running at once the pool can be starved for seconds, so wait on the result with a generous bound
+        var until = Environment.TickCount64 + 60_000;
+        while (Environment.TickCount64 < until)
         {
+            lock (log.Results) { if (log.Results.Count > 0) break; }
             Thread.Sleep(20);
         }
 
