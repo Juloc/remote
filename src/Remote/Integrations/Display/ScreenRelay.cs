@@ -21,7 +21,7 @@ namespace Remote.Integrations.Display;
 /// Ende des fernen Rechners, ein Ablosen im selben Slot, eine abgemeldete App-Sitzung und der Ablauf beenden sie wirklich. Ohne <paramref name="keep"/>
 /// (null oder 0) endet sie mit dem WebSocket wie frueher.
 /// </summary>
-public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null) : IDisposable
+public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null, TimeProvider? time = null) : IDisposable
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
 
@@ -45,6 +45,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public const int ErrorEndedElsewhere = 779;
 
     private const int ReceiveBuffer = 256;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;     // CODE-05
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry(int.MaxValue);   // ohne Angabe (Tests): keine Obergrenze, aber Ablosen je Slot
     private readonly Dictionary<string, Live> _kept = [];
@@ -161,7 +162,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         var target = new ScreenTarget(new Rdp.RdpOptions { Host = "test" }, Info: info);
         var live = new Live
         {
-            Token = NewToken(), Owner = owner, Stream = new ScreenStream(target.Options, 16_000, log), Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64,
+            Token = NewToken(), Owner = owner, Stream = new ScreenStream(target.Options, 16_000, log), Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _time.GetUtcNow(),
             Run = run ?? Task.Delay(Timeout.Infinite, stop.Token), Handle = NewHandle(), AppSession = appSession, Info = info, Alive = alive ?? (_ => Task.FromResult(true)),
         };
         lock (_keptGate)
@@ -265,7 +266,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         public required string Handle;                      // oeffentlich: steht in der Liste und im Ticket zum Nehmen, oeffnet allein nichts
         public Guid AppSession;                             // die App-Sitzung, die die Sitzung zuletzt hatte (Guid.Empty: unbekannt)
         public KeptInfo? Info;
-        public DateTimeOffset StartedAt = DateTimeOffset.UtcNow;
+        public required DateTimeOffset StartedAt;
         public DateTimeOffset? DetachedSince;               // unter Gate; null solange ein Browser dran ist
         public Func<CancellationToken, Task<bool>> Alive = _ => Task.FromResult(true);
 
@@ -308,7 +309,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         log.LogInformation("Bildschirm-Verbindung offen ({Protocol}; der Browser kann {Codecs})", target.Vnc is null ? "RDP" : "VNC", clientCodecs);
         var live = new Live
         {
-            Token = NewToken(), Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64,
+            Token = NewToken(), Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _time.GetUtcNow(),
             Run = stream.RunAsync(stop.Token), Alive = sessionAlive, Handle = NewHandle(), AppSession = appSession, Info = target.Info,
         };
         if (Keep is not null)
@@ -657,7 +658,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         lock (live.Gate)
         {
             live.Detached = true;
-            live.DetachedSince = DateTimeOffset.UtcNow;
+            live.DetachedSince = _time.GetUtcNow();
             live.Waiting = waiting;
             live.Drain = DrainAsync(live.Stream, waiting.Token);
         }

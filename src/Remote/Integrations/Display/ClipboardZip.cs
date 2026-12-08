@@ -19,6 +19,7 @@ public sealed class ClipboardZipWriter
     private sealed record Entry(string Name, uint Crc, long CompressedSize, long Size, long Offset, bool IsDirectory, bool Zip64, ushort Time, ushort Date);
 
     private readonly Stream _out;
+    private readonly TimeProvider _clock;
     private readonly List<Entry> _entries = [];
     private long _position;
     private bool _finished;
@@ -30,9 +31,10 @@ public sealed class ClipboardZipWriter
     private bool _zip64;
     private ushort _time, _date;
 
-    public ClipboardZipWriter(Stream output)
+    public ClipboardZipWriter(Stream output, TimeProvider? clock = null)
     {
         _out = output;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Die Anzahl der Eintraege bisher.</summary>
@@ -177,9 +179,9 @@ public sealed class ClipboardZipWriter
         _position += data.Length;
     }
 
-    private static (ushort Time, ushort Date) Dos(DateTime? time)
+    private (ushort Time, ushort Date) Dos(DateTime? time)
     {
-        var t = time ?? DateTime.UtcNow;
+        var t = time ?? _clock.GetUtcNow().UtcDateTime;
         if (t.Year < 1980)
         {
             t = new DateTime(1980, 1, 1, 0, 0, 0, DateTimeKind.Utc);

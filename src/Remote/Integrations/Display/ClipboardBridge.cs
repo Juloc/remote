@@ -256,7 +256,7 @@ public sealed class ClipboardBridge : IDisposable
     }
 
     /// <summary>Raeumt Ablageordner weg, die ein abgestuerzter Server zurueckgelassen hat (aelter als 12 Stunden). Wird beim Start einmal gerufen.</summary>
-    public static void SweepOld(string root)
+    public static void SweepOld(string root, TimeProvider? time = null)
     {
         try
         {
@@ -267,7 +267,7 @@ public sealed class ClipboardBridge : IDisposable
 
             foreach (var dir in Directory.EnumerateDirectories(root))
             {
-                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromHours(12))
+                if ((time ?? TimeProvider.System).GetUtcNow().UtcDateTime - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromHours(12))
                 {
                     try { Directory.Delete(dir, true); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* naechstes Mal */ }

@@ -239,13 +239,13 @@ public sealed class SshLaunchTests
         return (dir, dir);
     }
 
-    private static async Task<(string Out, int Code)> RunShAsync(string dir, string line, string path = "")
+    private static async Task<(string Out, int Code)> RunShAsync(string dir, string line, string path = "", string? shell = null)
     {
         var psi = new ProcessStartInfo("/bin/sh") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = "/" };
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add(line);
         psi.Environment["HOME"] = dir;
         psi.Environment["PATH"] = path.Length > 0 ? path : dir + ":/usr/bin:/bin";
-        psi.Environment.Remove("SHELL");
+        if (shell is null) psi.Environment.Remove("SHELL"); else psi.Environment["SHELL"] = shell;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
@@ -313,8 +313,14 @@ public sealed class SshLaunchTests
             var l = new SshLaunch("claude", "~/work", true, "");
             Assert.Equal("julos-probe prog=1 dir=1 tmux=1", Out((await RunShAsync(dir, SshLaunchRules.ProbeCommand(l))).Out));
             // Programm fehlt (PATH ohne die Attrappe), Verzeichnis fehlt; ob tmux fehlt, haengt vom Rechner ab (Login-Shells erweitern den PATH), darum nicht geprueft
+            // the probe asks a login shell as its second try, and a login shell of THIS machine may add a program to its PATH (a developer's machine has claude): the stand-in shell below is no login shell
             var bare = "/usr/bin:/bin";
-            Assert.StartsWith("julos-probe prog=0 dir=1 tmux=", Out((await RunShAsync(dir, SshLaunchRules.ProbeCommand(l), bare)).Out));
+            var plain = Path.Combine(dir, "plainsh");
+            File.WriteAllText(plain, "#!/bin/sh\nshift\nexec /bin/sh -c \"$@\"\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(plain, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var withoutPath = Path.Combine(dir, "empty");
+            Directory.CreateDirectory(withoutPath);
+            Assert.StartsWith("julos-probe prog=0 dir=1 tmux=", Out((await RunShAsync(dir, SshLaunchRules.ProbeCommand(l), withoutPath + ":/bin", plain)).Out));
             Assert.Equal("julos-probe prog=1 dir=0 tmux=1", Out((await RunShAsync(dir, SshLaunchRules.ProbeCommand(l with { WorkDir = "~/gibt/es/nicht" }))).Out));
             // nur was gebraucht wird, wird geprueft: eine blanke Shell mit Verzeichnis fragt weder nach einem Programm noch nach tmux
             Assert.Equal("julos-probe prog=1 dir=1 tmux=1", Out((await RunShAsync(dir, SshLaunchRules.ProbeCommand(new SshLaunch("shell", "~/work", false, "")), bare)).Out));

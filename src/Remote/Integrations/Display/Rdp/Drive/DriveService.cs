@@ -62,10 +62,12 @@ public sealed class DriveService : IDisposable
     private readonly Dictionary<uint, Item> _items = [];
     private Task? _worker;
     private uint _nextId;
+    private readonly TimeProvider _time;       // CODE-05
     private int _disposed;
 
-    public DriveService(SharedDrive drive, uint deviceId, Action<byte[]> send, Action<string>? log = null)
+    public DriveService(SharedDrive drive, uint deviceId, Action<byte[]> send, Action<string>? log = null, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         ArgumentNullException.ThrowIfNull(drive);
         _drive = drive;
         _jail = DriveJail.TryCreate(drive.Root, out var error) ?? throw new ArgumentException(error.Length == 0 ? "Keine Wurzel fuer das Laufwerk." : error, nameof(drive));
@@ -992,7 +994,7 @@ public sealed class DriveService : IDisposable
             {
                 DateTime created;
                 try { created = Directory.GetCreationTimeUtc(_jail.Root); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { created = DateTime.UtcNow; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { created = _time.GetUtcNow().UtcDateTime; }
                 var serial = (uint)_jail.Root.Aggregate(17, (h, c) => unchecked(h * 31 + c));
                 data = new ByteWriter(18 + label.Length).U64(FileTime(created)).U32(serial).U32((uint)label.Length).U8(0).U8(0).Bytes(label).ToArray();
                 break;
