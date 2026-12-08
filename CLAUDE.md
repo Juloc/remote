@@ -25,14 +25,14 @@ Built on the shared base of the app family. base version: **2.0.0-dev.27** (the 
 | Where | What |
 |---|---|
 | `src/Remote/RemoteHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/Remote/Data/Items/` | Records: parameters, inputs, rows, one folder per topic. An input checks itself. |
-| `src/Remote/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
-| `src/Remote/Service/Items/` | One class per operation (area, operation, permission). The example feature's services; replace them by what the app is for and keep the pattern. |
-| `src/Remote/Pages/Items/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
+| `src/Remote/Data/Connections/` | Records: `Connection` (no secret), `StoredConnection` (with), `ConnectionInput` (checks itself), `ConnectionJson` (the vault entry `conn.<uuid>`, `v`). |
+| `src/Remote/Logic/Connections/` | `ConnectionBook`: list merged with the machines, save with version, delete, trust; `DoorErrors`. No database: the data is in JulOS. |
+| `src/Remote/Service/Connections/` | One class per operation (`ListConnections`, `ReadConnection`, `SaveConnection`, `DeleteConnection`, `ConfirmHostKey`, `RememberCertificate`), all execute, permission `remote.use`. |
+| `src/Remote/Pages/` | One class per page (`Settings/SettingsPage.cs`; the pages of the connections come next). |
 | `src/Remote/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
-| `src/Remote/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
+| `src/Remote/Integrations/` | `JulOs/` (the client of the vault, hosts and agent doors, and the finder of the key and the `sub`), `Display/` (RDP, VNC), `Ssh/`. |
 | `src/Remote/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
-| `src/Remote/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
+| `src/Remote/Migrations/` | None: connections live in the JulOS vault (docs/DECISIONS.md 4). |
 | `src/Remote/Assets/` | `app.css`: the accent and what is special to this app. |
 | `tests/Remote.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
