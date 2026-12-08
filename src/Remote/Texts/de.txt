@@ -427,7 +427,7 @@ rs.o.term.tipstep1 = Tippe unten auf „Adresse öffnen“. Die Anmeldeseite öf
 rs.o.term.tipstep2 = Melde dich dort an und kopiere den Code, der danach erscheint.
 rs.o.term.tipstep3 = Komm zurück, tippe in der Eingabeleiste auf „Einfügen“ und dann auf „Senden“.
 rs.o.term.tiptitle = So meldest du dich bei {name} an
-err.julos.missing = JulOS ist nicht verbunden. Melde dich über JulOS an und verbinde JulOS dann in den Einstellungen (Einstellungen, Verbinden, als andere App, mit den Rechten vault, hosts und agent).
+err.julos.missing = JulOS ist nicht verbunden. Melde dich über JulOS an und verbinde JulOS dann in den Einstellungen (Einstellungen, Verbinden, mit den Rechten vault, hosts und agent).
 err.julos.scope = JulOS ist ohne das Recht „vault“ verbunden. Verbinde es in den Einstellungen neu und frage vault, hosts und agent an.
 err.julos.denied = JulOS nimmt den Schlüssel dieser App nicht mehr an. Verbinde JulOS in den Einstellungen neu.
 err.julos.unknown_person = JulOS kennt dich nicht. Melde dich über JulOS an.
@@ -443,3 +443,7 @@ err.connections.trust_kind = Diese Art Verbindung hat nichts, dem man so vertrau
 err.agent.none = Dieser Rechner hat keinen Agenten.
 err.agent.offline = Der Agent dieses Rechners ist gerade nicht verbunden.
 err.agent.timeout = Der Agent hat nicht rechtzeitig geantwortet.
+# the extra rights this app asks of JulOS on the connect page (BaseAppOptions.HubScopes)
+linkto.want.vault = Zugriff auf deinen Tresor (Verbindungen und ihre Logins)
+linkto.want.hosts = Die Liste deiner Rechner
+linkto.want.agent = Anfragen an die Agenten deiner Rechner

@@ -427,7 +427,7 @@ rs.o.term.tipstep1 = Tap “Open address” below. The sign-in page opens in the
 rs.o.term.tipstep2 = Sign in there and copy the code that appears afterwards.
 rs.o.term.tipstep3 = Come back, tap “Paste” in the input bar and then “Send”.
 rs.o.term.tiptitle = How to sign in to {name}
-err.julos.missing = JulOS is not connected. Sign in through JulOS, then connect JulOS in the settings (Settings, Connect, as another app, with the rights vault, hosts and agent).
+err.julos.missing = JulOS is not connected. Sign in through JulOS, then connect JulOS in the settings (Settings, Connect, with the rights vault, hosts and agent).
 err.julos.scope = JulOS is connected without the right "vault". Connect it again in the settings and ask for vault, hosts and agent.
 err.julos.denied = JulOS does not accept this app's key any more. Connect JulOS again in the settings.
 err.julos.unknown_person = JulOS does not know you. Sign in through JulOS.
@@ -443,3 +443,7 @@ err.connections.trust_kind = This kind of connection has nothing to trust in thi
 err.agent.none = This machine has no agent.
 err.agent.offline = The agent of this machine is not connected right now.
 err.agent.timeout = The agent did not answer in time.
+# the extra rights this app asks of JulOS on the connect page (BaseAppOptions.HubScopes)
+linkto.want.vault = Access to your vault (the connections and their logins)
+linkto.want.hosts = The list of your machines
+linkto.want.agent = Requests to the agents of your machines

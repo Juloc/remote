@@ -228,4 +228,10 @@ public class ConnectionBookTests
         var ok = JulOsLink.From("sub-1", new AppConnection("https://julos.example.com", "https://julos.example.com", "k", ["vault", "hosts"])).Value;
         Assert.Equal(("sub-1", true, false), (ok.Sub, ok.Has("hosts"), ok.Has("agent")));
     }
+
+    [Fact]
+    public void The_app_asks_the_hub_for_the_three_rights_of_JulOS()
+    {
+        Assert.Equal(["vault", "hosts", "agent"], RemoteHost.Options.HubScopes);
+    }
 }

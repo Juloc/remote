@@ -14,7 +14,7 @@ Last update: slice C (pages and sessions in the browser). Branch `claude/project
 
 ## How the person gets to JulOS
 
-The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects JulOS at `/settings/connect` **as another app** with the rights `vault`, `hosts`, `agent` (the base keeps the key sealed; `AppConnections.GetAsync(origin)` opens it). Missing either: `julos.missing`. Right `vault` absent: `julos.scope`. Without `hosts` the list still works, with no machines.
+The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects JulOS at `/settings/connect` as the hub, with the extra rights `vault`, `hosts`, `agent` that the app declares in `HubScopes` (base 2.0.0-dev.28, decision 416). `JulOsLink` finds the row of kind hub, and `AppConnections.GetAsync(its origin)` opens the one key with the granted rights. Missing either: `julos.missing`. Right `vault` absent: `julos.scope`. Without `hosts` the list still works, with no machines.
 
 ## Not verified / open
 
@@ -23,5 +23,4 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Base ask: vendored scripts (xterm) live as page files named by file name only (`assets/p/<name>`); a base way for a vendored library would be cleaner.
 - Not ported: touch gestures, custom key rows, file transfer UI, MCP/AI parts (docs/IDEAS.md).
 - The SSH engine takes a password only; a private key and passphrase are stored and validated, not yet used.
-- The connect page lists hub scopes `ai`, `signin`, `notify`; JulOS's rights `vault`, `hosts`, `agent` are asked as kind `app` today (see the base sync: `HubScopes`).
 - `check.sh --quick`: file rules green; the tests step needs Docker (not here), so the whole test project was run by hand.

@@ -26,7 +26,7 @@ docker compose logs app
 ```
 
 Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account
-(password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Then connect JulOS in Settings, Connect, as another app with the rights `vault`, `hosts` and `agent`.
+(password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Then connect JulOS in Settings, Connect: one connection to JulOS as the hub, with the rights `vault`, `hosts` and `agent` ticked.
 
 For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies). The desktop picture needs HTTPS (or localhost) in the browser.
 

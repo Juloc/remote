@@ -29,6 +29,7 @@ public static class RemoteHost
         Description = new Localized("Remote desktop (RDP, VNC) and terminal (SSH) for your machines.", "Fernzugriff auf Desktop (RDP, VNC) und Terminal (SSH) für deine Rechner."),
         Icon = "monitor",
         Settings = SessionSettingRules.All,
+        HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
         RawDoors = SessionDoors.Raw,
         // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
