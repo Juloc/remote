@@ -74,10 +74,10 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
         var list = new List<HostRow>();
         foreach (var h in array)
         {
-            if (h is null || !Guid.TryParse(h["id"]?.GetValue<string>(), out var id)) continue;
+            if (h is null || !Guid.TryParse(Text(h["id"]), out var id)) continue;
             HostAgent? agent = null;
             if (h["agent"] is JsonObject a)
-                agent = new HostAgent(a["online"]?.GetValue<bool>() ?? false, Text(a["version"]), Text(a["platform"]), Text(a["kind"]),
+                agent = new HostAgent(a["online"] is JsonValue on && on.TryGetValue<bool>(out var online) && online, Text(a["version"]), Text(a["platform"]), Text(a["kind"]),
                     a["caps"] is JsonArray caps ? [.. caps.Select(Text).OfType<string>()] : [], Date(a["lastSeen"]));
             list.Add(new HostRow(id, Text(h["name"]) ?? "", Text(h["hostname"]), Text(h["os"]), agent));
         }
@@ -100,7 +100,7 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
     /// <summary>One call: the failure (null when it worked) and the answer's JSON. Never throws for the network, a status or a body; a cancellation of the caller is rethrown.</summary>
     private async Task<(Failed? Failure, JsonNode? Body)> SendAsync(JulOsAccess access, HttpMethod method, string path, string? json, long? ifMatch, int maxBytes, TimeSpan timeout, CancellationToken ct)
     {
-        if (!Uri.TryCreate(access.BaseUrl.TrimEnd('/') + path, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http") || !HeaderValueOk(access.Key) || !HeaderValueOk(access.Sub))
+        if (!Uri.TryCreate(access.BaseUrl.TrimEnd('/') + path, UriKind.Absolute, out var uri) || !TransportOk(uri) || !HeaderValueOk(access.Key) || !HeaderValueOk(access.Sub))
             return (new Failed(DoorFailure.BadExchange, "bad_request", null), null);
         using var request = new HttpRequestMessage(method, uri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access.Key);
@@ -168,6 +168,9 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
 
     [GeneratedRegex(@"^[a-z0-9_.-]+$")]
     private static partial Regex CodeText();
+
+    /// <summary>The key travels in a header, so JulOS is reached over HTTPS; plain HTTP only to this machine (a test stack on localhost).</summary>
+    internal static bool TransportOk(Uri uri) => uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
 
     /// <summary>A header value of ours: printable ASCII only, so nothing can add a line to the request.</summary>
     internal static bool HeaderValueOk(string value) => value.Length is > 0 and <= 512 && value.All(c => c is >= ' ' and <= '~');
