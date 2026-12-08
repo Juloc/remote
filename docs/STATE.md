@@ -32,3 +32,8 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Base ask: vendored scripts (xterm) live as page files named by file name only (`assets/p/<name>`); a base way for a vendored library would be cleaner.
 - Not ported: MCP/AI parts, the rest in docs/IDEAS.md.
 - `check.sh --quick`: file rules green; the tests step needs Docker (not here), so the whole test project was run by hand.
+
+## Stopped 2026-12-08 (owner's "stop")
+- Work halted on the owner's word. PR #2 (branch `claude/project-thread-7sqg6w` -> `dev`) holds slices A to D.
+- CI on the PR's head (5e2ed13) was red on two timing tests (`SshRelayTests.Limits_apply_per_user...`, `ClipboardTransferTests.A_cancelled_transfer...`). Commit 602a1be fixes them in the tests (answer the close handshake, longer bounds, a lock on the shared list); local full run 1772 passed twice. Not pushed yet.
+- Next when work resumes: push, watch CI, then a real check on the dev machine (Docker, real RDP/VNC/SSH, phone).
