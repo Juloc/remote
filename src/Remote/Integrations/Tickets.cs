@@ -12,25 +12,26 @@ public class Tickets<T>(TimeProvider time) where T : class
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(30);
     public const int MaxPerUser = 20;
 
-    private sealed record Entry(Guid UserId, T Payload, DateTimeOffset Expires);
+    private sealed record Entry(Guid UserId, Guid Session, T Payload, DateTimeOffset Expires);
     private readonly ConcurrentDictionary<string, Entry> _tickets = new(StringComparer.Ordinal);
 
     /// <param name="lifetime">Kuerzer als die Standarddauer, wenn das Ticket etwas Empfindlicheres oeffnet (ohne Angabe <see cref="Lifetime"/>).</param>
+    /// <param name="session">Die Sitzung der App (des Browsers), die das Ticket geholt hat; mit ihr gebunden, loest nur sie es ein (Guid.Empty: an keine Sitzung gebunden).</param>
     /// <returns>Das Ticket, oder null wenn der Benutzer zu viele offene hat.</returns>
-    public string? Create(Guid userId, T payload, TimeSpan? lifetime = null)
+    public string? Create(Guid userId, T payload, TimeSpan? lifetime = null, Guid session = default)
     {
         Sweep();
         if (_tickets.Values.Count(e => e.UserId == userId) >= MaxPerUser) return null;
         var ticket = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        _tickets[ticket] = new Entry(userId, payload, time.GetUtcNow() + (lifetime ?? Lifetime));
+        _tickets[ticket] = new Entry(userId, session, payload, time.GetUtcNow() + (lifetime ?? Lifetime));
         return ticket;
     }
 
     /// <summary>Loest das Ticket ein und loescht es dabei. Ein zweiter Versuch, ein fremder Benutzer oder Ablauf ergeben null.</summary>
-    public T? Take(string ticket, Guid userId)
+    public T? Take(string ticket, Guid userId, Guid session = default)
     {
         if (!_tickets.TryRemove(ticket, out var e)) return null;
-        return e.UserId == userId && e.Expires > time.GetUtcNow() ? e.Payload : null;
+        return e.UserId == userId && (e.Session == Guid.Empty || e.Session == session) && e.Expires > time.GetUtcNow() ? e.Payload : null;
     }
 
     public int Sweep()

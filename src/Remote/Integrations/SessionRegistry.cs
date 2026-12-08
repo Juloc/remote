@@ -25,7 +25,10 @@ public sealed class SessionRegistry(int maxPerUser = SessionRegistry.DefaultMaxP
     private readonly Dictionary<(Guid User, string Slot), Lease> _open = [];
     private long _anonymous;
 
-    public int MaxPerUser { get; } = Math.Max(1, maxPerUser);
+    public int MaxPerUser { get; private set; } = Math.Max(1, maxPerUser);
+
+    /// <summary>Changes the limit (the setting of the app, read again at every new session); sessions that are open stay open.</summary>
+    public void SetMaxPerUser(int value) => MaxPerUser = Math.Max(1, value);
 
     public string LimitMessage => $"Es sind schon {MaxPerUser} Sitzungen offen. Schließe eine, um eine neue zu öffnen.";
 

@@ -84,8 +84,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private static readonly bool PacerAllowed = !string.Equals(Environment.GetEnvironmentVariable("REMOTE_STREAM_PACER"), "off", StringComparison.OrdinalIgnoreCase);
     private static readonly bool RefineAllowed = !string.Equals(Environment.GetEnvironmentVariable("REMOTE_STREAM_REFINE"), "off", StringComparison.OrdinalIgnoreCase);
 
-    // Die H.264-Bilder des RDP-Servers (RDPGFX) ohne neue Kodierung durchreichen: aus, solange REMOTE_RDP_GFX nicht an ist (siehe docs/RDPGFX.md).
-    private static readonly bool GfxAllowed = GfxSettings.IsOn(Environment.GetEnvironmentVariable("REMOTE_RDP_GFX"));
+    // Die H.264-Bilder des RDP-Servers (RDPGFX) ohne neue Kodierung durchreichen: aus, solange die Einstellung remote.rdp_gfx nicht an ist (siehe docs/RDPGFX.md).
 
     // Der Server hat vor dem ersten Bild nichts geschickt, was sich durchreichen laesst, oder das Bild bleibt aus: so lange wartet die Sitzung
     // darauf, bevor sie ohne RDPGFX neu verbindet; und so lange darf der Browser mit der Bestaetigung eines Bildes ausbleiben.
@@ -170,7 +169,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private CancellationTokenSource? _sessionStop;
     private string? _gfxLeft;
 
-    /// <param name="graphicsPipeline">Ob die Bilder des Servers durchgereicht werden duerfen (RDPGFX); ohne Angabe entscheidet REMOTE_RDP_GFX.</param>
+    /// <param name="graphicsPipeline">Ob die Bilder des Servers durchgereicht werden duerfen (RDPGFX); ohne Angabe entscheidet die Einstellung remote.rdp_gfx.</param>
     public ScreenStream(RdpOptions options, int maxKilobitsPerSecond = 16_000, ILogger? log = null, EncoderSelector? encoders = null, VideoCodecs clientCodecs = VideoCodecs.H264, CertificateTrust? trust = null, bool? graphicsPipeline = null, SharedDrive? drive = null)
         : this(options, null, maxKilobitsPerSecond, log, encoders, clientCodecs, trust, graphicsPipeline, drive)
     {
@@ -186,7 +185,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     {
         _trust = trust;
         _drive = drive;
-        _gfxWanted = options is not null && (graphicsPipeline ?? GfxAllowed) && !GfxSettings.IsAvoided(options.Host, options.Port);
+        _gfxWanted = options is not null && (graphicsPipeline ?? GfxSettings.Enabled) && !GfxSettings.IsAvoided(options.Host, options.Port);
         _options = options;
         _vncOptions = vnc;
         _maxKilobitsPerSecond = maxKilobitsPerSecond;

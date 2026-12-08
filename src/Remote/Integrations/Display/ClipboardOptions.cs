@@ -33,7 +33,7 @@ public sealed record ClipboardOptions(long MaxFileBytes, string TempRoot, Clipbo
     /// <summary>So viel Platz soll auf dem Datentraeger nach dem Ablegen noch frei sein; sonst wird die Ablage abgelehnt.</summary>
     public const long FreeSpaceReserve = 256L * 1024 * 1024;
 
-    public static string DefaultRoot => Path.Combine(Path.GetTempPath(), "julos-clip");
+    public static string DefaultRoot => Path.Combine(Path.GetTempPath(), "remote-clip");
 
     /// <summary>Die Einstellung des Servers; <see cref="Configure"/> setzt sie beim Start, ohne das gilt der Standard.</summary>
     public static ClipboardOptions Default { get; private set; } = new(DefaultMegabytes * 1024 * 1024, DefaultRoot);

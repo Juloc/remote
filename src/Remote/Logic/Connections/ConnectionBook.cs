@@ -74,6 +74,16 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         return got.Ok ? got.Value.Stored : got.Error!;
     }
 
+    /// <summary>Where a connection goes: its own address, else the host name of its machine in the JulOS list. A machine without a host name (or a list that is not there) is an error with a text, never a guess.</summary>
+    public async ValueTask<Result<string>> AddressOfAsync(JulOsAccess access, Connection connection, CancellationToken ct)
+    {
+        if (connection.Address.Length > 0) return connection.Address;
+        if (connection.HostId is not { } hostId || !access.Has(JulOsLink.Hosts)) return Error.Conflict("session.no_address", "This connection has no address.");
+        var hosts = await doors.ListHostsAsync(access, ct);
+        if (!hosts.Ok) return DoorErrors.Of(hosts);
+        return hosts.Value!.FirstOrDefault(h => h.Id == hostId)?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : Error.Conflict("session.no_address", "This machine has no host name.");
+    }
+
     private async ValueTask<Result<(StoredConnection Stored, long Version, DateTimeOffset Updated)>> GetAsync(JulOsAccess access, Guid id, CancellationToken ct)
     {
         var got = await doors.GetEntryAsync(access, ConnectionJson.KeyOf(id), ct);

@@ -14,9 +14,8 @@ internal static class GfxSettings
 
     private static readonly ConcurrentDictionary<string, long> Avoided = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>REMOTE_RDP_GFX: 1, on, true oder yes (Gross-/Kleinschreibung egal) schalten es an; alles andere, auch nichts, laesst es aus.</summary>
-    public static bool IsOn(string? value) =>
-        value is not null && value.Trim().ToLowerInvariant() is "1" or "on" or "true" or "yes";
+    /// <summary>Ob die H.264-Bilder des RDP-Servers durchgereicht werden duerfen: die Einstellung der App (remote.rdp_gfx), bei jeder neuen Sitzung neu gesetzt; ohne sie aus.</summary>
+    public static volatile bool Enabled;
 
     public static bool IsAvoided(string host, int port) =>
         Avoided.TryGetValue(Key(host, port), out var until) && Environment.TickCount64 < until;

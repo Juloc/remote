@@ -1,0 +1,76 @@
+using System.Text.Json;
+using Base.Service;
+using Remote.Connections;
+using Remote.Integrations;
+using Remote.Integrations.Display;
+using Remote.Integrations.Display.Rdp.Drive;
+using Remote.Integrations.Ssh;
+using Remote.Sessions;
+
+namespace Remote.Tests.Sessions;
+
+/// <summary>What a session opens with: the login goes into the ticket on the server and nowhere else, and the answer to the browser holds no secret and no address.</summary>
+public sealed class SessionPlannerTests
+{
+    private const string StoredPassword = "stored-pw-made-up", TypedPassword = "typed-pw-made-up", Host = "192.0.2.44";
+    private static readonly Guid User = Guid.NewGuid(), Browser = Guid.NewGuid(), Id = Guid.NewGuid();
+    private static readonly Caller Person = new(User, "member", "Test", "en", "auto", null, Browser, "form-token", false);
+    private static readonly ClientInfo Client = new("192.0.2.7", "test agent", "192.0.2.7");
+    private static readonly SessionLimits Limits = new(300, 8, false, DriveRoot.Off);
+
+    private static (SessionPlanner Planner, SshTickets Terminals) Make()
+    {
+        var clock = TimeProvider.System;
+        var terminals = new SshTickets(clock);
+        return (new SessionPlanner(new ScreenTickets(clock), terminals, new TrustWriter(null!, null!, null!, null!)), terminals);
+    }
+
+    private static StoredConnection Ssh(bool ask = false, string password = StoredPassword) =>
+        new(new Connection(Id, "Box", "ssh", null, Host, 22, "bob", "", "", "de", "", false, false, true, false, "shell", "", false, "", ask, password.Length > 0, false, null, null), new ConnectionSecret(password, "", ""));
+
+    [Fact]
+    public void The_answer_holds_no_secret_and_no_address_and_the_ticket_holds_the_login()
+    {
+        var (planner, terminals) = Make();
+        var result = planner.Plan(Person, Client, Ssh(), Host, new TicketBody(Id, Cols: 100, Rows: 30), Limits);
+        Assert.True(result.Ok);
+        var json = JsonSerializer.Serialize(result.Value);
+        Assert.DoesNotContain(StoredPassword, json);
+        Assert.DoesNotContain(Host, json);
+        var target = terminals.Take(result.Value.Ticket, User, Browser)!;
+        Assert.Equal(StoredPassword, target.Options.Password);
+        Assert.Equal(Host, target.Options.Host);
+    }
+
+    [Fact]
+    public void A_password_typed_now_wins_and_a_connection_that_asks_each_time_needs_one()
+    {
+        var (planner, terminals) = Make();
+        var typed = planner.Plan(Person, Client, Ssh(), Host, new TicketBody(Id, Password: TypedPassword), Limits);
+        Assert.Equal(TypedPassword, terminals.Take(typed.Value.Ticket, User, Browser)!.Options.Password);
+        Assert.DoesNotContain(TypedPassword, JsonSerializer.Serialize(typed.Value));
+
+        var none = planner.Plan(Person, Client, Ssh(ask: true, password: ""), Host, new TicketBody(Id), Limits);
+        Assert.False(none.Ok);
+        Assert.Equal(SessionPlanner.PasswordNeeded, none.Error!.Code);
+    }
+
+    [Fact]
+    public void The_ticket_is_bound_to_the_person_and_the_session_of_the_browser()
+    {
+        var (planner, terminals) = Make();
+        var ticket = planner.Plan(Person, Client, Ssh(), Host, new TicketBody(Id), Limits).Value.Ticket;
+        Assert.Null(terminals.Take(ticket, Guid.NewGuid(), Browser));
+        var again = planner.Plan(Person, Client, Ssh(), Host, new TicketBody(Id), Limits).Value.Ticket;
+        Assert.Null(terminals.Take(again, User, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void What_a_terminal_starts_comes_from_the_stored_connection_only()
+    {
+        var (planner, terminals) = Make();
+        var stored = Ssh() with { Connection = Ssh().Connection with { Program = "custom", Command = "htop" } };
+        var ticket = planner.Plan(Person, Client, stored, Host, new TicketBody(Id), Limits).Value.Ticket;
+        Assert.Equal("htop", terminals.Take(ticket, User, Browser)!.Launch!.Custom);
+    }
+}

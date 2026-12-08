@@ -33,18 +33,18 @@ public sealed class ScreenTickets(TimeProvider time) : Tickets<ScreenTarget>(tim
     /// <summary>So lange gilt ein Ticket zum Nehmen einer erhaltenen Sitzung.</summary>
     public static readonly TimeSpan KeptLifetime = TimeSpan.FromSeconds(20);
 
-    public string? CreateKept(Guid userId, KeptTake take) => Create(userId, new ScreenTarget(new RdpOptions { Host = "" }, Kept: take), KeptLifetime);
+    public string? CreateKept(Guid userId, KeptTake take) => Create(userId, new ScreenTarget(new RdpOptions { Host = "" }, Kept: take), KeptLifetime, take.AppSession);
 
     /// <summary>
     /// Loest ein Ticket am WebSocket ein (einmal, nur die Person, nicht abgelaufen). Ein Ticket zum Nehmen gilt zusaetzlich nur fuer die App-Sitzung, die es geholt hat:
     /// ein anderes Geraet derselben Person mit demselben Ticket bekommt null (das Ticket ist dann trotzdem verbraucht).
     /// </summary>
     /// <summary>Wie <see cref="Tickets{T}.Take"/>, aber nur fuer neue Sitzungen: ein Ticket zum Nehmen ist fuer diesen Weg ungueltig (und verbraucht), es geht nur ueber <see cref="Redeem"/>.</summary>
-    public new ScreenTarget? Take(string ticket, Guid userId) => base.Take(ticket, userId) is { Kept: null } target ? target : null;
+    public new ScreenTarget? Take(string ticket, Guid userId, Guid session = default) => base.Take(ticket, userId, session) is { Kept: null } target ? target : null;
 
     public ScreenTarget? Redeem(string ticket, Guid userId, Guid appSession)
     {
-        var target = base.Take(ticket, userId);
+        var target = base.Take(ticket, userId, appSession);
         return target?.Kept is { } k && k.AppSession != appSession ? null : target;
     }
 }

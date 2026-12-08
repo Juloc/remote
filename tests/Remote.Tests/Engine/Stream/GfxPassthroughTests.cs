@@ -186,18 +186,8 @@ public sealed class GfxPassthroughTests
     }
 
     [Fact]
-    public void The_switch_is_off_unless_the_environment_says_so()
-    {
-        Assert.False(GfxSettings.IsOn(null));
-        Assert.False(GfxSettings.IsOn(""));
-        Assert.False(GfxSettings.IsOn("0"));
-        Assert.False(GfxSettings.IsOn("off"));
-        Assert.False(GfxSettings.IsOn("maybe"));
-        Assert.True(GfxSettings.IsOn("1"));
-        Assert.True(GfxSettings.IsOn(" ON "));
-        Assert.True(GfxSettings.IsOn("True"));
-        Assert.True(GfxSettings.IsOn("yes"));
-    }
+    public void The_switch_is_off_until_the_setting_of_the_app_turns_it_on()
+        => Assert.False(GfxSettings.Enabled);
 
     [Fact]
     public void A_server_that_gave_nothing_is_left_alone_for_a_while()

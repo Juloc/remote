@@ -56,7 +56,12 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public ClipDownloads Downloads { get; } = new(TimeProvider.System);
 
     /// <summary>Wie lange eine Sitzung ohne Browser weiterlebt; null: gar nicht.</summary>
-    public TimeSpan? Keep { get; } = keep is { } k && k >= TimeSpan.FromSeconds(1) ? (k > TimeSpan.FromSeconds(MaxKeepSeconds) ? TimeSpan.FromSeconds(MaxKeepSeconds) : k) : null;
+    public TimeSpan? Keep { get; private set; } = NormalizeKeep(keep);
+
+    private static TimeSpan? NormalizeKeep(TimeSpan? keep) => keep is { } k && k >= TimeSpan.FromSeconds(1) ? (k > TimeSpan.FromSeconds(MaxKeepSeconds) ? TimeSpan.FromSeconds(MaxKeepSeconds) : k) : null;
+
+    /// <summary>Changes how long a session lives on without a browser (the setting of the app, read again at every new session); sessions that wait already keep their time. Null or under a second: not kept.</summary>
+    public void SetKeep(TimeSpan? keep) => Keep = NormalizeKeep(keep);
 
     /// <summary>Wie viele Sitzungen gerade ohne Browser warten (Tests, Anzeige).</summary>
     public int DetachedCount
