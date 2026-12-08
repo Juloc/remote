@@ -23,14 +23,19 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
         var c = stored.Connection;
         var userId = caller.UserId;
         var password = string.IsNullOrEmpty(body.Password) ? stored.Secret.Password : body.Password;
-        if (string.IsNullOrEmpty(password) && c.Kind != ConnectionKinds.Vnc) return Error.Invalid(PasswordNeeded, "A password is needed.");
+        var hasKey = c.Kind == ConnectionKinds.Ssh && !string.IsNullOrEmpty(stored.Secret.PrivateKey);
+        if (string.IsNullOrEmpty(password) && c.Kind != ConnectionKinds.Vnc && !hasKey) return Error.Invalid(PasswordNeeded, "A password is needed.");
         password ??= "";
         var user = string.IsNullOrWhiteSpace(body.Username) ? c.User : body.Username.Trim();
         var slot = SessionRegistry.SlotOf(userId, c.Id, body.Sid);
 
         if (c.Kind == ConnectionKinds.Ssh)
         {
-            var options = new SshConnectOptions(host, c.Port, user, password, SshProtocol.Clamp(body.Cols ?? 80, SshProtocol.MinCols, SshProtocol.MaxCols), SshProtocol.Clamp(body.Rows ?? 24, SshProtocol.MinRows, SshProtocol.MaxRows));
+            var options = new SshConnectOptions(host, c.Port, user, password, SshProtocol.Clamp(body.Cols ?? 80, SshProtocol.MinCols, SshProtocol.MaxCols), SshProtocol.Clamp(body.Rows ?? 24, SshProtocol.MinRows, SshProtocol.MaxRows))
+            {
+                PrivateKey = stored.Secret.PrivateKey,
+                Passphrase = stored.Secret.Passphrase,
+            };
             // what starts comes only from the stored connection, never from the request
             var launch = new SshLaunch(c.Program, c.WorkDir, c.KeepAlive, c.Command);
             var target = new SshTarget(userId, options, c.HostKey, body.AcceptHostKey, trust.ForHostKey(caller, c.Id), slot, launch, c.Name, c.Id, Math.Clamp(body.Tab ?? 0, 0, 9));

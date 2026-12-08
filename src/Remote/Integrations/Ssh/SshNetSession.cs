@@ -29,15 +29,7 @@ public sealed class SshNetSession : ISshSession
 
     public async Task ConnectAsync(SshConnectOptions o, Func<SshHostKey, bool> trustHostKey, CancellationToken ct)
     {
-        var password = o.Password;
-        var plain = new PasswordAuthenticationMethod(o.User, password);
-        var interactive = new KeyboardInteractiveAuthenticationMethod(o.User);
-        // Jede Abfrage des Ziels wird mit dem Passwort beantwortet (nur Abfragen, die nach einem Passwort aussehen: sonst bliebe die Antwort leer)
-        interactive.AuthenticationPrompt += (_, e) =>
-        {
-            foreach (var p in e.Prompts) p.Response = p.Request.Contains("assword", StringComparison.OrdinalIgnoreCase) ? password : "";
-        };
-        var info = new ConnectionInfo(o.Host, o.Port, o.User, plain, interactive) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
+        var info = new ConnectionInfo(o.Host, o.Port, o.User, BuildAuthMethods(o)) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
         var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
         client.HostKeyReceived += (_, e) =>
         {
@@ -63,6 +55,41 @@ public sealed class SshNetSession : ISshSession
         var shell = _shell;
         var output = _output;
         _ = Task.Factory.StartNew(() => PumpShell(shell, output, _stop.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Die Anmeldearten in der Reihenfolge: Schluessel (mit Passphrase), dann Passwort und "keyboard-interactive" wenn ein Passwort da ist.
+    /// Ein Schluessel, der sich nicht lesen laesst, ist eine abgelehnte Anmeldung; die Meldung nennt weder Schluessel noch Passphrase.
+    /// </summary>
+    internal static AuthenticationMethod[] BuildAuthMethods(SshConnectOptions o)
+    {
+        var methods = new List<AuthenticationMethod>();
+        if (o.PrivateKey.Length > 0)
+        {
+            try
+            {
+                using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(o.PrivateKey));
+                var key = o.Passphrase.Length > 0 ? new PrivateKeyFile(stream, o.Passphrase) : new PrivateKeyFile(stream);
+                methods.Add(new PrivateKeyAuthenticationMethod(o.User, key));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)   // the library throws many kinds for a bad key or passphrase
+            {
+                throw new SshException(SshFailure.LogonFailed, "Der private Schlüssel lässt sich nicht lesen (Format oder Passphrase falsch).");
+            }
+        }
+        var password = o.Password;
+        if (password.Length > 0 || methods.Count == 0)
+        {
+            methods.Add(new PasswordAuthenticationMethod(o.User, password));
+            var interactive = new KeyboardInteractiveAuthenticationMethod(o.User);
+            // Jede Abfrage des Ziels wird mit dem Passwort beantwortet (nur Abfragen, die nach einem Passwort aussehen: sonst bliebe die Antwort leer)
+            interactive.AuthenticationPrompt += (_, e) =>
+            {
+                foreach (var p in e.Prompts) p.Response = p.Request.Contains("assword", StringComparison.OrdinalIgnoreCase) ? password : "";
+            };
+            methods.Add(interactive);
+        }
+        return methods.ToArray();
     }
 
     /// <summary>SHA-256 des Schluessel-Blobs, Base64 ohne Auffuellung, wie bei "ssh-keygen -l".</summary>

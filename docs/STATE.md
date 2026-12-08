@@ -22,5 +22,4 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Base ask: the page policy is `style-src 'self'`; xterm's DOM renderer writes `<style>` elements and a style attribute, which the browser blocks (8 reports on the terminal page). With the WebGL renderer the text is drawn anyway; without WebGL it would not be. JulOS allowed inline styles. The base needs a way (a nonce, or a terminal part) before this is safe.
 - Base ask: vendored scripts (xterm) live as page files named by file name only (`assets/p/<name>`); a base way for a vendored library would be cleaner.
 - Not ported: touch gestures, custom key rows, file transfer UI, MCP/AI parts (docs/IDEAS.md).
-- The SSH engine takes a password only; a private key and passphrase are stored and validated, not yet used.
 - `check.sh --quick`: file rules green; the tests step needs Docker (not here), so the whole test project was run by hand.

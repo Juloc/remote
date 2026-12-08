@@ -10,6 +10,13 @@ public sealed record SshHostKey(string Algorithm, string Fingerprint)
 public sealed record SshConnectOptions(string Host, int Port, string User, string Password, int Cols, int Rows)
 {
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Privater Schluessel (PEM-Text) und seine Passphrase; leer = keiner. Nie in Logs oder Antworten (SEC-06).</summary>
+    public string PrivateKey { get; init; } = "";
+    public string Passphrase { get; init; } = "";
+
+    // the generated ToString of a record would print the password and the key
+    private bool PrintMembers(System.Text.StringBuilder b) { b.Append("Host = ").Append(Host).Append(", Port = ").Append(Port).Append(", User = ").Append(User); return true; }
 }
 
 public enum SshFailure { Timeout, Unreachable, LogonFailed, HostKeyRejected, Failed }

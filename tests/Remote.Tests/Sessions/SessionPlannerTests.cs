@@ -29,6 +29,20 @@ public sealed class SessionPlannerTests
         new(new Connection(Id, "Box", "ssh", null, Host, 22, "bob", "", "", "de", "", false, false, true, false, "shell", "", false, "", ask, password.Length > 0, false, null, null), new ConnectionSecret(password, "", ""));
 
     [Fact]
+    public void A_stored_key_needs_no_password_and_goes_only_into_the_ticket()
+    {
+        var (planner, terminals) = Make();
+        var stored = new StoredConnection(Ssh(password: "").Connection, new ConnectionSecret("", "-----BEGIN PRIVATE KEY-----\nmade-up\n-----END PRIVATE KEY-----", "made-up-phrase"));
+        var result = planner.Plan(Person, Client, stored, Host, new TicketBody(Id), Limits);
+        Assert.True(result.Ok);
+        var json = JsonSerializer.Serialize(result.Value);
+        Assert.DoesNotContain("made-up", json);
+        var target = terminals.Take(result.Value.Ticket, User, Browser)!;
+        Assert.Contains("made-up", target.Options.PrivateKey);
+        Assert.Equal("made-up-phrase", target.Options.Passphrase);
+    }
+
+    [Fact]
     public void The_answer_holds_no_secret_and_no_address_and_the_ticket_holds_the_login()
     {
         var (planner, terminals) = Make();
