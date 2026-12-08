@@ -1,0 +1,161 @@
+using Base.Core;
+using Base.Service;
+using Remote.Integrations.JulOs;
+
+namespace Remote.Connections;
+
+/// <summary>
+/// The connections of a person: one entry of the JulOS vault each, key <c>conn.&lt;id&gt;</c> (<see cref="ConnectionJson"/>), nothing in this app's own database. Reads, merges the list of machines, and writes with the version that was read,
+/// so two devices that change the same connection never overwrite each other (a conflict is an error with a text). No transaction: the vault is the one store, and one entry is one call. Secrets stay inside the entry and the
+/// <see cref="StoredConnection"/>; every result for a page is a <see cref="Connection"/> that only says whether a secret is stored.
+/// </summary>
+public sealed class ConnectionBook(IJulOsDoors doors)
+{
+    /// <summary>How many entries are read at the same time when the list is made (the vault gives the keys; every value is one call).</summary>
+    public const int ReadParallel = 6;
+
+    /// <summary>How often a change of the trust (a host key, a certificate) tries again after another change came in between.</summary>
+    public const int TrustTries = 3;
+
+    // ---- reads ----
+
+    /// <summary>The list: every connection with the machine it belongs to, and the machines of JulOS that have none. A list of machines that is not there does not stop the list (<see cref="ConnectionList.HostsKnown"/>).</summary>
+    public async ValueTask<Result<ConnectionList>> ListAsync(JulOsAccess access, CancellationToken ct)
+    {
+        var entries = await doors.ListEntriesAsync(access, ct);
+        if (!entries.Ok) return DoorErrors.Of(entries);
+        var mine = entries.Value!.Where(e => ConnectionJson.IdOf(e.Key) is not null).ToList();
+
+        var hostsTask = access.Has(JulOsLink.Hosts) ? doors.ListHostsAsync(access, ct) : Task.FromResult(DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.Denied));
+        var read = new Loaded[mine.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, mine.Count), new ParallelOptions { MaxDegreeOfParallelism = ReadParallel, CancellationToken = ct }, async (i, token) =>
+        {
+            var got = await doors.GetEntryAsync(access, mine[i].Key, token);
+            if (got.Failure == DoorFailure.NotFound) read[i] = new(null, mine[i], null, Gone: true);        // deleted while the list was made: not an error
+            else if (!got.Ok) read[i] = new(null, mine[i], DoorErrors.Of(got));
+            else read[i] = new(ConnectionJson.Read(ConnectionJson.IdOf(mine[i].Key)!.Value, got.Value!.Value)?.Connection, mine[i], null);
+        });
+        if (read.FirstOrDefault(r => r.Error is not null)?.Error is { } failed) return failed;
+        var hosts = await hostsTask;
+
+        var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
+        var rows = read.Where(r => r.Value is not null)
+            .Select(r => Row(r.Value!, r.Entry.Version, r.Entry.Updated, byHost))
+            .OrderBy(r => r.Connection.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Connection.Id).ToList();
+        var withConnection = rows.Select(r => r.Connection.HostId).OfType<Guid>().ToHashSet();
+        var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
+        return new ConnectionList(rows, machines, read.Count(r => r.Value is null && !r.Gone), hosts.Ok);
+    }
+
+    private sealed record Loaded(Connection? Value, VaultEntryInfo Entry, Error? Error, bool Gone = false);
+
+    private static ConnectionRow Row(Connection c, long version, DateTimeOffset updated, IReadOnlyDictionary<Guid, HostRow> hosts) =>
+        c.HostId is { } id && hosts.TryGetValue(id, out var host) ? new(c, version, updated, host.Name, host.Agent?.Online) : new(c, version, updated, null, null);
+
+    /// <summary>One connection with its version and its machine (when the list of machines is there).</summary>
+    public async ValueTask<Result<ConnectionRow>> ReadAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    {
+        var got = await GetAsync(access, id, ct);
+        if (!got.Ok) return got.Error!;
+        var (stored, version, updated) = got.Value;
+        HostRow? host = null;
+        if (stored.Connection.HostId is { } hostId && access.Has(JulOsLink.Hosts))
+        {
+            var hosts = await doors.ListHostsAsync(access, ct);
+            if (hosts.Ok) host = hosts.Value!.FirstOrDefault(h => h.Id == hostId);
+        }
+        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online);
+    }
+
+    /// <summary>One connection with its secrets, for the server's own use (a session). Never for a page.</summary>
+    public async ValueTask<Result<StoredConnection>> OpenAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    {
+        var got = await GetAsync(access, id, ct);
+        return got.Ok ? got.Value.Stored : got.Error!;
+    }
+
+    private async ValueTask<Result<(StoredConnection Stored, long Version, DateTimeOffset Updated)>> GetAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    {
+        var got = await doors.GetEntryAsync(access, ConnectionJson.KeyOf(id), ct);
+        if (!got.Ok) return DoorErrors.Of(got);
+        var stored = ConnectionJson.Read(id, got.Value!.Value);
+        return stored is null ? DoorErrors.Unreadable() : (stored, got.Value.Version, got.Value.Updated);
+    }
+
+    // ---- writes ----
+
+    /// <summary>
+    /// Makes or changes a connection. A new one needs room (<see cref="ConnectionRules.MaxPerPerson"/>). A change must be of the version that was read. A secret that was not typed stays; a changed target (kind, machine or address, port, user)
+    /// drops the stored secret unless a new one is typed, and a changed place (not the user) drops the trust that belonged to the old one: a password never goes to another target than the one it was saved for.
+    /// </summary>
+    public async ValueTask<Result<SavedConnection>> SaveAsync(JulOsAccess access, ConnectionInput input, CancellationToken ct)
+    {
+        var (value, typed, check) = input.Clean();
+        if (!check.Ok) return check.Error!;
+        if (input.Id is not { } id)
+        {
+            var entries = await doors.ListEntriesAsync(access, ct);
+            if (!entries.Ok) return DoorErrors.Of(entries);
+            if (entries.Value!.Count(e => ConnectionJson.IdOf(e.Key) is not null) >= ConnectionRules.MaxPerPerson) return Error.Conflict("connections.full", "There are too many connections.");
+            var made = Ids.New();
+            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(made), ConnectionJson.Write(new StoredConnection(value with { Id = made }, input.AskEachTime ? ConnectionSecret.None : typed)), 0, ct);
+            return put.Ok ? new SavedConnection(made, put.Value) : DoorErrors.Of(put);
+        }
+
+        var got = await GetAsync(access, id, ct);
+        if (!got.Ok) return got.Error!;
+        var (before, version, _) = got.Value;
+        if (version != input.Version) return DoorErrors.Of(DoorFailure.Conflict);
+
+        var next = value with { Id = id };
+        var secret = Merge(before.Secret, typed, input.ForgetSecret || input.AskEachTime || !before.Connection.SameTarget(next));
+        var trusted = before.Connection.SamePlace(next) ? before.Connection : null;
+        next = next with { HostKey = trusted?.HostKey, CertFingerprint = trusted?.CertFingerprint };
+        var saved = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(next, secret)), version, ct);
+        return saved.Ok ? new SavedConnection(id, saved.Value) : DoorErrors.Of(saved);
+    }
+
+    /// <summary>What is stored after a change: what was typed now wins field by field; with <paramref name="drop"/> only what was typed now stays.</summary>
+    internal static ConnectionSecret Merge(ConnectionSecret stored, ConnectionSecret typed, bool drop)
+    {
+        var keep = drop ? ConnectionSecret.None : stored;
+        return new ConnectionSecret(typed.Password.Length > 0 ? typed.Password : keep.Password, typed.PrivateKey.Length > 0 ? typed.PrivateKey : keep.PrivateKey, typed.Passphrase.Length > 0 ? typed.Passphrase : keep.Passphrase);
+    }
+
+    public async ValueTask<Result<None>> DeleteAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var read = await doors.GetEntryAsync(access, ConnectionJson.KeyOf(id), ct);
+            if (!read.Ok) return DoorErrors.Of(read);
+            var deleted = await doors.DeleteEntryAsync(access, ConnectionJson.KeyOf(id), read.Value!.Version, ct);
+            if (deleted.Ok) return new None();
+            if (deleted.Failure != DoorFailure.Conflict) return DoorErrors.Of(deleted);
+        }
+        return DoorErrors.Of(DoorFailure.Conflict);
+    }
+
+    /// <summary>
+    /// Remembers what the person trusted at a connection: the host key of a terminal or the certificate of a picture connection (trust on first use; the person may also replace it after a warning). Only that field changes, read again and written with the
+    /// version just read, so a change that came in between (a save of the form) is not lost: it tries again.
+    /// </summary>
+    public async ValueTask<Result<None>> RememberTrustAsync(JulOsAccess access, Guid id, TrustKind kind, string fingerprint, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < TrustTries; attempt++)
+        {
+            var got = await GetAsync(access, id, ct);
+            if (!got.Ok) return got.Error!;
+            var (stored, version, _) = got.Value;
+            if (kind == TrustKind.HostKey && stored.Connection.Kind != ConnectionKinds.Ssh || kind == TrustKind.Certificate && stored.Connection.Kind == ConnectionKinds.Ssh)
+                return Error.Invalid("connections.trust_kind", "This kind of connection has no such trust.");
+            var c = kind == TrustKind.HostKey ? stored.Connection with { HostKey = fingerprint } : stored.Connection with { CertFingerprint = fingerprint };
+            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(c, stored.Secret)), version, ct);
+            if (put.Ok) return new None();
+            if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
+        }
+        return DoorErrors.Of(DoorFailure.Conflict);
+    }
+}
+
+/// <summary>What is remembered at a connection's first use: the key of an SSH host, or the certificate of an RDP or VNC target.</summary>
+public enum TrustKind { HostKey, Certificate }
