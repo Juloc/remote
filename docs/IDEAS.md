@@ -1,5 +1,5 @@
 # Ideas (not built)
 
 - MCP terminal sharing and any AI part of a session (an agent that types into the terminal, a summary of the screen) were left out of the move from JulOS; the AI comes centrally from JulOS (the hub's AI door), not from this app.
-- Touch gestures for the picture (drag, pinch, two-finger scroll) and the custom key rows of JulOS: the page has the mouse, the device keyboard and a fixed list of keys.
-- Files: upload to and download from the remote clipboard (the engine has it; the page has text only).
+- Files: download from the remote clipboard to the device (the engine has it; the page sends only), and sending a folder from a phone.
+- Not ported from the touch part: the pinch that changes the machine's resolution, the keyboard that opens by itself on a text field, the keyboard pan mode (`kbpan.js`), the clipboard chip and sheet.

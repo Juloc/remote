@@ -54,6 +54,18 @@ internal sealed class FakeSshSession : ISshSession
     public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct) { if (WriteThrows is { } w) throw w; lock (Written) Written.Add(data.ToArray()); return ValueTask.CompletedTask; }
     public void Resize(int cols, int rows) { lock (Resizes) Resizes.Add((cols, rows)); }
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+
+    /// <summary>What the uploads got: the request and the bytes; Upload throws this code when set.</summary>
+    public List<(SshUploadRequest Request, byte[] Data)> Uploads { get; } = [];
+    public string? UploadFails { get; set; }
+    public async Task<string> UploadAsync(SshUploadRequest request, Stream data, CancellationToken ct)
+    {
+        using var all = new MemoryStream();
+        if (UploadFails is { } code) throw new SshUploadException(code);
+        await data.CopyToAsync(all, ct);
+        lock (Uploads) Uploads.Add((request, all.ToArray()));
+        return (request.Dir.Length == 0 ? "/home/tester" : request.Dir) + "/" + request.Name;
+    }
 }
 
 public sealed class SshProtocolTests
@@ -130,7 +142,7 @@ public sealed class SshRelayTests
     private static SshTarget Target(string? stored = null, string? accepted = null, Func<string, CancellationToken, Task>? save = null, Guid? owner = null, string? slot = null)
         => new(owner ?? Guid.NewGuid(), new SshConnectOptions("ziel", 22, "tester", "geheim", 100, 30), stored, accepted, save ?? ((_, _) => Task.CompletedTask), slot);
 
-    private static SshRelay Relay(FakeSshSession session, int max = 32) => new(NullLogger<SshRelay>.Instance, () => session, max);
+    private static SshRelay Relay(FakeSshSession session, int max = 32, bool upload = false) => new(NullLogger<SshRelay>.Instance, () => session, max) { UploadEnabled = upload };
 
     internal static async Task<byte[]> ReceiveAsync(WebSocket ws)
     {
@@ -172,6 +184,96 @@ public sealed class SshRelayTests
         await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         await run.WaitAsync(Wait);
         Assert.True(session.Disposed);
+    }
+
+    private static byte[] FileMsg(byte kind, int id, params byte[] bytes) => [kind, (byte)(id >> 24), (byte)(id >> 16), (byte)(id >> 8), (byte)id, .. bytes];
+    private static byte[] Begin(int id, string name, int size, string dir = "", bool overwrite = false) =>
+        [SshProtocol.ToShellFileBegin, .. JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["id"] = id, ["name"] = name, ["size"] = size, ["dir"] = dir, ["overwrite"] = overwrite })];
+
+    private static async Task<JsonElement> ResultAsync(WebSocket browser)
+    {
+        var m = await ReceiveAsync(browser);
+        while (m[0] != SshProtocol.FromFile) m = await ReceiveAsync(browser);
+        return Body(m);
+    }
+
+    [Fact]
+    public async Task A_file_goes_up_in_chunks_and_the_path_comes_back()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(7, "a.txt", 6, "/srv/in"));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 7, 1, 2, 3));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 7, 4, 5, 6));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileEnd, 7));
+        var r = await ResultAsync(browser);
+        Assert.Equal(1, r.GetProperty("ok").GetInt32());
+        Assert.Equal("/srv/in/a.txt", r.GetProperty("path").GetString());
+        Assert.Equal([1, 2, 3, 4, 5, 6], session.Uploads.Single().Data);
+        Assert.Equal("/srv/in", session.Uploads.Single().Request.Dir);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Theory]
+    [InlineData("../x", "/srv", 1, "bad_name")]
+    [InlineData("a/b", "/srv", 1, "bad_name")]
+    [InlineData("ok.txt", "/srv/../etc", 1, "bad_dir")]
+    [InlineData("ok.txt", "rel/dir", 1, "bad_dir")]
+    [InlineData("ok.txt", "/srv", -1, "too_large")]
+    public async Task A_file_with_a_bad_name_folder_or_size_is_refused_before_a_byte_is_read(string name, string dir, int size, string code)
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(1, name, size, dir));
+        Assert.Equal(code, (await ResultAsync(browser)).GetProperty("code").GetString());
+        Assert.Empty(session.Uploads);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task Uploading_is_off_unless_the_setting_is_on_and_a_short_file_fails()
+    {
+        var (browser, server) = await SocketPairAsync();
+        var off = Relay(new FakeSshSession()).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(1, "a", 1));
+        Assert.Equal("off", (await ResultAsync(browser)).GetProperty("code").GetString());
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await off.WaitAsync(Wait);
+
+        var session = new FakeSshSession();
+        var (b2, s2) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(s2, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(b2);
+        await SendAsync(b2, Begin(2, "a", 5));
+        await SendAsync(b2, FileMsg(SshProtocol.ToShellFileChunk, 2, 1, 2));
+        await SendAsync(b2, FileMsg(SshProtocol.ToShellFileEnd, 2));         // 2 of 5 bytes
+        Assert.Equal("failed", (await ResultAsync(b2)).GetProperty("code").GetString());
+        Assert.Empty(session.Uploads);
+        await b2.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task An_existing_file_is_told_with_its_code_and_nothing_secret_is_in_the_answer()
+    {
+        var session = new FakeSshSession { UploadFails = SshUploadRules.Exists };
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(3, "a.txt", 1));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 3, 9));
+        var r = await ResultAsync(browser);
+        Assert.Equal("exists", r.GetProperty("code").GetString());
+        Assert.DoesNotContain("geheim", r.GetRawText());
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
     }
 
     [Fact]

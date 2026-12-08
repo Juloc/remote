@@ -3,6 +3,7 @@ using Base.Web.Settings;
 using Remote.Integrations;
 using Remote.Integrations.Display;
 using Remote.Integrations.Display.Rdp.Drive;
+using Remote.Integrations.Ssh;
 
 namespace Remote.Sessions;
 
@@ -13,7 +14,7 @@ public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx
 /// Reads the settings of the sessions and hands them to the engine, which holds them as plain values (the relay's keep time, the registry's limit, the RDPGFX switch). Read again when the last read is older than
 /// <see cref="Fresh"/>, at the moment a session is opened, so a change on the settings page holds from the next session without a restart (OPS-03). The time comes from the TimeProvider (CODE-05).
 /// </summary>
-public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SessionRegistry registry, TimeProvider time, ILogger<SessionSettings> log)
+public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshRelay terminals, SessionRegistry registry, TimeProvider time, ILogger<SessionSettings> log)
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(5);
 
@@ -36,6 +37,7 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, Sess
             var driveText = Text(stored, SessionSettingRules.DriveRoot);
             var drive = _current is not null && driveText == _driveText ? _current.Drive : DriveRoot.FromSetting(driveText, log);
             _driveText = driveText;
+            terminals.UploadEnabled = stored.TryGetValue(SessionSettingRules.TerminalUpload, out var up) && up == "true";
             relay.SetKeep(keep > 0 ? TimeSpan.FromSeconds(keep) : null);
             registry.SetMaxPerUser(max);
             GfxSettings.Enabled = gfx;

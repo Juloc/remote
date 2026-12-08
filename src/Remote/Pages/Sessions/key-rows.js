@@ -26,7 +26,7 @@ export const DEFAULT_ROWS = [
   { id: 'combos', items: [
     item('Ctrl+C', 'chord', 'ctrl+c'), item('Ctrl+V', 'chord', 'ctrl+v'), item('Ctrl+X', 'chord', 'ctrl+x'), item('Ctrl+A', 'chord', 'ctrl+a'), item('Ctrl+Z', 'chord', 'ctrl+z'),
     item('Ctrl+F', 'chord', 'ctrl+f'), item('Alt+Tab', 'chord', 'alt+tab'), item('Alt+F4', 'chord', 'alt+f4'), item('Ctrl+Alt+Del', 'chord', 'ctrl+alt+delete')] },
-  { id: 'funcs', items: [act('⌨', 'keyboard'), act('Paste text', 'pastetext'), act('Clipboard', 'clip')] },
+  { id: 'funcs', items: [act('⌨', 'keyboard'), act('Paste text', 'pastetext'), act('Clipboard', 'clip'), act('Send file', 'sendfile'), act('Photo', 'photo')] },
   { id: 'bar', fixed: true, items: [item('Esc', 'chord', 'esc'), item('Ctrl', 'mod', 'ctrl'), item('Tab', 'chord', 'tab'), act('⌨', 'keyboard'), act('⛶', 'fullscreen')] },
 ];
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -44,6 +44,9 @@ export function loadRows(storage = localStorage) {
 export function saveRows(rows, storage = localStorage) { try { storage.setItem(STORE, JSON.stringify(rows)); } catch { /* the rows stay for this page only */ } }
 
 const GROUP_TITLE = { keys: 'rs.js.keyrows.g_keys', combos: 'rs.js.keyrows.g_combos', funcs: 'rs.js.keyrows.g_funcs', bar: 'rs.js.keyrows.g_bar' };
+/** The default labels that are words are shown in the language of the page (a label the person typed stays as it is). */
+const LABEL_KEYS = { 'Paste text': 'rs.js.keyrows.l_paste', Clipboard: 'rs.js.keyrows.l_clip', 'Send file': 'rs.js.keyrows.l_file', Photo: 'rs.js.keyrows.l_photo' };
+const labelOf = (def) => (Object.hasOwn(LABEL_KEYS, def.label) ? t(LABEL_KEYS[def.label]) : def.label);
 const rowTitle = (r) => (r.title !== undefined ? r.title : GROUP_TITLE[r.id] ? t(GROUP_TITLE[r.id]) : r.id);
 
 /** A small dialog with a question; resolves true on yes. */
@@ -124,7 +127,7 @@ export class KeyRows {
   /* ---------- drawing ---------- */
   save() { saveRows(this.rows, this.storage); }
   keyButton(def, r, i) {
-    const b = el('button', 'rs-key', def.label); b.type = 'button';
+    const b = el('button', 'rs-key', labelOf(def)); b.type = 'button';
     if (def.type === 'mod') { const s = this.sticky.get(def.value); if (s !== 'off') b.classList.add(s === 'lock' ? 'lock' : 'once'); b.setAttribute('aria-pressed', String(s !== 'off')); }
     if (this.editing) b.classList.add('edit');
     b.addEventListener('pointerdown', (e) => e.preventDefault());             // a tap on a key must not take the focus from the picture or the device keyboard

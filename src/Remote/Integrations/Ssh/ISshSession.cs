@@ -55,4 +55,36 @@ public interface ISshSession : IAsyncDisposable
     /// null bei Fehler oder wenn die Frist <paramref name="timeout"/> ablaeuft. Dient der Pruefung vor dem Start eines Programms (siehe <see cref="SshLaunchRules"/>).
     /// </summary>
     Task<string?> ExecAsync(string command, TimeSpan timeout, CancellationToken ct) => Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Legt eine Datei ueber SFTP auf dem Ziel ab (mit der Anmeldung dieser Sitzung): erst unter einem Zwischennamen, dann umbenannt. Gibt den absoluten Pfad zurueck;
+    /// Fehler sind <see cref="SshUploadException"/> mit einem der Codes von <see cref="SshUploadRules"/>.
+    /// </summary>
+    Task<string> UploadAsync(SshUploadRequest request, Stream data, CancellationToken ct) => throw new SshUploadException(SshUploadRules.Failed);
+}
+
+public sealed record SshUploadRequest(string Dir, string Name, bool Overwrite, long Size);
+
+public sealed class SshUploadException(string code) : Exception(code)
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>What a file for the host must look like (the server checks it again whatever the page checked): the same rules as the upload of the files app of JulOS, moved.</summary>
+public static class SshUploadRules
+{
+    public const string Off = "off", Busy = "busy", BadDir = "bad_dir", BadName = "bad_name", Exists = "exists", TooLarge = "too_large", Failed = "failed";
+    public const long MaxBytes = 2L * 1024 * 1024 * 1024;       // as in the files app of JulOS
+    public const int MaxNameLength = 255, MaxDirLength = 1024;
+
+    /// <summary>An empty folder is the home of the user; otherwise an absolute path without "..", control characters or a backslash.</summary>
+    public static bool ValidDir(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return true;
+        if (dir.Length > MaxDirLength || dir[0] != '/' || dir.Any(c => char.IsControl(c) || c == '\\')) return false;
+        return !dir.Split('/').Contains("..");
+    }
+
+    public static bool ValidName(string? name) =>
+        !string.IsNullOrEmpty(name) && name.Length <= MaxNameLength && name is not ("." or "..") && !name.Any(c => char.IsControl(c) || c is '/' or '\\');
 }

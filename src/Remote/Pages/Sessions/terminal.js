@@ -27,6 +27,7 @@ function loadLib() {
 
 // Protokoll (siehe SshProtocol.cs)
 const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5 };
+const FROM_FILE = 6;                // the result of a file put on the host (term-upload.js)
 const FROM = { data: 1, ready: 2, end: 3, pong: 4, share: 5 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
 const MAX_FRAME = 16 * 1024;                          // Eingaben werden in Stuecken dieser Groesse gesendet (der Server nimmt bis 64 kB)
@@ -234,6 +235,7 @@ export class TerminalView {
     this.link.touchRx();
     switch (m[0]) {
       case FROM.pong: break;
+      case FROM_FILE: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* broken: nothing */ } if (info) this.opts.onFileResult?.(info); break; }
       // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): an mit Zugang und Ende, aus mit Grund. Die Sitzung zeigt die Marke.
       case FROM.share: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* kaputt: nichts */ } if (info) this.opts.onShare?.(info); break; }
       case FROM.data: {
@@ -310,6 +312,12 @@ export class TerminalView {
     this.link.touchTx();
     ws.send(m);
     return true;
+  }
+  /** A message of the file upload (6 to 9 of SshProtocol): the kind, then the id (u32) when there is one, then the bytes. */
+  sendFileMessage(kind, payload, id) {
+    if (id === undefined) return this._sendRaw(kind, payload);
+    const m = new Uint8Array(4 + (payload ? payload.length : 0)); new DataView(m.buffer).setUint32(0, id); if (payload) m.set(payload, 4);
+    return this._sendRaw(kind, m);
   }
   /** Text an die Shell (UTF-8), in Stuecken; bei sehr langem Text nicht den ganzen WebSocket-Puffer fuellen. */
   _sendText(text) {

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Threading.Channels;
 using System.Net.WebSockets;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -18,6 +21,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
     /// <summary>So lange darf die Pumpe nach einem gescheiterten Schreiben noch die letzte Ausgabe der Shell senden</summary>
     public static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>Whether a file may be put on the host over a terminal session (the setting; read when a session opens, SessionSettings).</summary>
+    public volatile bool UploadEnabled;
 
     private readonly Func<ISshSession> _factory = factory ?? (() => new SshNetSession());
     private readonly SemaphoreSlim _slots = new(maxSessions);
@@ -112,7 +118,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
             var link = new LinkWatch(null, linkDeadAfter);
             var send = PumpToBrowserAsync(ws, session, flow, tap, stop.Token);
-            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, tap, WriteAsync, stop.Token);
+            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, tap, WriteAsync, new FileReceiver(session, flow, ws, UploadEnabled), stop.Token);
             var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
             var silent = link.WaitDeadAsync(stop.Token);
             var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
@@ -203,7 +209,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     }
 
     /// <summary>Browser -> Shell. Ungueltige Nachrichten beenden die Verbindung (so etwas schickt unsere Seite nicht).</summary>
-    private static async Task ReceiveFromBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LinkWatch link, LiveTerminal tap, Func<ReadOnlyMemory<byte>, CancellationToken, Task> write, CancellationToken ct)
+    private static async Task ReceiveFromBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LinkWatch link, LiveTerminal tap, Func<ReadOnlyMemory<byte>, CancellationToken, Task> write, FileReceiver files, CancellationToken ct)
     {
         var buffer = new byte[SshProtocol.MaxClientMessage + 1];
         while (!ct.IsCancellationRequested)
@@ -249,6 +255,18 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                     }
 
                     break;
+                case SshProtocol.ToShellFileBegin when used > 1:
+                    await files.BeginAsync(buffer.AsMemory(1, used - 1), ct).ConfigureAwait(false);
+                    break;
+                case SshProtocol.ToShellFileChunk when used > 5:
+                    await files.ChunkAsync(buffer.AsMemory(0, used), ct).ConfigureAwait(false);
+                    break;
+                case SshProtocol.ToShellFileEnd when used == 5:
+                    await files.EndAsync(BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(1, 4)), ct).ConfigureAwait(false);
+                    break;
+                case SshProtocol.ToShellFileCancel when used == 5:
+                    files.Cancel(BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(1, 4)));
+                    break;
                 case SshProtocol.ToShellPause:
                     flow.Pause();
                     break;
@@ -262,8 +280,114 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
     }
 
+    /// <summary>
+    /// One file at a time from the browser to the host: begin checks and starts the SFTP write on a task, the chunks go through a small channel (back pressure: the receive loop waits when the SFTP write is slow),
+    /// end closes the channel and the result goes back as message 6. The browser sends one begin and waits for its result before the next file.
+    /// </summary>
+    internal sealed class FileReceiver(ISshSession session, Flow flow, WebSocket ws, bool enabled)
+    {
+        private int _id = -1;
+        private long _size, _got;
+        private Channel<byte[]>? _channel;
+        private CancellationTokenSource? _cts;
+
+        public async Task BeginAsync(ReadOnlyMemory<byte> json, CancellationToken ct)
+        {
+            int id; string dir, name; long size; bool overwrite;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var o = doc.RootElement;
+                id = o.GetProperty("id").GetInt32(); size = o.GetProperty("size").GetInt64();
+                dir = o.TryGetProperty("dir", out var d) ? d.GetString() ?? "" : "";
+                name = o.GetProperty("name").GetString() ?? "";
+                overwrite = o.TryGetProperty("overwrite", out var w) && w.ValueKind == JsonValueKind.True;
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return; }
+            string? fail = !enabled ? SshUploadRules.Off : _id >= 0 ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
+                : size < 0 || size > SshUploadRules.MaxBytes ? SshUploadRules.TooLarge : null;
+            if (fail is not null) { await ReplyAsync(SshProtocol.FileFailed(id, fail), ct).ConfigureAwait(false); return; }
+            _id = id; _size = size; _got = 0;
+            var channel = _channel = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true });
+            var cts = _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            _ = RunAsync(id, new SshUploadRequest(dir, name, overwrite, size), channel, cts, ct);
+        }
+
+        private async Task RunAsync(int id, SshUploadRequest request, Channel<byte[]> channel, CancellationTokenSource cts, CancellationToken ct)
+        {
+            byte[]? reply;
+            try
+            {
+                var path = await session.UploadAsync(request, new ChannelStream(channel.Reader), cts.Token).ConfigureAwait(false);
+                reply = SshProtocol.FileDone(id, path);
+            }
+            catch (SshUploadException e) { reply = SshProtocol.FileFailed(id, e.Code); }
+            catch (OperationCanceledException) { reply = null; }
+            catch (Exception) { reply = SshProtocol.FileFailed(id, SshUploadRules.Failed); }
+            if (_id == id) _id = -1;
+            channel.Writer.TryComplete();
+            cts.Cancel();
+            if (reply is not null) await ReplyAsync(reply, ct).ConfigureAwait(false);
+        }
+
+        public async Task ChunkAsync(ReadOnlyMemory<byte> message, CancellationToken ct)
+        {
+            var id = BinaryPrimitives.ReadInt32BigEndian(message.Span[1..5]);
+            if (id != _id || _channel is null || _cts is null) return;          // a file that already ended or failed: the rest is dropped
+            _got += message.Length - 5;
+            if (_got > _size) { Cancel(id); await ReplyAsync(SshProtocol.FileFailed(id, SshUploadRules.TooLarge), ct).ConfigureAwait(false); return; }
+            try { await _channel.Writer.WriteAsync(message[5..].ToArray(), _cts.Token).ConfigureAwait(false); }
+            catch (Exception e) when (e is OperationCanceledException or ChannelClosedException) { /* the write ended */ }
+        }
+
+        public async Task EndAsync(int id, CancellationToken ct)
+        {
+            if (id != _id || _channel is null) return;
+            if (_got != _size) { Cancel(id); await ReplyAsync(SshProtocol.FileFailed(id, SshUploadRules.Failed), ct).ConfigureAwait(false); return; }
+            _channel.Writer.TryComplete();
+        }
+
+        public void Cancel(int id) { if (id == _id) { _id = -1; _cts?.Cancel(); } }
+
+        private async Task ReplyAsync(byte[] message, CancellationToken ct)
+        {
+            try { await flow.SendAsync(ws, message, ct).ConfigureAwait(false); }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { /* the browser is gone */ }
+        }
+    }
+
+    /// <summary>A read-only stream over the chunks of a channel (the SFTP write reads it on its own thread).</summary>
+    private sealed class ChannelStream(ChannelReader<byte[]> reader) : Stream
+    {
+        private byte[] _current = [];
+        private int _at;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            while (_at >= _current.Length)
+            {
+                if (!reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult() || !reader.TryRead(out var next)) return 0;
+                _current = next; _at = 0;
+            }
+            var n = Math.Min(count, _current.Length - _at);
+            Array.Copy(_current, _at, buffer, offset, n);
+            _at += n;
+            return n;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     /// <summary>Haelt das Lesen der Shell an, solange der Browser "Pause" gemeldet hat.</summary>
-    private sealed class Flow
+    internal sealed class Flow
     {
         private readonly SemaphoreSlim _send = new(1, 1);          // nur ein Senden auf einmal: die Pumpe und die Antworten auf Pings teilen den WebSocket
         private TaskCompletionSource? _gate;

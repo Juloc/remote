@@ -118,3 +118,23 @@ export function trustWarning(frame, { title, text, before, now, hint, trustLabel
   frame.overlay.replaceChildren(box); frame.overlay.hidden = false; frame.overlay.classList.remove('busy');
   cancel.focus();
 }
+
+/**
+ * A question on a sheet (a native dialog, modal): a title, a text, optional lines (a list) and two buttons. Resolves true on the yes. Everything is set with textContent (SEC-05).
+ */
+export function confirmSheet({ title, text = '', lines = [], yes, no }) {
+  return new Promise((resolve) => {
+    const d = el('dialog', 'rs-sheet'); let answer = false;
+    const row = el('div', 'rs-actions');
+    const ok = el('button', 'rs-btn primary', yes), cancel = el('button', 'rs-btn', no);
+    ok.type = cancel.type = 'button';
+    ok.addEventListener('click', () => { answer = true; d.close(); }); cancel.addEventListener('click', () => d.close());
+    row.append(ok, cancel);
+    d.append(el('h2', '', title));
+    if (text) d.append(el('p', '', text));
+    if (lines.length) { const ul = el('ul', 'rs-list'); for (const l of lines.slice(0, 12)) ul.append(el('li', '', l)); if (lines.length > 12) ul.append(el('li', '', '…')); d.append(ul); }
+    d.append(row);
+    d.addEventListener('close', () => { d.remove(); resolve(answer); });
+    document.body.append(d); d.showModal();
+  });
+}

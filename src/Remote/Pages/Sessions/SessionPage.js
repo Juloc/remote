@@ -17,6 +17,8 @@ import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError } from './login.js';
 import { attachTouch } from './touch-session.js';
 import { KeyRows } from './key-rows.js';
+import { createSender } from './remote-send.js';
+import { filesFromTransfer } from './clip-send.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
@@ -40,6 +42,7 @@ function RemoteSession(rootEl) {
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null, soundBtn = null;
   const touch = attachTouch({ stage: frame.stage, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
+  const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
   const coarse = matchMedia('(pointer: coarse)').matches;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
@@ -127,6 +130,8 @@ function RemoteSession(rootEl) {
       keyboard: () => { frame.closePanel(); kbInput.focus(); },
       pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
       clip: () => { frame.closePanel(); toggleClipboard(); },
+      sendfile: () => { frame.closePanel(); sender.pickFiles(); },
+      photo: () => { frame.closePanel(); sender.pickPhoto(); },
       fullscreen: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); },
     },
   });
@@ -146,9 +151,12 @@ function RemoteSession(rootEl) {
     if (sym === undefined || !client) return;
     e.preventDefault(); held.delete(e.code); client.sendKeyEvent(false, sym);
   });
-  frame.stage.addEventListener('paste', (e) => { const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
+  frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
   frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  frame.stage.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  frame.stage.addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); const { items, skipped } = await filesFromTransfer(e.dataTransfer); if (skipped.length) note(t('rs.js.send.unreadable', { list: skipped.slice(0, 2).join(', ') })); if (items.length) sender.send(items); });
 
   /* ---------- the picture ---------- */
   function fit() {

@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: slice C (pages and sessions in the browser). Branch `claude/project-thread-7sqg6w`, nothing pushed.
+Last update: slice D (key login, touch, files, programs). Branch `claude/project-thread-7sqg6w`, nothing pushed.
 
 ## What exists
 
@@ -12,6 +12,15 @@ Last update: slice C (pages and sessions in the browser). Branch `claude/project
 - **Browser part:** `Pages/Sessions/*.js` (stream, terminal, codecs, audio, link health, status bar, vendored xterm 6) moved from JulOS; `SessionPage.js`, `TerminalPage.js`, `session-core.js`, `i18n.js` are written new. Texts of scripts come from `#rs-texts` (`SessionTexts`: keys `rs.js.*`, `rs.o.*`, `err.*`).
 - Tests: `Connections/` (47, no network), `Sessions/` (ticket one-time, bound to person and session, expiry; planner holds the secret only in the ticket; pages without script and with JulOS in memory; doors refuse without session or ticket; the ticket answer holds no secret), page budgets.
 
+## Slice D
+
+- **SSH key login:** `SshConnectOptions.PrivateKey/Passphrase` (from the vault entry, only into the ticket); `SshNetSession.BuildAuthMethods`: key first, then password and keyboard-interactive when a password exists. An unreadable key or wrong passphrase is `LogonFailed` with no secret in the text; the options never print their secrets.
+- **Touch (picture):** `touch-gestures.js`, `touch-ui.js`, `touch-settings.js` (sheet, DOM), `touch-session.js` (does what a gesture says: click, drag, scroll, zoom of the view); modes tablet, mouse, touchpad. The button "Touch" shows on coarse pointers. Key rows: `key-rows.js` (groups, bar, hold keys, own keys with editor, templates). Both kept in this browser (decision 6). The terminal's own bar (hold keys, program keys) was already moved.
+- **Files:** picture: `remote-send.js` + `clip-send.js` (pick, photo, paste, drop; a single picture as BMP; limits from the server). Terminal: `term-upload.js` over the terminal socket (messages 6 to 9, `SshProtocol`), the server writes with SFTP on the session's login (`ISshSession.UploadAsync`, temp name then rename, overwrite asked after `exists`). Setting `remote.terminal_upload`, off by default; 100 files, 2 GB each.
+- **Programs:** the engine and form were moved in A and C; the list now shows the program beside the kind.
+- Tests: `SshKeyAuthTests`, planner with a key, relay upload (chunks, refused names and folders, off, short file, exists).
+- Not run: a real SFTP server and a real touch device (no sshd, no phone here); gestures and uploads were only built and parsed, not driven.
+
 ## How the person gets to JulOS
 
 The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects JulOS at `/settings/connect` as the hub, with the extra rights `vault`, `hosts`, `agent` that the app declares in `HubScopes` (base 2.0.0-dev.28, decision 416). `JulOsLink` finds the row of kind hub, and `AppConnections.GetAsync(its origin)` opens the one key with the granted rights. Missing either: `julos.missing`. Right `vault` absent: `julos.scope`. Without `hosts` the list still works, with no machines.
@@ -21,5 +30,5 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Never run against a real JulOS, a real RDP, VNC or SSH machine (none here; no `sshd`, no H.264 encoder on this machine, so the picture answers `session.no_picture`). Checked in a browser against JulOS in memory: the pages, the scripts load without errors, the login form, the unreachable-target messages, the doors (bad ticket refused, good ticket opens once, the same again refused). The picture, the terminal text, the clipboard, sound, resolution change and reconnect were not run.
 - Base ask: the page policy is `style-src 'self'`; xterm's DOM renderer writes `<style>` elements and a style attribute, which the browser blocks (8 reports on the terminal page). With the WebGL renderer the text is drawn anyway; without WebGL it would not be. JulOS allowed inline styles. The base needs a way (a nonce, or a terminal part) before this is safe.
 - Base ask: vendored scripts (xterm) live as page files named by file name only (`assets/p/<name>`); a base way for a vendored library would be cleaner.
-- Not ported: touch gestures, custom key rows, file transfer UI, MCP/AI parts (docs/IDEAS.md).
+- Not ported: MCP/AI parts, the rest in docs/IDEAS.md.
 - `check.sh --quick`: file rules green; the tests step needs Docker (not here), so the whole test project was run by hand.

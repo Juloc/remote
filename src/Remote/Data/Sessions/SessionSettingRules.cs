@@ -21,6 +21,9 @@ public static class SessionSettingRules
     /// <summary>The one folder of this server that a connection may share as a drive (an absolute path; empty: no sharing).</summary>
     public const string DriveRoot = "remote.drive_root";
 
+    /// <summary>Whether a file may be put on the host of a terminal session (a pasted or dropped file, SFTP on the login of the session). Off until the administrator turns it on.</summary>
+    public const string TerminalUpload = "remote.terminal_upload";
+
     public const int DefaultKeepSeconds = 300, DefaultMaxSessions = 8;
 
     public static IReadOnlyList<SettingRule> All { get; } =
@@ -29,6 +32,7 @@ public static class SessionSettingRules
         SettingRule.Int(MaxSessions, SettingScope.Instance, 1, 64),
         SettingRule.Bool(RdpGfx, SettingScope.Instance),
         SettingRule.Text(DriveRoot, SettingScope.Instance, 200),
+        SettingRule.Bool(TerminalUpload, SettingScope.Instance),
     ];
 
     /// <summary>The fields of the settings card, in the order shown.</summary>
@@ -38,5 +42,6 @@ public static class SessionSettingRules
         SettingField.Number(MaxSessions, "rs.set.max", 1, 64, DefaultMaxSessions, "rs.set.max_hint"),
         SettingField.Switch(RdpGfx, "rs.set.gfx", false, "rs.set.gfx_hint"),
         SettingField.Text(DriveRoot, "rs.set.drive", 200, "", "rs.set.drive_hint"),
+        SettingField.Switch(TerminalUpload, "rs.set.upload", false, "rs.set.upload_hint"),
     ];
 }

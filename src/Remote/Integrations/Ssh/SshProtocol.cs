@@ -20,6 +20,11 @@ public static class SshProtocol
     public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5;
     public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4, FromShare = 5;
 
+    // A file for the host (docs/CLIPBOARD.md, "Terminal"): browser -> server 6 begin (JSON: id, dir, name, size, overwrite), 7 chunk (u32 id, bytes), 8 end (u32 id), 9 cancel (u32 id);
+    // server -> browser 6 result (JSON: id, ok = 1 with path, or ok = 0 with code: off, busy, bad_dir, bad_name, exists, too_large, failed). One file at a time; the bytes go over SFTP on the login of this session.
+    public const byte ToShellFileBegin = 6, ToShellFileChunk = 7, ToShellFileEnd = 8, ToShellFileCancel = 9, FromFile = 6;
+    public const int FileChunkMax = 48 * 1024;
+
     // Codes wie bei den anderen Verbindungen, dazu die des Terminals
     public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorLogonFailed = 769,
         ErrorHostKeyChanged = 800, EndShellClosed = 801, EndSessionExpired = 802,
@@ -82,6 +87,10 @@ public static class SshProtocol
 
         return buffer.ToArray();
     }
+
+    public static byte[] FileDone(int id, string path) => Json(FromFile, ("id", id), ("ok", 1), ("path", path));
+
+    public static byte[] FileFailed(int id, string code) => Json(FromFile, ("id", id), ("ok", 0), ("code", code));
 
     /// <summary>Liest eine Groessen-Nachricht; false bei falscher Laenge.</summary>
     public static bool TryReadResize(ReadOnlySpan<byte> m, out int cols, out int rows)

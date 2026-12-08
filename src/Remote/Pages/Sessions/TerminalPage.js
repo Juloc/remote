@@ -8,6 +8,7 @@ import { el, readSpec, buildFrame, loginForm, newSid } from './session-core.js';
 import { TerminalView } from './terminal.js';
 import { TerminalBar } from './terminal-input.js';
 import { readDeviceText } from './clipperm.js';
+import { createUploader } from './term-upload.js';
 
 const root = document.querySelector('.rs-session');
 if (root) TerminalSession(root);
@@ -29,6 +30,7 @@ function TerminalSession(rootEl) {
   frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
 
   const say = (text) => { info.textContent = text || ''; };
+  const uploader = createUploader({ get view() { return view; }, say });
 
   function start() {
     if (spec.ask && login.password === undefined) return ask('');
@@ -37,7 +39,7 @@ function TerminalSession(rootEl) {
     if (bar) { bar.destroy?.(); bar = null; }
     say(t('rs.js.connecting'));
     view = new TerminalView({
-      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false,
+      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
       onState: onState, onTitle: (text) => { if (text) document.title = text + ' · ' + spec.name; }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
     });
     login.password = undefined;       // the view holds it for this one try; a retry asks again

@@ -170,6 +170,46 @@ public sealed class SshNetSession : ISshSession
         }
     }
 
+    public async Task<string> UploadAsync(SshUploadRequest r, Stream data, CancellationToken ct)
+    {
+        var client = _client;
+        var seen = PresentedHostKey;
+        if (client is null || !client.IsConnected || seen is null) throw new SshUploadException(SshUploadRules.Failed);
+        if (!SshUploadRules.ValidName(r.Name)) throw new SshUploadException(SshUploadRules.BadName);
+        if (!SshUploadRules.ValidDir(r.Dir)) throw new SshUploadException(SshUploadRules.BadDir);
+        if (r.Size > SshUploadRules.MaxBytes) throw new SshUploadException(SshUploadRules.TooLarge);
+        try
+        {
+            // SSH.NET is blocking: its own thread. A second connection on the login of this one; it trusts exactly the host key this session was shown.
+            return await Task.Run(() =>
+            {
+                using var sftp = new SftpClient(client.ConnectionInfo);
+                sftp.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e.HostKey) == seen.Fingerprint;
+                sftp.Connect();
+                ct.ThrowIfCancellationRequested();
+                var dir = string.IsNullOrEmpty(r.Dir) ? sftp.WorkingDirectory : r.Dir;
+                if (!sftp.Exists(dir) || !sftp.GetAttributes(dir).IsDirectory) throw new SshUploadException(SshUploadRules.BadDir);
+                var final = dir.TrimEnd('/') + "/" + r.Name;
+                var exists = sftp.Exists(final);
+                if (exists && (!r.Overwrite || sftp.GetAttributes(final).IsDirectory)) throw new SshUploadException(SshUploadRules.Exists);
+                var temp = dir.TrimEnd('/') + "/." + r.Name + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
+                try
+                {
+                    sftp.UploadFile(data, temp, canOverride: false);
+                    ct.ThrowIfCancellationRequested();
+                    if (exists) sftp.DeleteFile(final);
+                    sftp.RenameFile(temp, final);
+                }
+                catch { try { if (sftp.Exists(temp)) sftp.DeleteFile(temp); } catch (Exception) { /* nothing more to do */ } throw; }
+                return final;
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or SshUploadException))
+        {
+            throw new SshUploadException(SshUploadRules.Failed);        // no text of the library: it may name paths
+        }
+    }
+
     private SshException Translate(Exception e, CancellationToken ct)
     {
         if (e is SshException ours) return ours;
