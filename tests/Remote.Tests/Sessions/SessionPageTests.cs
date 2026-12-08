@@ -1,0 +1,140 @@
+using System.Net;
+using System.Text;
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Remote.Connections;
+using Remote.Integrations.JulOs;
+using Remote.Tests.Connections;
+
+namespace Remote.Tests.Sessions;
+
+/// <summary>
+/// The pages and the doors of a session against the app in memory, with JulOS in memory (<see cref="FakeDoors"/>). Needs the test database (BASE_TEST_DB). What is checked: the session page without script is the
+/// base's notice and the way back, the page holds no secret and no address, the ticket answer holds none either, and the three raw doors refuse what has no session or no ticket.
+/// </summary>
+public sealed class SessionPageTests
+{
+    private sealed class FakeLink : IJulOsLink
+    {
+        public ValueTask<Result<JulOsAccess>> OpenAsync(Guid userId, CancellationToken ct) => ValueTask.FromResult<Result<JulOsAccess>>(FakeDoors.Access);
+    }
+
+    private const string Password = "made-up-secret-pw", Address = "192.0.2.77";
+
+    private static Task<AppKit> Start(FakeDoors doors) => AppKit.StartAsync(configure: b =>
+    {
+        b.Services.AddSingleton<IJulOsDoors>(doors);
+        b.Services.AddSingleton<IJulOsLink>(new FakeLink());
+    });
+
+    private static async Task<Guid> Add(AppKit kit, string kind, bool ask = false)
+    {
+        var saved = await kit.App.Services.GetRequiredService<ConnectionBook>().SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Office PC", kind, Address: Address, User: "alice", Password: ask ? null : Password, AskEachTime: ask), default);
+        return saved.Value.Id;
+    }
+
+    private static async Task<string> Body(HttpResponseMessage r) => await r.Content.ReadAsStringAsync();
+
+    [Fact]
+    public async Task The_session_page_without_script_is_the_notice_and_the_way_back_and_holds_no_secret()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var id = await Add(kit, "rdp");
+        var response = await kit.Client.SendAsync(kit.Get($"/session/{id}", person.Token));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("remote", response.Headers.GetValues("X-Base-Workspace").Single());
+        var html = await Body(response);
+        Assert.Contains("class=\"workspace\"", html);
+        Assert.Contains("href=\"/connections\"", html);
+        Assert.Contains($"data-id=\"{id}\"", html);
+        Assert.DoesNotContain(Password, html);
+        Assert.DoesNotContain(Address, html);
+        Assert.DoesNotContain("<script>", html);             // no inline script (SEC-02): the module is linked by its address
+    }
+
+    [Fact]
+    public async Task A_terminal_connection_leads_to_the_terminal_page_and_the_other_way_round()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var ssh = await Add(kit, "ssh");
+        var rdp = await Add(kit, "rdp");
+        var toTerminal = await kit.Client.SendAsync(kit.Get($"/session/{ssh}", person.Token));
+        Assert.Equal(HttpStatusCode.SeeOther, toTerminal.StatusCode);
+        Assert.Equal($"/session/{ssh}/terminal", toTerminal.Headers.Location!.OriginalString);
+        var terminal = await kit.Client.SendAsync(kit.Get($"/session/{ssh}/terminal", person.Token));
+        Assert.Equal("terminal", terminal.Headers.GetValues("X-Base-Workspace").Single());
+        var back = await kit.Client.SendAsync(kit.Get($"/session/{rdp}/terminal", person.Token));
+        Assert.Equal($"/session/{rdp}", back.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task The_list_shows_the_connections_and_without_JulOS_a_way_to_connect_it()
+    {
+        var doors = new FakeDoors();
+        await using (var kit = await Start(doors))
+        {
+            var person = await kit.AddPersonAsync("Test Member", "member");
+            await Add(kit, "vnc");
+            var html = await Body(await kit.Client.SendAsync(kit.Get("/connections", person.Token)));
+            Assert.Contains("Office PC", html);
+            Assert.DoesNotContain(Password, html);
+            var form = await Body(await kit.Client.SendAsync(kit.Get("/connections/new?kind=rdp", person.Token)));
+            Assert.Contains("name=\"password\"", form);
+        }
+        await using var bare = await AppKit.StartAsync();
+        var other = await bare.AddPersonAsync("Test Member", "member");
+        var missing = await Body(await bare.Client.SendAsync(bare.Get("/connections", other.Token)));
+        Assert.Contains("href=\"/settings/connect\"", missing);
+    }
+
+    [Fact]
+    public async Task The_edit_form_never_shows_a_stored_secret()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var id = await Add(kit, "rdp");
+        var html = await Body(await kit.Client.SendAsync(kit.Get($"/connections/{id}", person.Token)));
+        Assert.DoesNotContain(Password, html);
+        Assert.DoesNotMatch("name=\"password\"[^>]*value=", html);
+    }
+
+    [Fact]
+    public async Task The_doors_refuse_a_request_without_a_session_and_a_socket_without_a_ticket()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        foreach (var path in new[] { "/api/remote/screen?ticket=x", "/api/remote/ssh?ticket=x", "/api/remote/clip/x" })
+        {
+            var anonymous = await kit.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        }
+        // with a session but no WebSocket upgrade (the test client makes none): refused, nothing opens
+        var notSocket = await kit.Client.SendAsync(kit.Get("/api/remote/ssh?ticket=made-up", person.Token));
+        Assert.True((int)notSocket.StatusCode is >= 400 and < 500);
+        var gone = await kit.Client.SendAsync(kit.Get("/api/remote/clip/made-up", person.Token));
+        Assert.True((int)gone.StatusCode is 404 or 403);
+    }
+
+    [Fact]
+    public async Task The_ticket_answer_holds_no_secret_and_no_address()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var id = await Add(kit, "ssh");
+        var request = kit.Get("/api/remote/ticket", person.Token);
+        request.Method = HttpMethod.Post;
+        request.Headers.Add("X-Base", "1");
+        request.Headers.Add("Origin", "http://localhost");
+        request.Content = new StringContent($"{{\"connection\":\"{id}\",\"cols\":80,\"rows\":24}}", Encoding.UTF8, "application/json");
+        var response = await kit.Client.SendAsync(request);
+        var body = await Body(response);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        Assert.Contains("\"ticket\"", body);
+        Assert.DoesNotContain(Password, body);
+        Assert.DoesNotContain(Address, body);
+    }
+}

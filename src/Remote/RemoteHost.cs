@@ -1,10 +1,17 @@
 using Base.Accounts;
 using Base.Core;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Remote.Connections;
+using Remote.Integrations;
+using Remote.Integrations.Display;
+using Remote.Integrations.Display.Video;
 using Remote.Integrations.JulOs;
+using Remote.Integrations.Ssh;
+using Remote.Sessions;
+using Remote.Workers;
 
 namespace Remote;
 
@@ -21,9 +28,12 @@ public static class RemoteHost
     {
         Description = new Localized("Remote desktop (RDP, VNC) and terminal (SSH) for your machines.", "Fernzugriff auf Desktop (RDP, VNC) und Terminal (SSH) für deine Rechner."),
         Icon = "monitor",
-        // the menu: the settings at the foot (and in the person menu); the pages of the connections come with the next slice
+        Settings = SessionSettingRules.All,
+        RawDoors = SessionDoors.Raw,
+        // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
         [
+            new("/connections", "rs.connections", "monitor", RemotePermissions.Use, Also: ["/session"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
@@ -57,19 +67,43 @@ public static class RemoteHost
         builder.AddBase(definition);
         // the doors of JulOS (vault, hosts, agent): one client, one named HttpClient without redirects (a key is never sent to where a redirect leads), and the finder of the person's access
         builder.Services.AddHttpClient(JulOsClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
-        builder.Services.AddSingleton<IJulOsDoors, JulOsClient>();
-        builder.Services.AddSingleton<IJulOsLink, JulOsLink>();
+        builder.Services.TryAddSingleton<IJulOsDoors, JulOsClient>();      // TryAdd: a test puts JulOS in memory before
+        builder.Services.TryAddSingleton<IJulOsLink, JulOsLink>();
         builder.Services.AddSingleton<ConnectionBook>();
+        AddSessions(builder.Services);
         var app = builder.Build();
         app.UseBase();
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });       // the two sockets of a session (SessionDoors)
         app.MapBase();
+        SessionDoors.Map(app);
         return app;
+    }
+
+    /// <summary>
+    /// The engine of the sessions and what serves it (moved from JulOS): the one-time tickets, the registry of open sessions, the relays of the picture and the terminal, the encoder, and the settings the engine is told (<see cref="SessionSettings"/>).
+    /// The relays start with the defaults; the first session opened reads the settings of the installation and hands them over (OPS-03). The time comes from the TimeProvider (CODE-05).
+    /// </summary>
+    private static void AddSessions(IServiceCollection services)
+    {
+        services.AddSingleton(sp => new ScreenTickets(sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new SshTickets(sp.GetRequiredService<TimeProvider>()));
+        services.AddHostedService<TicketSweepWorker>();
+        services.AddSingleton(new SessionRegistry(SessionSettingRules.DefaultMaxSessions));
+        services.AddSingleton(sp => EncoderSelector.CreateDefault(EncoderSettings.Parse(null, null, message => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder").LogWarning("{Message}", message)), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder")));
+        services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogger<ScreenRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), encoders: sp.GetRequiredService<EncoderSelector>(),
+            keep: TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), time: sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<LiveTerminals>();
+        services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), live: sp.GetRequiredService<LiveTerminals>()));
+        services.AddSingleton<SessionSettings>();
+        services.AddSingleton<TrustWriter>();
+        services.AddSingleton<SessionPlanner>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        ClipboardBridge.SweepOld(ClipboardOptions.Default.TempRoot, app.Services.GetRequiredService<TimeProvider>());     // what a crashed server left behind
         await app.StartAsync();
     }
 }

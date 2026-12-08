@@ -1,3 +1,42 @@
 /* The app's own styles. The look comes from the base (tokens.css, base.css, pages.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
 :root { --accent-color: #141518; }
+
+/* ---- the session pages (workspaces: a remote picture and a terminal); the script builds the frame, the colours are the base's screen tokens ---- */
+.rs-session { display: flex; flex-direction: column; height: calc(100dvh - var(--head-h) - 7rem); min-height: 22rem; background: var(--screen-bg); color: var(--screen-ink); border-radius: var(--r-card); overflow: hidden; position: relative; }
+.rs-session:has(> .workspace) { height: auto; min-height: 0; background: none; color: inherit; overflow: visible; }
+.rs-session:fullscreen { height: 100dvh; border-radius: 0; }
+.rs-bar { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1) var(--s2); background: var(--screen-bar); }
+.rs-btn { font: inherit; font-size: var(--text-xs); min-height: var(--touch, 36px); padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: var(--screen-key); color: var(--screen-key-ink); cursor: pointer; }
+.rs-btn:hover { background: var(--screen-key-hover); }
+.rs-btn.primary, .rs-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.rs-btn.danger { background: var(--danger); color: var(--on-danger); }
+.rs-btn.wide { margin-left: auto; }
+.rs-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; outline: 0; background: var(--screen-desk); touch-action: none; }
+.rs-stage > div:not(.rs-overlay):not(.term-host) { position: absolute; left: 0; top: 0; }
+.rs-status { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); background: var(--screen-bar); }
+.rs-status[hidden] { display: none; }
+.rs-status .sv-perfc i { font-style: normal; opacity: .7; margin-right: .3em; }
+.rs-note { color: var(--screen-ink); }
+.rs-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4); background: var(--scrim); text-align: center; }
+.rs-overlay[hidden] { display: none; }
+.rs-overlay.busy .rs-msg::before { content: ""; display: block; width: 1.5rem; height: 1.5rem; margin: 0 auto var(--s2); border: 2px solid var(--screen-dim); border-top-color: var(--screen-ink); border-radius: var(--r-full); animation: rs-spin 1s linear infinite; }
+@keyframes rs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rs-overlay.busy .rs-msg::before { animation: none; } }
+.rs-msg { max-width: 34rem; margin: 0; }
+.rs-msg.err { color: var(--screen-fail); }
+.rs-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
+.rs-login, .rs-trust { display: grid; gap: var(--s3); width: min(24rem, 100%); padding: var(--s4); border-radius: var(--r-card); background: var(--screen-bar); text-align: left; }
+.rs-login h2, .rs-trust h2 { margin: 0; font-size: var(--text-m); }
+.rs-field { display: grid; gap: var(--s1); font-size: var(--text-xs); }
+.rs-field input { font: inherit; font-size: var(--text-s); min-height: var(--input-h, 40px); padding: 0 var(--s3); border: 1px solid var(--screen-key); border-radius: var(--r-field); background: var(--screen-bg); color: var(--screen-ink); }
+.rs-trust .fp { display: grid; gap: 2px; margin: 0; word-break: break-all; font-size: var(--text-xs); }
+.rs-trust .hint { color: var(--screen-dim); font-size: var(--text-xs); margin: 0; }
+.rs-panel { padding: var(--s2) var(--s3); background: var(--screen-bar); }
+.rs-panel[hidden] { display: none; }
+.rs-keys, .rs-clip { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.rs-clip { flex-direction: column; }
+.rs-clip-text { width: 100%; font: inherit; font-size: var(--text-s); padding: var(--s2); border: 1px solid var(--screen-key); border-radius: var(--r-field); background: var(--screen-bg); color: var(--screen-ink); }
+.rs-kbin { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }
+.rs-linkpill { position: absolute; right: var(--s3); top: var(--s2); z-index: 19; padding: 3px var(--s3); border-radius: var(--r-full); background: var(--scrim); color: var(--screen-ink); font-size: var(--text-xs); pointer-events: none; }
+@media (max-width: 640px) { .rs-session { height: calc(100dvh - var(--head-h) - 5rem); } .rs-bar { gap: 2px; } .rs-btn { padding: 0 var(--s2); } }
