@@ -4,7 +4,12 @@
     <RootNamespace>Remote</RootNamespace>
     <!-- the entry point has a name of its own, so the tests can reference this project -->
     <StartupObject>Remote.RemoteProgram</StartupObject>
+    <!-- Integrations/Display/Video: H.264 through libopenh264 P/Invoke (pointers into native memory blocks) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Remote.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/remote/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
@@ -18,5 +23,7 @@
     <!-- the accounts (people and sessions) and the settings tables of the base; step 3 and 6 make them services and pages -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+    <!-- CODE-02 exception: SSH.NET (MIT) for the terminal, moved from JulOS decision 2; see docs/DECISIONS.md -->
+    <PackageReference Include="SSH.NET" />
   </ItemGroup>
 </Project>
