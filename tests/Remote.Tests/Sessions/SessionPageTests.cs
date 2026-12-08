@@ -99,7 +99,8 @@ public sealed class SessionPageTests
         var id = await Add(kit, "rdp");
         var html = await Body(await kit.Client.SendAsync(kit.Get($"/connections/{id}", person.Token)));
         Assert.DoesNotContain(Password, html);
-        Assert.DoesNotMatch("name=\"password\"[^>]*value=", html);
+        // the field is written with an empty value (the base's FormControl): never with one that holds anything
+        Assert.DoesNotMatch("name=\"password\"[^>]*value=\"[^\"]", html);
     }
 
     [Fact]
@@ -110,7 +111,8 @@ public sealed class SessionPageTests
         foreach (var path in new[] { "/api/remote/screen?ticket=x", "/api/remote/ssh?ticket=x", "/api/remote/clip/x" })
         {
             var anonymous = await kit.Client.GetAsync(path);
-            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            // refused before anything is read: 400 when the request is not a browser's own (no Sec-Fetch-Site), 401 without a session
+            Assert.True(anonymous.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest, $"{path}: {anonymous.StatusCode}");
         }
         // with a session but no WebSocket upgrade (the test client makes none): refused, nothing opens
         var notSocket = await kit.Client.SendAsync(kit.Get("/api/remote/ssh?ticket=made-up", person.Token));
