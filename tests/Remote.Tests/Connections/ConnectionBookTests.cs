@@ -1,0 +1,231 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Base.Accounts;
+using Base.Core;
+using Remote.Connections;
+using Remote.Integrations.JulOs;
+
+namespace Remote.Tests.Connections;
+
+public class ConnectionBookTests
+{
+    private static readonly JulOsAccess A = FakeDoors.Access;
+    private static readonly Guid Server = Guid.Parse("00000000-0000-7000-8000-0000000000b1");
+    private static readonly Guid Spare = Guid.Parse("00000000-0000-7000-8000-0000000000b3");
+
+    private readonly FakeDoors _doors = new();
+    private readonly ConnectionBook _book;
+
+    public ConnectionBookTests()
+    {
+        _book = new ConnectionBook(_doors);
+        _doors.Hosts =
+        [
+            new(Server, "Server", "server.example.com", "Debian 13", new HostAgent(true, "0.7.1", "linux", "server", ["desktop"], null)),
+            new(Spare, "Spare", null, null, null),
+        ];
+    }
+
+    private static ConnectionInput Rdp(string name = "Office PC") => new(null, 0, name, "rdp", Address: "192.0.2.10", User: "alice", Password: "hunter2-made-up");
+
+    private async Task<SavedConnection> Save(ConnectionInput input)
+    {
+        var saved = await _book.SaveAsync(A, input, default);
+        Assert.True(saved.Ok, saved.Error?.Code);
+        return saved.Value;
+    }
+
+    [Fact]
+    public async Task A_new_connection_is_one_vault_entry_with_a_schema_version_and_comes_back_whole()
+    {
+        var saved = await Save(Rdp() with { Domain = "CORP", Layout = "en-us", DriveShare = true });
+        var entry = _doors.Vault[$"conn.{saved.Id:D}"];
+        Assert.Equal(1, entry.Version);
+        Assert.Equal(1, entry.Value["v"]!.GetValue<int>());
+        Assert.Equal("hunter2-made-up", entry.Value["secret"]!["password"]!.GetValue<string>());
+
+        var read = (await _book.ReadAsync(A, saved.Id, default)).Value;
+        Assert.Equal((1L, "Office PC", "rdp", "192.0.2.10", 3389, "alice", "CORP", "en-us", true), (read.Version, read.Connection.Name, read.Connection.Kind, read.Connection.Address, read.Connection.Port, read.Connection.User, read.Connection.Domain, read.Connection.Layout, read.Connection.DriveShare));
+        Assert.True(read.Connection.HasPassword);
+        var open = (await _book.OpenAsync(A, saved.Id, default)).Value;
+        Assert.Equal("hunter2-made-up", open.Secret.Password);
+    }
+
+    [Fact]
+    public async Task Every_field_of_a_terminal_survives_the_round_trip()
+    {
+        var saved = await Save(new ConnectionInput(null, 0, "Box", "ssh", HostId: Server, User: "bob", Program: "custom", Command: "htop", WorkDir: "/srv", KeepAlive: true, PrivateKey: "-----BEGIN X-----\nabc\n-----END X-----", Passphrase: "made up", Notes: "line one\nline two"));
+        var open = (await _book.OpenAsync(A, saved.Id, default)).Value;
+        var c = open.Connection;
+        Assert.Equal((Server, 22, "bob", "custom", "htop", "/srv", true, "line one\nline two"), (c.HostId, c.Port, c.User, c.Program, c.Command, c.WorkDir, c.KeepAlive, c.Notes));
+        Assert.Equal(("-----BEGIN X-----\nabc\n-----END X-----", "made up"), (open.Secret.PrivateKey, open.Secret.Passphrase));
+        Assert.True(c.HasKey);
+    }
+
+    [Fact]
+    public async Task An_entry_of_another_schema_version_is_not_shown_and_not_overwritten()
+    {
+        var saved = await Save(Rdp());
+        var key = $"conn.{saved.Id:D}";
+        var doc = _doors.Vault[key].Value.DeepClone().AsObject();
+        doc["v"] = 2;
+        _doors.Vault[key] = (5, doc);
+        var list = (await _book.ListAsync(A, default)).Value;
+        Assert.Empty(list.Connections);
+        Assert.Equal(1, list.Unreadable);
+        var change = await _book.SaveAsync(A, Rdp() with { Id = saved.Id, Version = 5 }, default);
+        Assert.Equal("connections.unreadable", change.Error!.Code);
+        Assert.Equal(2, _doors.Vault[key].Value["v"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_stale_version_is_a_conflict_and_changes_nothing()
+    {
+        var saved = await Save(Rdp());
+        await Save(Rdp("Renamed") with { Id = saved.Id, Version = 1 });            // another device: version 2
+        var late = await _book.SaveAsync(A, Rdp("Mine") with { Id = saved.Id, Version = 1 }, default);
+        Assert.Equal("connections.conflict", late.Error!.Code);
+        Assert.Equal("Renamed", _doors.Vault[$"conn.{saved.Id:D}"].Value["name"]!.GetValue<string>());
+
+        // a change that comes in between the read and the write of this save is caught by the vault itself
+        var again = (await _book.ReadAsync(A, saved.Id, default)).Value;
+        _doors.BeforeNextPut = () => _doors.Vault[$"conn.{saved.Id:D}"] = (9, _doors.Vault[$"conn.{saved.Id:D}"].Value);
+        Assert.Equal("connections.conflict", (await _book.SaveAsync(A, Rdp("Mine") with { Id = saved.Id, Version = again.Version }, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_secret_that_was_not_typed_stays_and_a_changed_target_drops_it()
+    {
+        var saved = await Save(Rdp());
+        var renamed = await Save(Rdp("Other name") with { Id = saved.Id, Version = 1, Password = null });
+        Assert.Equal("hunter2-made-up", (await _book.OpenAsync(A, saved.Id, default)).Value.Secret.Password);
+
+        var moved = await Save(Rdp() with { Id = saved.Id, Version = renamed.Version, Address = "192.0.2.99", Password = null });
+        Assert.False((await _book.OpenAsync(A, saved.Id, default)).Value.Connection.HasPassword);
+
+        var typed = await Save(Rdp() with { Id = saved.Id, Version = moved.Version, Address = "192.0.2.98", Password = "new-made-up" });
+        Assert.Equal("new-made-up", (await _book.OpenAsync(A, saved.Id, default)).Value.Secret.Password);
+
+        await Save(Rdp() with { Id = saved.Id, Version = typed.Version, Address = "192.0.2.98", Password = null, ForgetSecret = true });
+        Assert.False((await _book.OpenAsync(A, saved.Id, default)).Value.Connection.HasSecret);
+    }
+
+    [Fact]
+    public async Task Trust_is_remembered_by_itself_survives_a_save_and_goes_with_a_changed_place()
+    {
+        var ssh = await Save(new ConnectionInput(null, 0, "Box", "ssh", Address: "192.0.2.11", Password: "pw-made-up"));
+        Assert.True((await _book.RememberTrustAsync(A, ssh.Id, TrustKind.HostKey, "SHA256:madeup", default)).Ok);
+        var read = (await _book.ReadAsync(A, ssh.Id, default)).Value;
+        Assert.Equal("SHA256:madeup", read.Connection.HostKey);
+
+        var renamed = await Save(new ConnectionInput(ssh.Id, read.Version, "Box 2", "ssh", Address: "192.0.2.11"));
+        Assert.Equal("SHA256:madeup", (await _book.ReadAsync(A, ssh.Id, default)).Value.Connection.HostKey);
+        await Save(new ConnectionInput(ssh.Id, renamed.Version, "Box 2", "ssh", Address: "192.0.2.12"));
+        Assert.Null((await _book.ReadAsync(A, ssh.Id, default)).Value.Connection.HostKey);
+
+        Assert.Equal("connections.trust_kind", (await _book.RememberTrustAsync(A, ssh.Id, TrustKind.Certificate, "AB:CD", default)).Error!.Code);
+        var rdp = await Save(Rdp());
+        Assert.True((await _book.RememberTrustAsync(A, rdp.Id, TrustKind.Certificate, "AB:CD", default)).Ok);
+        Assert.Equal("AB:CD", (await _book.ReadAsync(A, rdp.Id, default)).Value.Connection.CertFingerprint);
+    }
+
+    [Fact]
+    public async Task Remembering_trust_tries_again_when_a_save_came_in_between()
+    {
+        var rdp = await Save(Rdp());
+        var key = $"conn.{rdp.Id:D}";
+        _doors.BeforeNextPut = () => { var e = _doors.Vault[key]; var doc = e.Value.DeepClone().AsObject(); doc["notes"] = "changed elsewhere"; _doors.Vault[key] = (e.Version + 1, doc); };
+        Assert.True((await _book.RememberTrustAsync(A, rdp.Id, TrustKind.Certificate, "AB:CD", default)).Ok);
+        var read = (await _book.ReadAsync(A, rdp.Id, default)).Value.Connection;
+        Assert.Equal(("AB:CD", "changed elsewhere"), (read.CertFingerprint, read.Notes));
+    }
+
+    [Fact]
+    public async Task The_list_merges_the_machines_and_names_the_ones_without_a_connection()
+    {
+        await Save(new ConnectionInput(null, 0, "Zed", "ssh", HostId: Server));
+        await Save(Rdp("alpha"));
+        var list = (await _book.ListAsync(A, default)).Value;
+        Assert.Equal(["alpha", "Zed"], list.Connections.Select(r => r.Connection.Name));
+        var zed = list.Connections[1];
+        Assert.Equal(("Server", true), (zed.MachineName, zed.AgentOnline));
+        Assert.Equal((null, null), (list.Connections[0].MachineName, list.Connections[0].AgentOnline));
+        Assert.Equal([Spare], list.Machines.Select(m => m.Id));
+        Assert.True(list.HostsKnown);
+    }
+
+    [Fact]
+    public async Task Without_the_hosts_the_list_still_shows_the_connections()
+    {
+        await Save(Rdp());
+        _doors.HostsDown = true;
+        var list = (await _book.ListAsync(A, default)).Value;
+        Assert.Single(list.Connections);
+        Assert.Empty(list.Machines);
+        Assert.False(list.HostsKnown);
+        // no right "hosts": the list of machines is not even asked
+        _doors.Calls.Clear();
+        await _book.ListAsync(A with { Scopes = [JulOsLink.Vault] }, default);
+        Assert.DoesNotContain("hosts", _doors.Calls);
+    }
+
+    [Fact]
+    public async Task The_list_has_no_secret_only_whether_one_is_stored()
+    {
+        var saved = await Save(new ConnectionInput(null, 0, "Box", "ssh", Address: "192.0.2.11", Password: "pw-hunter2-made-up", PrivateKey: "-----BEGIN PRIVATE KEY-----\nSECRETBODY\n-----END PRIVATE KEY-----", Passphrase: "phrase-made-up"));
+        var list = (await _book.ListAsync(A, default)).Value;
+        var row = list.Connections.Single();
+        Assert.True(row.Connection.HasPassword && row.Connection.HasKey && row.Connection.HasSecret);
+        var shown = JsonSerializer.Serialize(list) + JsonSerializer.Serialize((await _book.ReadAsync(A, saved.Id, default)).Value) + list + row;
+        foreach (var secret in new[] { "pw-hunter2-made-up", "SECRETBODY", "phrase-made-up", "BEGIN PRIVATE KEY" }) Assert.DoesNotContain(secret, shown);
+    }
+
+    [Fact]
+    public async Task Delete_removes_the_entry_and_a_missing_one_is_not_found()
+    {
+        var saved = await Save(Rdp());
+        Assert.True((await _book.DeleteAsync(A, saved.Id, default)).Ok);
+        Assert.Empty(_doors.Vault);
+        Assert.Equal("connections.not_found", (await _book.DeleteAsync(A, saved.Id, default)).Error!.Code);
+        Assert.Equal("connections.not_found", (await _book.ReadAsync(A, saved.Id, default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task Only_50_connections_are_saved_and_other_entries_of_the_vault_do_not_count()
+    {
+        _doors.Vault["server.one"] = (1, new JsonObject());
+        for (var i = 0; i < ConnectionRules.MaxPerPerson; i++) await Save(Rdp("c" + i));
+        Assert.Equal("connections.full", (await _book.SaveAsync(A, Rdp(), default)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_wrong_input_never_reaches_JulOS_and_a_down_JulOS_is_an_error_with_a_code()
+    {
+        var bad = await _book.SaveAsync(A, Rdp() with { Port = 0 }, default);
+        Assert.Equal("invalid", bad.Error!.Code);
+        Assert.Empty(_doors.Calls);
+        _doors.VaultDown = true;
+        Assert.Equal("julos.unavailable", (await _book.ListAsync(A, default)).Error!.Code);
+    }
+
+    [Fact]
+    public void Every_failure_of_a_door_has_a_code_with_a_text_in_both_languages()
+    {
+        var codes = Enum.GetValues<DoorFailure>().Where(f => f != DoorFailure.None).Select(f => DoorErrors.Of(f).Code)
+            .Concat([DoorErrors.Unreadable().Code, JulOsLink.Missing, JulOsLink.NoVaultRight, "connections.full", "connections.trust_kind"]).Distinct().ToList();
+        var texts = new[] { "de.txt", "en.txt" }.Select(f => File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Remote", "Texts", f))).ToList();
+        foreach (var code in codes)
+            foreach (var file in texts) Assert.Contains(file, line => line.StartsWith("err." + code + " = ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_a_sub_or_a_connection_the_person_gets_julos_missing_and_without_the_right_vault_another_code()
+    {
+        Assert.Equal("julos.missing", JulOsLink.From(null, new AppConnection("https://julos.example.com", "https://julos.example.com", "k", ["vault"])).Error!.Code);
+        Assert.Equal("julos.missing", JulOsLink.From("  ", new AppConnection("https://julos.example.com", "https://julos.example.com", "k", ["vault"])).Error!.Code);
+        Assert.Equal("julos.missing", JulOsLink.From("sub-1", null).Error!.Code);
+        Assert.Equal("julos.scope", JulOsLink.From("sub-1", new AppConnection("https://julos.example.com", "https://julos.example.com", "k", ["hosts"])).Error!.Code);
+        var ok = JulOsLink.From("sub-1", new AppConnection("https://julos.example.com", "https://julos.example.com", "k", ["vault", "hosts"])).Value;
+        Assert.Equal(("sub-1", true, false), (ok.Sub, ok.Has("hosts"), ok.Has("agent")));
+    }
+}
