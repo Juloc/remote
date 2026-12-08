@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Engine/Video tests point into native memory like the engine does -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- the tests are short; a cancellation token on every call adds nothing -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
@@ -17,5 +19,14 @@
     <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
     <!-- the rows of the page budget test: made-up data, 10 000 of them -->
     <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Engine tests: test data the tests read from disk (path relative to the output folder: Graphics/TestData, Orders/TestData, Video/abi) -->
+    <None Include="Engine\Graphics\TestData\**" Link="Graphics\TestData\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Engine\Orders\TestData\**" Link="Orders\TestData\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Engine\Video\abi\**" Link="Video\abi\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Engine tests: test data embedded in the test assembly -->
+    <EmbeddedResource Include="Engine\Channels\Spec\*.txt" LogicalName="Spec/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Engine\Security\TestData\rfc6229-rc4.txt" LogicalName="rfc6229-rc4.txt" />
   </ItemGroup>
 </Project>
