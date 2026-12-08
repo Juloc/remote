@@ -18,6 +18,19 @@ ARG COMMIT=
 RUN dotnet publish ${APP_DIR}/Remote.csproj -c Release -o /app -p:SourceRevisionId=${COMMIT}
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# H.264 for the screen stream: libopenh264 2.4.1 (Ubuntu package libopenh264-7, BSD, about 1 MB). This is the exact version the encoder is checked
+# against; the Alpine package is another one (2.6.0) and is therefore not used.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libopenh264-7 && rm -rf /var/lib/apt/lists/*
+# Hardware encoding on a graphics card (VAAPI): libva (MIT) and the driver for Intel GPUs (intel-media-va-driver, MIT/BSD, Ubuntu universe, about 13 MB).
+# Without a GPU in the container (no /dev/dri) they only sit there and the server encodes on the CPU. For another GPU:
+# --build-arg VAAPI_PACKAGES="libva2 libva-drm2 mesa-va-drivers" (AMD) or "... i965-va-driver" (older Intel); empty turns it off.
+ARG VAAPI_PACKAGES="libva2 libva-drm2 intel-media-va-driver"
+# The Intel drivers exist only for amd64: on arm64 (the build makes both) only libva stays.
+RUN if [ -n "$VAAPI_PACKAGES" ]; then \
+      pkgs="$VAAPI_PACKAGES"; \
+      if [ "$(dpkg --print-architecture)" != amd64 ]; then pkgs=$(printf '%s' "$pkgs" | sed 's/intel-media-va-driver//; s/i965-va-driver//'); fi; \
+      apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pkgs && rm -rf /var/lib/apt/lists/*; \
+    fi
 WORKDIR /app
 COPY --from=build /app .
 # BASE_DATA: the folder for the server's own key file; the volume data in the Compose file, so it survives an update (AUTH-04)
