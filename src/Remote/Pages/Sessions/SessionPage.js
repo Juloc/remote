@@ -1,0 +1,276 @@
+/* =====================================================================
+ * The picture of an RDP or VNC session (PAGE-01: a remote picture is script by nature). The server wrote the element .rs-session with the facts this script begins with (id, kind, whether a login is typed here);
+ * everything else comes from the doors of the app: POST /api/remote/ticket gives the one-time ticket (the login stays on the server), the WebSocket /api/remote/screen carries the picture. The engine and the
+ * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
+ * ===================================================================== */
+import { t, tk } from './i18n.js';
+import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid } from './session-core.js';
+import { StreamClient } from './stream.js';
+import { MouseInput } from './mouse.js';
+import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
+import { StatusBar } from './statusbar.js';
+import { Resume } from './resume.js';
+import { nextQuality, qualityOf } from './perf.js';
+import { readDeviceText, copyToDevice } from './clipperm.js';
+import { serverMsg } from './i18n-errors.js';
+import { KbSync } from './kb-input.js';
+import { loginStep, isLoginError } from './login.js';
+import { attachTouch } from './touch-session.js';
+import { KeyRows } from './key-rows.js';
+import { createSender } from './remote-send.js';
+import { filesFromTransfer } from './clip-send.js';
+
+const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
+const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
+for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
+const MODS = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
+const SIZES = ['', '1280x720', '1600x900', '1920x1080'];
+
+const root = document.querySelector('.rs-session');
+if (root) RemoteSession(root);
+
+function RemoteSession(rootEl) {
+  const spec = readSpec(rootEl);
+  const frame = buildFrame(rootEl);
+  const sid = newSid();
+  const resume = new Resume();
+  const status = new StatusBar(frame.status);
+  const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
+  const kbSync = new KbSync();
+  let client = null, display = null, mouse = null, scale = 1, fixed = null;
+  let login = { password: undefined, username: undefined, domain: undefined };
+  let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
+  let clipText = '', clipEl = null, soundBtn = null;
+  const touch = attachTouch({ stage: frame.stage, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
+  const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
+  const coarse = matchMedia('(pointer: coarse)').matches;
+
+  const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
+  const stageSize = () => { const r = frame.stage.getBoundingClientRect(); return { w: Math.max(400, Math.round(r.width)), h: Math.max(300, Math.round(r.height)) }; };
+  const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
+
+  /* ---------- toolbar ---------- */
+  frame.button(t('rs.js.cad'), () => chord('ctrl+alt+delete'), { icon: 'key' });
+  frame.button(t('rs.js.keys'), toggleKeys, { icon: 'keyboard' });
+  if (coarse) frame.button(t('rs.js.touch'), () => touch.openSettings(), { icon: 'hand' });
+  frame.button(t('rs.js.clipboard'), toggleClipboard, { icon: 'clipboard' });
+  frame.button(t('rs.js.resolution'), toggleResolution, { icon: 'monitor' });
+  frame.button(t('rs.js.quality') + ': ' + qualityOf(quality).label, (e) => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); e.currentTarget.textContent = t('rs.js.quality') + ': ' + qualityOf(quality).label; });
+  soundBtn = frame.button(t('rs.js.sound'), toggleSound, { icon: 'volume', pressed: false });
+  frame.button(t('rs.js.status'), (e) => { const on = frame.status.hidden; status.show(on); e.currentTarget.setAttribute('aria-pressed', String(on)); }, { pressed: false });
+  if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); }, { icon: 'maximize' });
+  frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
+
+  /* ---------- keys, clipboard, resolution, sound ---------- */
+  function chord(text) {
+    if (!client || !client.connected) return;
+    const syms = parseChord(text);
+    syms.forEach((s) => client.sendKeyEvent(true, s));
+    [...syms].reverse().forEach((s) => client.sendKeyEvent(false, s));
+  }
+  function toggleKeys() {
+    if (frame.panelOpen()) return frame.closePanel();
+    frame.openPanel(rows.root);
+  }
+  function toggleClipboard() {
+    if (frame.panelOpen()) return frame.closePanel();
+    const box = el('div', 'rs-clip');
+    clipEl = el('textarea', 'rs-clip-text'); clipEl.rows = 4; clipEl.value = clipText; clipEl.spellcheck = false; clipEl.setAttribute('aria-label', t('rs.js.clipboard'));
+    const row = el('div', 'rs-actions');
+    const send = el('button', 'rs-btn primary', t('rs.js.clip_send')); send.type = 'button';
+    send.addEventListener('click', () => { sendClip(clipEl.value); });
+    const read = el('button', 'rs-btn', t('rs.js.clip_paste')); read.type = 'button';
+    read.addEventListener('click', async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { clipEl.value = text; sendClip(text); } });
+    const copy = el('button', 'rs-btn', t('rs.js.clip_copy')); copy.type = 'button';
+    copy.addEventListener('click', async () => { note((await copyToDevice(clipEl.value)) ? t('rs.js.clip_copied') : t('rs.js.clip_copy_failed')); });
+    row.append(send, read, copy); box.append(clipEl, row);
+    frame.openPanel(box, () => { clipEl = null; });
+  }
+  function sendClip(text) {
+    const r = client ? client.sendClipboardText(text) : 'offline';
+    note(t('rs.js.clip_' + r));
+  }
+  function toggleResolution() {
+    if (frame.panelOpen()) return frame.closePanel();
+    const box = el('div', 'rs-keys');
+    for (const s of SIZES) {
+      const b = el('button', 'rs-btn' + ((fixed ? `${fixed.w}x${fixed.h}` : '') === s ? ' primary' : ''), s || t('rs.js.res_window')); b.type = 'button';
+      b.addEventListener('click', () => { fixed = parseSize(s); frame.closePanel(); pushSize(); fit(); });
+      box.append(b);
+    }
+    frame.openPanel(box);
+  }
+  async function toggleSound() {
+    if (!client) return;
+    const a = client.audio;
+    if (!a.supported) return note(t('rs.js.no_audio'));
+    if (a.wanted) { a.disable(); soundBtn.setAttribute('aria-pressed', 'false'); } else { await a.enable(); soundBtn.setAttribute('aria-pressed', String(!!a.wanted)); }
+  }
+  let noteTimer = 0;
+  function note(text) { frame.status.hidden = false; frame.status.dataset.note = text; const n = el('span', 'rs-note', text); frame.status.prepend(n); clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.remove(); delete frame.status.dataset.note; if (!status.on) frame.status.hidden = true; }, 3500); }
+
+  /* ---------- the keyboard of a phone: a field that holds no text, so the keys of the device reach the remote machine ---------- */
+  const kbInput = el('input', 'rs-kbin'); kbInput.type = 'text'; kbInput.autocomplete = 'off'; kbInput.autocapitalize = 'off'; kbInput.spellcheck = false; kbInput.setAttribute('aria-label', t('rs.js.device_keyboard'));
+  rootEl.append(kbInput);
+  kbInput.addEventListener('input', (e) => {
+    const r = kbSync.feed(kbInput.value, { composing: e.isComposing });
+    if (!client) return;
+    for (let i = 0; i < r.back; i++) tap(KS.backspace);
+    for (const ch of r.add) tap(charKeysym(ch));
+    if (r.reset) { kbInput.value = ''; kbSync.clear(); }
+  });
+  kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
+  function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); } }
+
+  /* ---------- the key rows (keys, combos, hold keys, own keys; kept in this browser) ---------- */
+  const rows = new KeyRows({
+    kind: 'desktop', connId: spec.id, say: (text) => note(text),
+    down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
+    actions: {
+      keyboard: () => { frame.closePanel(); kbInput.focus(); },
+      pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
+      clip: () => { frame.closePanel(); toggleClipboard(); },
+      sendfile: () => { frame.closePanel(); sender.pickFiles(); },
+      photo: () => { frame.closePanel(); sender.pickPhoto(); },
+      fullscreen: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); },
+    },
+  });
+
+  /* ---------- the keyboard of a computer ---------- */
+  frame.stage.addEventListener('keydown', (e) => {
+    if (!client || !client.connected || e.isComposing) return;
+    const sym = MODS[e.code] || NAMED[e.key] || (e.key.length > 0 && [...e.key].length === 1 ? charKeysym(e.key) : 0);
+    if (!sym) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') return;    // the paste event brings the text itself
+    e.preventDefault();
+    if (!held.has(e.code)) held.set(e.code, sym);
+    client.sendKeyEvent(true, held.get(e.code));
+  });
+  frame.stage.addEventListener('keyup', (e) => {
+    const sym = held.get(e.code);
+    if (sym === undefined || !client) return;
+    e.preventDefault(); held.delete(e.code); client.sendKeyEvent(false, sym);
+  });
+  frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
+  frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
+  frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  frame.stage.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  frame.stage.addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); const { items, skipped } = await filesFromTransfer(e.dataTransfer); if (skipped.length) note(t('rs.js.send.unreadable', { list: skipped.slice(0, 2).join(', ') })); if (items.length) sender.send(items); });
+
+  /* ---------- the picture ---------- */
+  function fit() {
+    if (!display) return;
+    const w = display.getWidth(), h = display.getHeight(); if (!w || !h) return;
+    const r = frame.stage.getBoundingClientRect();
+    scale = Math.min(r.width / w, r.height / h, 4);
+    display.scale(scale);
+    const e = display.getElement();
+    e.style.transformOrigin = '0 0';
+    e.style.marginLeft = Math.max(0, Math.round((r.width - w * scale) / 2)) + 'px';
+    e.style.marginTop = Math.max(0, Math.round((r.height - h * scale) / 2)) + 'px';
+    touch.fitted(parseFloat(e.style.marginLeft) || 0, parseFloat(e.style.marginTop) || 0);
+  }
+  let sizeTimer = 0;
+  function pushSize() {
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(() => {
+      if (!client || !client.connected) return;
+      const s = fixed || (spec.resolution ? parseSize(spec.resolution) : null) || stageSize();
+      client.sendSize(s.w & ~3 & 0xffff, s.h & ~1 & 0xffff);
+    }, 250);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) pushSize(); }).observe(frame.stage);
+  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); status.setActive(!document.hidden); });
+  addEventListener('pagehide', () => { rows.releaseMods(); if (client) client.disconnect(true); });
+
+  /* ---------- opening and keeping the session ---------- */
+  async function start() {
+    const gen = ++generation;
+    clearTimeout(retryTimer);
+    fatal = false; intentional = false;
+    if (!(await StreamClient.supported())) return frame.message(t('app.errNoDecoder'), [back()]);
+    if (spec.ask && login.password === undefined && !resume.usable()) return askLogin('');
+    frame.message(t('app.connecting'), [], true);
+    let ticket = null, query;
+    if (resume.usable() && everConnected) query = 'resume=' + encodeURIComponent(resume.token);
+    else {
+      const size = parseSize(spec.resolution) || stageSize();
+      const got = await postTicket({ connection: spec.id, sid, password: login.password || undefined, username: login.username, domain: login.domain, width: size.w, height: size.h, acceptCert: acceptCert || undefined });
+      acceptCert = null;
+      if (gen !== generation) return;
+      if (!got.ok) {
+        if (got.status === 401) return frame.message(got.message, [back()]);
+        if (got.code === 'session.password_needed') return askLogin('');
+        return frame.message(got.message, [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
+      }
+      ticket = got.data.ticket; query = 'ticket=' + encodeURIComponent(ticket);
+      login.password = undefined;      // spent: the ticket holds it on the server now (the next retry asks again, or the connection's own is used)
+    }
+    open(query, ticket ? '' : 'resumed');
+  }
+
+  function open(query, how) {
+    const was = client;
+    if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
+    const c = client = new StreamClient(wsUrl(), 'de', { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
+    display = c.getDisplay();
+    c.quality = quality; status.attach(c);
+    if (display.getElement().parentNode !== frame.stage) frame.stage.prepend(display.getElement());
+    display.onresize = () => fit();
+    if (!mouse) {
+      mouse = new MouseInput(frame.stage);
+      const send = (s) => { if (client && client.connected) client.sendMouseState({ ...s, x: s.x / scale, y: s.y / scale }); };
+      mouse.onmousedown = (s) => { frame.stage.focus(); send(s); }; mouse.onmouseup = send; mouse.onmousemove = send;
+    }
+    c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
+    c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
+    c.onclipboard = (text) => { clipText = text; if (clipEl) clipEl.value = text; copyToDevice(text).catch(() => {}); };
+    c.onstatechange = (st) => {
+      if (client !== c) return;
+      if (st === 3) { everConnected = true; resume.connected(); frame.hideMessage(); fit(); pushSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); }
+      else if (st === 5 && !intentional && !fatal && everConnected) {
+        rows.releaseMods(); resume.lost(); frame.message(t('rs.js.reconnecting'), [], true);
+        if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
+        else frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
+      }
+    };
+    c.onerror = (err) => onError(c, err);
+    c.connect(query);
+  }
+
+  function onError(c, err) {
+    if (client !== c) return;
+    const code = err && err.code;
+    if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
+    if (code === 800) { fatal = true; return certWarning(err); }
+    if (isLoginError(code)) return askLogin(err.message, code);
+    const known = ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
+    const msg = known || (err && err.message ? serverMsg(err.message) : t('app.errConnection'));
+    fatal = true;
+    frame.message(everConnected ? msg : (known || t('app.errCannotConnect', { msg })), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
+  }
+
+  function certWarning(err) {
+    trustWarning(frame, {
+      title: t('app.certTitle'), text: t('app.certText'), before: err.previous, now: err.fingerprint, hint: t('app.certHint'), trustLabel: t('app.certTrust'),
+      onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
+      onCancel: () => end(t('app.certCancelled')),
+    });
+  }
+  function askLogin(text, code) {
+    const step = code ? loginStep(code, loginTries, spec.kind) : { ask: true, text: '' };
+    if (!step.ask) { fatal = true; return frame.message(step.text, [{ label: t('app.reconnect'), run: () => { loginTries = 0; start(); }, primary: true }, back()]); }
+    if (code) loginTries++;
+    loginForm(frame, { kind: spec.kind, user: login.username ?? spec.user, domain: login.domain ?? spec.domain, error: step.text, withUser: spec.kind !== 'vnc',
+      onSubmit: (v) => { login = { password: v.password, username: v.username, domain: v.domain }; start(); }, onCancel: () => end() });
+  }
+  const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  function end(text) {
+    intentional = true; clearTimeout(retryTimer); generation++;
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
+    status.dispose();
+    frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
+  }
+  start();
+}

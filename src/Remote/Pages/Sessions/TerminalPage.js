@@ -1,0 +1,70 @@
+/* =====================================================================
+ * The terminal of an SSH session (PAGE-01: a terminal is script by nature). The server wrote the element .rs-session with the facts this script begins with; the terminal itself (xterm.js, the socket, the
+ * one-time ticket, the warning about a host key that changed) is TerminalView, moved from JulOS (terminal.js). This file is the page's own: the frame, the toolbar and the ways a session ends.
+ * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
+ * ===================================================================== */
+import { t } from './i18n.js';
+import { el, readSpec, buildFrame, loginForm, newSid } from './session-core.js';
+import { TerminalView } from './terminal.js';
+import { TerminalBar } from './terminal-input.js';
+import { readDeviceText } from './clipperm.js';
+import { createUploader } from './term-upload.js';
+
+const root = document.querySelector('.rs-session');
+if (root) TerminalSession(root);
+
+function TerminalSession(rootEl) {
+  const spec = readSpec(rootEl);
+  const frame = buildFrame(rootEl);
+  const sid = newSid();
+  const touch = matchMedia('(pointer: coarse)').matches;
+  let view = null, bar = null, login = { password: undefined, username: undefined };
+  const info = el('span', 'rs-info'); frame.status.append(info); frame.status.hidden = false;
+
+  frame.button(t('rs.js.paste'), async () => { if (!view || !view.ready) return; const text = await readDeviceText({ onHint: (h) => say(h) }); if (text) view.paste(text); view.focus(); }, { icon: 'clipboard' });
+  frame.button(t('rs.js.copy'), async () => { if (view) await view.copy(); }, { icon: 'copy' });
+  frame.button(t('rs.js.search'), () => { if (view) view.openSearch(); }, { icon: 'search' });
+  frame.button('A−', () => { if (view) view.zoom(-1); });
+  frame.button('A+', () => { if (view) view.zoom(1); });
+  if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); }, { icon: 'maximize' });
+  frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
+
+  const say = (text) => { info.textContent = text || ''; };
+  const uploader = createUploader({ get view() { return view; }, say });
+
+  function start() {
+    if (spec.ask && login.password === undefined) return ask('');
+    frame.hideMessage();
+    if (view) { view.destroy(); view = null; }
+    if (bar) { bar.destroy?.(); bar = null; }
+    say(t('rs.js.connecting'));
+    view = new TerminalView({
+      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      onState: onState, onTitle: (text) => { if (text) document.title = text + ' · ' + spec.name; }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
+    });
+    login.password = undefined;       // the view holds it for this one try; a retry asks again
+    bar = new TerminalBar({ view, container: frame.stage, program: spec.program, touch });
+    view.connect();
+  }
+
+  function onState(state, i) {
+    if (state === 'connected') { frame.hideMessage(); say(i && i.fingerprint ? t('rs.js.host_key') + ' ' + i.fingerprint : t('rs.js.connected')); view.focus(); return; }
+    if (state === 'connecting') { say(t('rs.js.connecting')); return; }
+    if (i && i.dialog) return;                                    // the host-key warning of the view is on the screen
+    say(t('rs.js.ended_short'));
+    frame.message(i && i.message ? i.message : t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
+  }
+
+  function ask(error) {
+    loginForm(frame, { kind: 'ssh', user: login.username ?? spec.user, error, withUser: true,
+      onSubmit: (v) => { login = { password: v.password, username: v.username || undefined }; start(); }, onCancel: () => end() });
+  }
+  const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  function end() {
+    if (view) { view.disconnect(); view.destroy(); view = null; }
+    say(t('rs.js.ended_short'));
+    frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
+  }
+  addEventListener('pagehide', () => { if (view) view.disconnect(); });
+  start();
+}

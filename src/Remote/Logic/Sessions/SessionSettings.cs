@@ -1,0 +1,59 @@
+using System.Text.Json;
+using Base.Web.Settings;
+using Remote.Integrations;
+using Remote.Integrations.Display;
+using Remote.Integrations.Display.Rdp.Drive;
+using Remote.Integrations.Ssh;
+
+namespace Remote.Sessions;
+
+/// <summary>What the settings say now (<see cref="SessionSettingRules"/>), with the defaults for what is not set.</summary>
+public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx, DriveRoot Drive);
+
+/// <summary>
+/// Reads the settings of the sessions and hands them to the engine, which holds them as plain values (the relay's keep time, the registry's limit, the RDPGFX switch). Read again when the last read is older than
+/// <see cref="Fresh"/>, at the moment a session is opened, so a change on the settings page holds from the next session without a restart (OPS-03). The time comes from the TimeProvider (CODE-05).
+/// </summary>
+public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshRelay terminals, SessionRegistry registry, TimeProvider time, ILogger<SessionSettings> log)
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(5);
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private SessionLimits? _current;
+    private DateTimeOffset _readAt;
+    private string? _driveText;
+
+    public async ValueTask<SessionLimits> CurrentAsync(CancellationToken ct)
+    {
+        if (_current is { } known && time.GetUtcNow() - _readAt < Fresh) return known;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (_current is { } again && time.GetUtcNow() - _readAt < Fresh) return again;
+            var stored = await store.GetInstanceAsync(ct);
+            var keep = Int(stored, SessionSettingRules.KeepSeconds, SessionSettingRules.DefaultKeepSeconds);
+            var max = Int(stored, SessionSettingRules.MaxSessions, SessionSettingRules.DefaultMaxSessions);
+            var gfx = stored.TryGetValue(SessionSettingRules.RdpGfx, out var g) && g == "true";
+            var driveText = Text(stored, SessionSettingRules.DriveRoot);
+            var drive = _current is not null && driveText == _driveText ? _current.Drive : DriveRoot.FromSetting(driveText, log);
+            _driveText = driveText;
+            terminals.UploadEnabled = stored.TryGetValue(SessionSettingRules.TerminalUpload, out var up) && up == "true";
+            relay.SetKeep(keep > 0 ? TimeSpan.FromSeconds(keep) : null);
+            registry.SetMaxPerUser(max);
+            GfxSettings.Enabled = gfx;
+            _readAt = time.GetUtcNow();
+            return _current = new SessionLimits(keep, max, gfx, drive);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private static int Int(IReadOnlyDictionary<string, string> stored, string key, int fallback) =>
+        stored.TryGetValue(key, out var json) && int.TryParse(json, out var n) ? n : fallback;
+
+    private static string? Text(IReadOnlyDictionary<string, string> stored, string key)
+    {
+        if (!stored.TryGetValue(key, out var json)) return null;
+        try { return JsonSerializer.Deserialize<string>(json); }
+        catch (JsonException) { return null; }
+    }
+}

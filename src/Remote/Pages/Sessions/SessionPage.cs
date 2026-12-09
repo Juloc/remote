@@ -1,0 +1,74 @@
+using Base.Core;
+using Base.Ui;
+using Remote.Connections;
+
+namespace Remote.Sessions;
+
+/// <summary>
+/// The picture of an RDP or VNC session (PAGE-01: the first of the workspaces, "a remote picture"). Without script the page is the base's notice that a picture needs script, with the way back to the connections; with script the module beside it
+/// (<c>SessionPage.js</c>) opens the session: it asks <c>/api/remote/ticket</c> for the one-time ticket, opens the WebSocket of the screen with it and draws what the server sends. The page holds only what the script needs to begin (the id, the kind, whether a
+/// login must be typed, the name): <b>never an address or a secret</b>. A terminal connection leads to <see cref="TerminalPage"/>.
+/// </summary>
+[Page("/session/{id:guid}", RemotePermissions.Use, Workspace = Workspace.Remote)]
+[Budget(Calls = 1, Trips = 1, Ms = 400)]       // PERF-02: the connection comes from the vault of JulOS over the network
+public sealed class SessionPage(ReadConnection read) : Page
+{
+    private ConnectionRow? _row;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _row = result.Value;
+        if (_row.Connection.Kind == ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}/terminal");
+    }
+
+    public override void Define(PageBody page)
+    {
+        if (_row is null) return;
+        page.TitleOf(_row.Connection.Name).Back("/connections");
+        page.Add(SessionFrame.For(_row.Connection, Workspace.Remote));
+        page.Add(new SessionTexts());
+    }
+}
+
+/// <summary>
+/// The terminal of an SSH session (the workspace "a terminal"), the same as <see cref="SessionPage"/> with the terminal of the browser (xterm) in place of the picture. A connection that is no terminal leads to the picture.
+/// </summary>
+[Page("/session/{id:guid}/terminal", RemotePermissions.Use, Workspace = Workspace.Terminal)]
+[Budget(Calls = 1, Trips = 1, Ms = 400)]       // PERF-02: the connection comes from the vault of JulOS over the network
+public sealed class TerminalPage(ReadConnection read) : Page
+{
+    private ConnectionRow? _row;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _row = result.Value;
+        if (_row.Connection.Kind != ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}");
+    }
+
+    public override void Define(PageBody page)
+    {
+        if (_row is null) return;
+        page.TitleOf(_row.Connection.Name).Back("/connections");
+        page.Add(SessionFrame.For(_row.Connection, Workspace.Terminal));
+        page.Add(new SessionTexts());
+    }
+}
+
+/// <summary>The element the script takes over: its first state (what shows without script) and the few facts the script begins with, as data attributes (SEC-02: no inline script, no inline style).</summary>
+internal static class SessionFrame
+{
+    public static IComponent For(Connection c, Workspace workspace)
+    {
+        // a login is typed on the page when the connection asks each time or holds none (a VNC server may have no password at all, so it asks only when told to)
+        var typed = c.AskEachTime || (!c.HasSecret && c.Kind != ConnectionKinds.Vnc);
+        return new El(Tag.Div, new WorkspaceStart(workspace, links: [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
+            .Class("rs-session")
+            .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
+            .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
+            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("program"), c.Program);
+    }
+}

@@ -1,10 +1,17 @@
 using Base.Accounts;
 using Base.Core;
-using Base.Data;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
-using Base.Web.Settings;
+using Remote.Connections;
+using Remote.Integrations;
+using Remote.Integrations.Display;
+using Remote.Integrations.Display.Video;
+using Remote.Integrations.JulOs;
+using Remote.Integrations.Ssh;
+using Remote.Sessions;
+using Remote.Workers;
 
 namespace Remote;
 
@@ -16,33 +23,24 @@ public static class RemoteHost
 {
     public const string AppIdValue = "remote";
 
-    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(RemoteHost).Assembly, "remote");
-
-    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
+    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none. Connections are kept in JulOS (docs/DECISIONS.md), so the app has no tables and no migrations of its own.</summary>
     public static BaseAppOptions Options => new(AppIdValue, "Remote", typeof(RemoteHost).Assembly)
     {
-        Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the file part (decision 407): a person keeps files, attaches them to an entry and shares one by link; the page /files is in the menu
-        Files = new FilesOptions(),
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        Description = new Localized("Remote desktop (RDP, VNC) and terminal (SSH) for your machines.", "Fernzugriff auf Desktop (RDP, VNC) und Terminal (SSH) für deine Rechner."),
+        Icon = "monitor",
+        Settings = SessionSettingRules.All,
+        HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
+        RawDoors = SessionDoors.Raw,
+        // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
         [
-            new("/overview", "nav.overview", "activity", "items.read"),
-            new("/", "nav.items", "list", "items.read"),
-            new("/timeline", "nav.timeline", "calendar", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
-            new(FilePaths.List, "nav.files", "folder", Permissions.Session),
+            new("/connections", "rs.connections", "monitor", RemotePermissions.Use, Also: ["/session"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("member", new Localized("Member", "Mitglied"), [RemotePermissions.Use]),
         ],
     };
 
@@ -68,27 +66,45 @@ public static class RemoteHost
         if (args.Contains(DeskDemoFlag))
             definition = definition with { Desk = new Base.Web.Desk.DeskOptions { Apps = _ => [new("todo", "Todo", "/icon.svg", "/"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/")] } };
         builder.AddBase(definition);
+        // the doors of JulOS (vault, hosts, agent): one client, one named HttpClient without redirects (a key is never sent to where a redirect leads), and the finder of the person's access
+        builder.Services.AddHttpClient(JulOsClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
+        builder.Services.TryAddSingleton<IJulOsDoors, JulOsClient>();      // TryAdd: a test puts JulOS in memory before
+        builder.Services.TryAddSingleton<IJulOsLink, JulOsLink>();
+        builder.Services.AddSingleton<ConnectionBook>();
+        AddSessions(builder.Services);
         var app = builder.Build();
         app.UseBase();
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });       // the two sockets of a session (SessionDoors)
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(RemoteHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
+        SessionDoors.Map(app);
         return app;
+    }
+
+    /// <summary>
+    /// The engine of the sessions and what serves it (moved from JulOS): the one-time tickets, the registry of open sessions, the relays of the picture and the terminal, the encoder, and the settings the engine is told (<see cref="SessionSettings"/>).
+    /// The relays start with the defaults; the first session opened reads the settings of the installation and hands them over (OPS-03). The time comes from the TimeProvider (CODE-05).
+    /// </summary>
+    private static void AddSessions(IServiceCollection services)
+    {
+        services.AddSingleton(sp => new ScreenTickets(sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new SshTickets(sp.GetRequiredService<TimeProvider>()));
+        services.AddHostedService<TicketSweepWorker>();
+        services.AddSingleton(new SessionRegistry(SessionSettingRules.DefaultMaxSessions));
+        services.AddSingleton(sp => EncoderSelector.CreateDefault(EncoderSettings.Parse(null, null, message => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder").LogWarning("{Message}", message)), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder")));
+        services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogger<ScreenRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), encoders: sp.GetRequiredService<EncoderSelector>(),
+            keep: TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), time: sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<LiveTerminals>();
+        services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), live: sp.GetRequiredService<LiveTerminals>()));
+        services.AddSingleton<SessionSettings>();
+        services.AddSingleton<TrustWriter>();
+        services.AddSingleton<SessionPlanner>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        ClipboardBridge.SweepOld(ClipboardOptions.Default.TempRoot, app.Services.GetRequiredService<TimeProvider>());     // what a crashed server left behind
         await app.StartAsync();
     }
 }

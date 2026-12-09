@@ -1,0 +1,415 @@
+/* Part 1: xterm.css 6.0.0 of the @xterm/xterm package, unchanged (MIT, see LICENSE-xterm.txt). Part 2: the terminal of the session page, moved from JulOS terminal.css (the colours are the base's tokens). */
+/**
+ * Copyright (c) 2014 The xterm.js authors. All rights reserved.
+ * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
+ * https://github.com/chjj/term.js
+ * @license MIT
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * Originally forked from (with the author's permission):
+ *   Fabrice Bellard's javascript vt100 for jslinux:
+ *   http://bellard.org/jslinux/
+ *   Copyright (c) 2011 Fabrice Bellard
+ *   The original design remains. The terminal itself
+ *   has been extended to include xterm CSI codes, among
+ *   other features.
+ */
+
+/**
+ *  Default styles for xterm.js
+ */
+
+.xterm {
+    cursor: text;
+    position: relative;
+    user-select: none;
+    -ms-user-select: none;
+    -webkit-user-select: none;
+}
+
+.xterm.focus,
+.xterm:focus {
+    outline: none;
+}
+
+.xterm .xterm-helpers {
+    position: absolute;
+    top: 0;
+    /**
+     * The z-index of the helpers must be higher than the canvases in order for
+     * IMEs to appear on top.
+     */
+    z-index: 5;
+}
+
+.xterm .xterm-helper-textarea {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    /* Move textarea out of the screen to the far left, so that the cursor is not visible */
+    position: absolute;
+    opacity: 0;
+    left: -9999em;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: -5;
+    /** Prevent wrapping so the IME appears against the textarea at the correct position */
+    white-space: nowrap;
+    overflow: hidden;
+    resize: none;
+}
+
+.xterm .composition-view {
+    /* TODO: Composition position got messed up somewhere */
+    background: #000;
+    color: #FFF;
+    display: none;
+    position: absolute;
+    white-space: nowrap;
+    z-index: 1;
+}
+
+.xterm .composition-view.active {
+    display: block;
+}
+
+.xterm .xterm-viewport {
+    /* On OS X this is required in order for the scroll bar to appear fully opaque */
+    background-color: #000;
+    overflow-y: scroll;
+    cursor: default;
+    position: absolute;
+    right: 0;
+    left: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.xterm .xterm-screen {
+    position: relative;
+}
+
+.xterm .xterm-screen canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.xterm-char-measure-element {
+    display: inline-block;
+    visibility: hidden;
+    position: absolute;
+    top: 0;
+    left: -9999em;
+    line-height: normal;
+}
+
+.xterm.enable-mouse-events {
+    /* When mouse events are enabled (eg. tmux), revert to the standard pointer cursor */
+    cursor: default;
+}
+
+.xterm.xterm-cursor-pointer,
+.xterm .xterm-cursor-pointer {
+    cursor: pointer;
+}
+
+.xterm.column-select.focus {
+    /* Column selection mode */
+    cursor: crosshair;
+}
+
+.xterm .xterm-accessibility:not(.debug),
+.xterm .xterm-message {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 10;
+    color: transparent;
+    pointer-events: none;
+}
+
+.xterm .xterm-accessibility-tree:not(.debug) *::selection {
+  color: transparent;
+}
+
+.xterm .xterm-accessibility-tree {
+  font-family: monospace;
+  user-select: text;
+  white-space: pre;
+}
+
+.xterm .xterm-accessibility-tree > div {
+  transform-origin: left;
+  width: fit-content;
+}
+
+.xterm .live-region {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.xterm-dim {
+    /* Dim should not apply to background, so the opacity of the foreground color is applied
+     * explicitly in the generated class and reset to 1 here */
+    opacity: 1 !important;
+}
+
+.xterm-underline-1 { text-decoration: underline; }
+.xterm-underline-2 { text-decoration: double underline; }
+.xterm-underline-3 { text-decoration: wavy underline; }
+.xterm-underline-4 { text-decoration: dotted underline; }
+.xterm-underline-5 { text-decoration: dashed underline; }
+
+.xterm-overline {
+    text-decoration: overline;
+}
+
+.xterm-overline.xterm-underline-1 { text-decoration: overline underline; }
+.xterm-overline.xterm-underline-2 { text-decoration: overline double underline; }
+.xterm-overline.xterm-underline-3 { text-decoration: overline wavy underline; }
+.xterm-overline.xterm-underline-4 { text-decoration: overline dotted underline; }
+.xterm-overline.xterm-underline-5 { text-decoration: overline dashed underline; }
+
+.xterm-strikethrough {
+    text-decoration: line-through;
+}
+
+.xterm-screen .xterm-decoration-container .xterm-decoration {
+	z-index: 6;
+	position: absolute;
+}
+
+.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer {
+	z-index: 7;
+}
+
+.xterm-decoration-overview-ruler {
+    z-index: 8;
+    position: absolute;
+    top: 0;
+    right: 0;
+    pointer-events: none;
+}
+
+.xterm-decoration-top {
+    z-index: 2;
+    position: relative;
+}
+
+
+
+/* Derived from vs/base/browser/ui/scrollbar/media/scrollbar.css */
+
+/* xterm.js customization: Override xterm's cursor style */
+.xterm .xterm-scrollable-element > .scrollbar {
+    cursor: default;
+}
+
+/* Arrows */
+.xterm .xterm-scrollable-element > .scrollbar > .scra {
+	cursor: pointer;
+	font-size: 11px !important;
+}
+
+.xterm .xterm-scrollable-element > .visible {
+	opacity: 1;
+
+	/* Background rule added for IE9 - to allow clicks on dom node */
+	background:rgba(0,0,0,0);
+
+	transition: opacity 100ms linear;
+	/* In front of peek view */
+	z-index: 11;
+}
+.xterm .xterm-scrollable-element > .invisible {
+	opacity: 0;
+	pointer-events: none;
+}
+.xterm .xterm-scrollable-element > .invisible.fade {
+	transition: opacity 800ms linear;
+}
+
+/* Scrollable Content Inset Shadow */
+.xterm .xterm-scrollable-element > .shadow {
+	position: absolute;
+	display: none;
+}
+.xterm .xterm-scrollable-element > .shadow.top {
+	display: block;
+	top: 0;
+	left: 3px;
+	height: 3px;
+	width: 100%;
+	box-shadow: var(--vscode-scrollbar-shadow, #000) 0 6px 6px -6px inset;
+}
+.xterm .xterm-scrollable-element > .shadow.left {
+	display: block;
+	top: 3px;
+	left: 0;
+	height: 100%;
+	width: 3px;
+	box-shadow: var(--vscode-scrollbar-shadow, #000) 6px 0 6px -6px inset;
+}
+.xterm .xterm-scrollable-element > .shadow.top-left-corner {
+	display: block;
+	top: 0;
+	left: 0;
+	height: 3px;
+	width: 3px;
+}
+.xterm .xterm-scrollable-element > .shadow.top.left {
+	box-shadow: var(--vscode-scrollbar-shadow, #000) 6px 0 6px -6px inset;
+}
+
+
+/* Terminal-Ansicht (terminal.js). Farben kommen aus dem App-Design (m3.css), die Terminalfarben setzt terminal.js. */
+@import url('/lib/xterm/xterm.css');
+
+.term-host { position: absolute; inset: 0; z-index: 6; overflow: hidden; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.term-host[hidden] { display: none; }
+.term-host .xterm { height: 100%; padding: 4px 6px; box-sizing: border-box; }
+.term-host .xterm-viewport { overscroll-behavior: contain; background-color: transparent !important; }   /* der Rest unter der letzten Zeile zeigt die Farbe des Behaelters */
+.term-host.bell::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent, currentColor); opacity: .55; pointer-events: none; }
+.term-host ::selection { background: transparent; }
+
+.term-banner { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); max-width: min(92%, 560px); z-index: 20; padding: 8px 14px; border-radius: 999px;
+  background: var(--text); color: var(--bg); font: 500 .8125rem/1.25 system-ui, sans-serif; text-align: center; pointer-events: none; }
+
+.term-menu { position: absolute; z-index: 25; display: flex; gap: 2px; padding: 4px; border-radius: 14px; box-shadow: 0 2px 10px rgb(0 0 0 / .35);
+  background: var(--text); color: var(--bg); touch-action: manipulation; }
+.term-menu button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 500 .875rem system-ui, sans-serif; cursor: pointer; }
+.term-menu button:hover, .term-menu button:active { background: rgb(255 255 255 / .16); }
+
+.term-dialog { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgb(8 10 14 / .78); }
+.term-dialog .box { width: min(92vw, 460px); max-height: 92%; overflow: auto; padding: 20px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--surface-2); color: var(--text); font: 400 .9rem/1.4 system-ui, sans-serif; }
+.term-dialog h2 { margin: 0; font: 600 1.15rem/1.3 system-ui, sans-serif; color: var(--danger); }
+.term-dialog p { margin: 0; }
+.term-dialog .fp { display: flex; flex-direction: column; gap: 2px; }
+.term-dialog .fp span { font-size: .75rem; color: var(--text-2); }
+.term-dialog code { padding: 6px 8px; border-radius: 8px; background: var(--surface-3); font: .8125rem ui-monospace, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; user-select: all; }
+.term-dialog .hint { font-size: .8125rem; color: var(--text-2); }
+.term-dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.term-dialog button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; font: 500 .9rem system-ui, sans-serif; cursor: pointer; }
+.term-dialog .login-field { display: flex; flex-direction: column; gap: 2px; }
+.term-dialog .login-field span { font-size: .75rem; color: var(--text-2); }
+.term-dialog .login-field input { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-3); color: inherit; font: 400 1rem system-ui, sans-serif; }
+.term-dialog button.primary { background: var(--accent); color: var(--on-accent); }
+.term-dialog button.danger { background: transparent; color: var(--danger); outline: 1px solid var(--danger); }
+
+/* In der Sitzung (RemoteSession-Huelle): Bild und Touch-Ebene der Fernsteuerung entfallen, das Terminal fuellt die Buehne */
+.sv-terminal .sv-display, .sv-terminal .sv-touch, .sv-terminal .sv-zoom { display: none; }
+.sv-terminal .sv-stage { background: var(--surface); }
+.sv-terminal .mi[data-act="touchMode"], .sv-terminal .mi[data-act="autoPaste"] { display: none; }
+
+/* Eingabeleiste und Schnelltasten (terminal-input.js): unten in der Buehne; das Terminal endet ueber ihr (--term-bar-h misst die Leiste).
+ * Zeile 1: wenige Tasten mit kurzer Beschriftung und "Mehr"; Zeile 2: Eingabe, Einfuegen, neue Zeile, Senden. Alle Tasten mindestens 44 px hoch. */
+.term-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; box-sizing: border-box;
+  background: var(--surface-2); color: var(--text); border-top: 1px solid var(--line); font: 400 .9rem/1.3 system-ui, sans-serif; touch-action: manipulation; }
+.term-bar[hidden] { display: none; }
+.term-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.term-keys { display: flex; flex: 1; gap: 4px; min-width: 0; }
+.term-bar button, .term-more button, .term-tip button { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; cursor: pointer; font: 500 .8125rem system-ui, sans-serif;
+  background: var(--surface-3); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.term-bar button:active, .term-more button:active, .term-tip button:active { background: var(--accent-container); }
+.term-bar button svg { width: 20px; height: 20px; }
+.term-bar .term-key, .term-more .term-key { font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
+.term-bar .term-more-btn { margin-left: auto; padding: 0 10px 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* Blatt "Mehr Tasten" ueber der Leiste: alle Tasten mit Namen, darunter die Werkzeuge als beschriftete Tasten */
+.term-more { position: absolute; left: 0; right: 0; bottom: var(--term-bar-h, 0px); z-index: 14; max-height: 70%; overflow-y: auto; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--surface-2); color: var(--text); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 18px rgb(0 0 0 / .35); font: 400 .9rem/1.3 system-ui, sans-serif; }
+.term-more-h { display: flex; align-items: center; justify-content: space-between; font-size: 1rem; }
+.term-more .term-more-done { background: var(--accent); color: var(--on-accent); padding: 0 18px; }
+.term-more-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.term-more .term-key.big { flex-direction: column; gap: 2px; min-height: 56px; padding: 6px 4px; }
+.term-more .term-key.big b { font-size: 1rem; font-weight: 600; }
+.term-more .term-key.big small { font: 400 .6875rem/1.2 system-ui, sans-serif; text-align: center; color: var(--text-2); }
+.term-more-acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.term-more .term-act, .term-tip .term-act { padding: 0 12px; }
+
+/* Ersthinweis fuer Claude und Codex (einmal, bis "Verstanden") */
+.term-tip { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 22; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--text); color: var(--bg); font: 400 .875rem/1.35 system-ui, sans-serif; box-shadow: 0 4px 16px rgb(0 0 0 / .4); }
+.term-tip b { font-size: .9375rem; }
+.term-tip ol { margin: 0; padding-left: 20px; }
+.term-tip-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.term-tip button { background: transparent; color: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.term-tip button.primary { background: var(--accent-soft); color: var(--text); box-shadow: none; }
+
+/* Tabs und Bereiche (terminal-session.js, Punkt 20): die Flaeche liegt unter der Tableiste und ueber der Tastenzeile; jeder Bereich ist ein eigenes Terminal */
+.term-area { position: absolute; left: 0; right: 0; top: var(--term-tabs-h, 0px); bottom: var(--term-bar-h, 0px); }
+.term-tab { position: absolute; inset: 0; display: flex; }
+.term-tab[hidden] { display: none; }
+.term-split { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; gap: 2px; background: var(--line); }
+.term-split.down { flex-direction: column; }
+.term-pane { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--surface); }
+.term-pane.multi.focus::after { content: ''; position: absolute; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 0 1px var(--accent); opacity: .7; }
+.term-tabs { position: absolute; left: 0; right: 0; top: 0; z-index: 12; height: 34px; display: flex; gap: 2px; padding: 4px 6px 0; box-sizing: border-box; overflow-x: auto; scrollbar-width: none;
+  background: var(--surface-2); border-bottom: 1px solid var(--line); font: 500 .8125rem system-ui, sans-serif; color: var(--text-2); }
+.term-tabs[hidden] { display: none; }
+.term-tabbtn { flex: 0 1 180px; min-width: 70px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; border-radius: 8px 8px 0 0; cursor: default; user-select: none; }
+.term-tabbtn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-tabbtn.on { background: var(--surface); color: var(--text); }
+.term-tabbtn button { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 1rem; line-height: 1; }
+.term-tabbtn button:hover { background: rgb(255 255 255 / .16); }
+
+/* Suchen im Verlauf (Strg+Umschalt+F) */
+.term-search { position: absolute; right: 12px; top: 8px; z-index: 24; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 10px; box-shadow: 0 2px 10px rgb(0 0 0 / .35);
+  background: var(--text); color: var(--bg); font: 400 .8125rem system-ui, sans-serif; }
+.term-search input { width: 180px; min-height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid rgb(255 255 255 / .3); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.term-search button { min-width: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 1rem; }
+.term-search button:hover { background: rgb(255 255 255 / .16); }
+.term-search-n { color: var(--accent-soft); padding: 0 4px; white-space: nowrap; }
+
+/* Mehrere Zeilen einfuegen: Rueckfrage */
+.term-paste-preview { margin: 0; padding: 8px 10px; max-height: 8.5em; overflow: auto; border-radius: 8px; background: var(--surface-3); font: .8125rem/1.35 ui-monospace, "DejaVu Sans Mono", monospace; white-space: pre-wrap; word-break: break-all; }
+.term-dialog label.hint { display: flex; align-items: center; gap: 6px; }
+.term-dialog h2 { color: inherit; }
+
+/* Strg und Alt in der Tastenzeile: einmal (gilt fuer die naechste Taste) hell, eingerastet mit Rand */
+.term-bar .term-mod.on { background: var(--accent); color: var(--on-accent); }
+.term-bar .term-mod.lock { box-shadow: inset 0 0 0 2px var(--on-accent); }
+.term-keys { overflow-x: auto; scrollbar-width: none; }
+/* Geteilt mit einem KI-Agenten (terminal-share.js, docs/MCP-TERMINAL.md): eine deutliche Leiste ueber dem Terminal mit "Teilen beenden".
+ * Auf dem PC steht die Marke in der Titelleiste (desktop.css); die Leiste nur, wenn das Fenster keine hat (immersiv). Nur Terminal-Sitzungen haben den Menueeintrag. */
+.sv:not(.sv-terminal) .mi[data-act="aiShare"] { display: none; }
+.sv-share { position: relative; z-index: 13; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; min-height: 44px; box-sizing: border-box;
+  background: var(--danger-soft); color: var(--on-danger-soft); font: 600 .8125rem/1.3 system-ui, sans-serif; }
+.sv-share[hidden] { display: none; }
+.sv-share .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-share .txt::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: currentColor; animation: sv-share-pulse 1.6s ease-in-out infinite; }
+.sv-share button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; font: 600 .8125rem system-ui, sans-serif;
+  background: var(--on-danger-soft); color: var(--danger-soft); }
+html.desktop .dk-win:not(.dk-imm) .sv-share { display: none; }
+@keyframes sv-share-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sv-share .txt::before { animation: none; } }
+.term-share-dlg label { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.term-share-dlg select { min-height: 40px; }
+
+/* Teilen mit einem KI-Agenten je Bereich (Punkt 20): ein geteilter Bereich hat den roten Rahmen der Marke */
+.term-pane.shared::before { content: ''; position: absolute; inset: 0; z-index: 31; pointer-events: none; box-shadow: inset 0 0 0 2px var(--danger); }

@@ -1,0 +1,39 @@
+# State (hand-over)
+
+Last update: slice D (key login, touch, files, programs). Branch `claude/project-thread-7sqg6w`, nothing pushed.
+
+## What exists
+
+- **Engine (slice A):** RDP/VNC display and SSH terminal in `src/Remote/Integrations/Display`, `Ssh` (moved 1:1 from JulOS); its tests in `tests/Remote.Tests/Engine`.
+- **JulOS client (slice B):** `Integrations/JulOs/`: `IJulOsDoors` / `JulOsClient` (vault list, get, put, delete with versions and a typed 409; hosts list; agent request, unused so far), `IJulOsLink` / `JulOsLink` (finds the connect key and the person's `sub`). 10 s limit, bounded answers, no redirects, no key or value in errors.
+- **Connections (slice B):** `Data/Connections/` (`Connection` without secrets, `StoredConnection` with them, `ConnectionInput` that checks itself, `ConnectionJson` = vault entry `conn.<uuid>`, `v: 1`), `Logic/Connections/ConnectionBook` (list merged with the machines, read, save with version, delete, remember host key or certificate), `Service/Connections/` (`ListConnections`, `ReadConnection`, `SaveConnection`, `DeleteConnection`, `ConfirmHostKey`, `RememberCertificate`; all `Op.Execute`, permission `remote.use`, none a tool).
+- **Pages (slice C):** `/connections` (grouped by machine, agent state, search), `/connections/new`, `/connections/{id}`, `/connections/{id}/delete`; `/session/{id}` (picture, workspace Remote) and `/session/{id}/terminal` (workspace Terminal), each leading to the other when the kind differs; `/settings/remote` (the `SettingRule`s: keep seconds, max sessions, RDPGFX, drive folder); `/` leads to `/connections`. Without JulOS the pages say so and link to `/settings/connect`. No migrations, no tables.
+- **Session doors:** `POST /api/remote/ticket` (`OpenSession`), `GET/POST /api/remote/kept…` (list, take, end), the WebSockets `/api/remote/screen` and `/api/remote/ssh` and the download `/api/remote/clip/{ticket}`; the three raw ones are in `RawDoors` (`SessionDoors`): session cookie, same origin, permission `remote.use`, and the one-time ticket made for exactly this person and this session of the app (`Tickets<T>`, 30 s). The login goes into the ticket in server memory only; the answer holds kind, size, layout. Host key and certificate trust: `TrustWriter` through `ConfirmHostKey` / `RememberCertificate`.
+- **Browser part:** `Pages/Sessions/*.js` (stream, terminal, codecs, audio, link health, status bar, vendored xterm 6) moved from JulOS; `SessionPage.js`, `TerminalPage.js`, `session-core.js`, `i18n.js` are written new. Texts of scripts come from `#rs-texts` (`SessionTexts`: keys `rs.js.*`, `rs.o.*`, `err.*`).
+- Tests: `Connections/` (47, no network), `Sessions/` (ticket one-time, bound to person and session, expiry; planner holds the secret only in the ticket; pages without script and with JulOS in memory; doors refuse without session or ticket; the ticket answer holds no secret), page budgets.
+
+## Slice D
+
+- **SSH key login:** `SshConnectOptions.PrivateKey/Passphrase` (from the vault entry, only into the ticket); `SshNetSession.BuildAuthMethods`: key first, then password and keyboard-interactive when a password exists. An unreadable key or wrong passphrase is `LogonFailed` with no secret in the text; the options never print their secrets.
+- **Touch (picture):** `touch-gestures.js`, `touch-ui.js`, `touch-settings.js` (sheet, DOM), `touch-session.js` (does what a gesture says: click, drag, scroll, zoom of the view); modes tablet, mouse, touchpad. The button "Touch" shows on coarse pointers. Key rows: `key-rows.js` (groups, bar, hold keys, own keys with editor, templates). Both kept in this browser (decision 6). The terminal's own bar (hold keys, program keys) was already moved.
+- **Files:** picture: `remote-send.js` + `clip-send.js` (pick, photo, paste, drop; a single picture as BMP; limits from the server). Terminal: `term-upload.js` over the terminal socket (messages 6 to 9, `SshProtocol`), the server writes with SFTP on the session's login (`ISshSession.UploadAsync`, temp name then rename, overwrite asked after `exists`). Setting `remote.terminal_upload`, off by default; 100 files, 2 GB each.
+- **Programs:** the engine and form were moved in A and C; the list now shows the program beside the kind.
+- Tests: `SshKeyAuthTests`, planner with a key, relay upload (chunks, refused names and folders, off, short file, exists).
+- Not run: a real SFTP server and a real touch device (no sshd, no phone here); gestures and uploads were only built and parsed, not driven.
+
+## How the person gets to JulOS
+
+The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects JulOS at `/settings/connect` as the hub, with the extra rights `vault`, `hosts`, `agent` that the app declares in `HubScopes` (base 2.0.0-dev.28, decision 416). `JulOsLink` finds the row of kind hub, and `AppConnections.GetAsync(its origin)` opens the one key with the granted rights. Missing either: `julos.missing`. Right `vault` absent: `julos.scope`. Without `hosts` the list still works, with no machines.
+
+## Not verified / open
+
+- Never run against a real JulOS, a real RDP, VNC or SSH machine (none here; no `sshd`, no H.264 encoder on this machine, so the picture answers `session.no_picture`). Checked in a browser against JulOS in memory: the pages, the scripts load without errors, the login form, the unreachable-target messages, the doors (bad ticket refused, good ticket opens once, the same again refused). The picture, the terminal text, the clipboard, sound, resolution change and reconnect were not run.
+- Base ask: the page policy is `style-src 'self'`; xterm's DOM renderer writes `<style>` elements and a style attribute, which the browser blocks (8 reports on the terminal page). With the WebGL renderer the text is drawn anyway; without WebGL it would not be. JulOS allowed inline styles. The base needs a way (a nonce, or a terminal part) before this is safe.
+- Base ask: vendored scripts (xterm) live as page files named by file name only (`assets/p/<name>`); a base way for a vendored library would be cleaner.
+- Not ported: MCP/AI parts, the rest in docs/IDEAS.md.
+- `check.sh --quick`: file rules green; the tests step needs Docker (not here), so the whole test project was run by hand.
+
+## Stopped 2026-12-08 (owner's "stop")
+- Work halted on the owner's word. PR #2 (branch `claude/project-thread-7sqg6w` -> `dev`) holds slices A to D.
+- CI on the PR's head (5e2ed13) was red on two timing tests (`SshRelayTests.Limits_apply_per_user...`, `ClipboardTransferTests.A_cancelled_transfer...`). Commit 602a1be fixes them in the tests (answer the close handshake, longer bounds, a lock on the shared list); local full run 1772 passed twice. Not pushed yet.
+- Next when work resumes: push, watch CI, then a real check on the dev machine (Docker, real RDP/VNC/SSH, phone).
