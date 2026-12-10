@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: vault step 3 (server side of the vault settings) and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
+Last update: vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## What exists
 
@@ -58,3 +58,11 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - `remote.vault.address` (`Data/Vault/VaultSettingRules.cs`, decision 10): the Vaultwarden's https origin, empty = vault off, edited on `/settings/remote` in a second card "Vault" under the same Save. `Logic/Vault/VaultAddress.cs` holds it in memory for `BaseAppOptions.ConnectSources`; `AllowWasm = true`. Every page of the app now carries `'wasm-unsafe-eval'` and, when set, `connect-src 'self' <origin>`. This closes the base asks of decisions 7 and 8 on the server side.
 - Tests: `tests/Remote.Tests/Vault/VaultAddressTests.cs` (the rule, the policy of a page with and without an address, saving the page, a wrong address at its field).
 - Not verified: the page in a browser (375 px and wide, light and dark, with and without script); a real Vaultwarden and its CORS; the walkthrough and Docker.
+
+## Vault step 3 (the interface)
+- A "Tresor" button in the toolbar of the session page and of the terminal, only when `remote.vault.address` is set (`data-vault`, `data-host`, `data-port`, `data-vault-item` on the page root). Popover of 360 px: locked (e-mail per device, master password, 2FA code, PIN, fingerprint), suggestions ("Passend zu <host>", the remembered item first), all entries (search, chips), detail (fields, TOTP with seconds, hidden fields masked, "Für <Verbindung> merken"), right-click and ⋯ menu. Main action types the password and copies the 2FA code with a toast. Editing is a disabled pencil.
+- Files: `Pages/Vault/vault-session.js` (login, cache, tokens), `vault-ui.js`, `vault-device.js` (card "Tresor auf diesem Gerät" on `/settings`, needs script), `vault-type.js` (the typed text), `vault-i18n.js`, `vault-icons.js`, `VaultTexts.cs`; `Sessions/stream.js` `typeText`; the RDP encoder `RdpClient.FastPathInput/SlowPathInput/UnicodeEvent`. Decision 11.
+- Tests: `node --test "tests/frontend/**/*.test.mjs"` (78), `Engine/Stream/TypedTextTests`, `Connections/ConnectionBookTests` (vault item), `Vault/VaultItemTests` (two people). Full C# run: 1804 passed, 102 skipped (no libopenh264), 0 failed.
+- Looked at running (TEST-02): `tests/Remote.Tests/Dev/VaultShotHost.cs` (app on a port, DEV ONLY), `tests/frontend/vault/dev-server.mjs` (fake Vaultwarden, https) and `shots.mjs` (Playwright, 1440x900 light plus 375 px): pictures in `design/bilder/remote-vault/`. The session page there has no picture (no RDP host), so the success toast was shot with the page's "connected" answer faked; the typed text `p^4´`~äÖß€` arrived intact at the target.
+- Not verified: a real Vaultwarden (CORS, 2FA providers, organisations), a real RDP/VNC/SSH host (and xrdp with Unicode events), WebAuthn PRF, IndexedDB across tabs, the pages without script, dark mode, Docker and the walkthrough (`base/tools/check.sh` was not run).
+- Open: setting a PIN or fingerprint is possible only while the vault is open on this device; editing items; automatic clipboard clearing; a "keyboard" icon in the base kit (drawn here, to be asked from the base).
