@@ -36,7 +36,7 @@ async function pretendConnected(page) {
 async function unlock(page) {
   await page.locator('.rs-bar button', { hasText: 'Tresor' }).click();
   await page.fill('.vt-pop input[name=email]', EMAIL);
-  await page.fill('.vt-pop input[name=password]', PASSWORD);
+  await page.fill('.vt-pop input[name=vt-master]', PASSWORD);
   await page.click('.vt-pop .vt-primary');
   await page.waitForSelector('.vt-row', { timeout: 15000 });
 }

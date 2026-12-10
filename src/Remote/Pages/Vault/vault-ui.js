@@ -15,6 +15,7 @@ import { mountStrip } from './vault-phone.js';
 import { MEDIA_QUERY, isPhone, pinAfter } from './vault-phone-logic.js';
 import { typedText } from './vault-type.js';
 import { createClipboardGuard } from './vault-clip.js';
+import { MASTER_FIELD, noSave } from './vault-fields.js';
 import { validateEdit, isDirty, FIELD_TEXT, FIELD_HIDDEN } from './vault-edit.js';
 
 const MAX_ROWS = 300;
@@ -251,6 +252,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const l = el('label', 'vt-field'); l.append(el('span', '', label));
       const i = el('input'); i.name = name; i.type = type; i.autocomplete = auto; i.spellcheck = false; i.autocapitalize = 'none';
       if (extra) Object.assign(i, extra);
+      if (type === 'password') noSave(i);                                  // the master password and the PIN are not for the browser's password store
       l.append(i); form.append(l); fields.push(i); return i;
     };
     if (!s.email) field('email', vt('email'), 'email', 'off');
@@ -260,7 +262,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     } else if (state.mode === 'pin') {
       field('pin', vt('pin'), 'password', 'off', { inputMode: 'numeric', maxLength: 8 });
     } else {
-      field('password', vt('master'), 'password', 'off');
+      field(MASTER_FIELD.name, vt('master'), 'password', 'off', { id: MASTER_FIELD.id });
     }
     const err = el('p', 'vt-err', state.error); err.setAttribute('role', 'alert'); form.append(err);
     const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'submit'; go.disabled = state.busy;
@@ -279,7 +281,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const v = (n) => form.elements[n]?.value ?? '';
       if (state.step === 'code') return run(() => s.unlockTwoFactor({ token: v('code') }));
       if (state.mode === 'pin') return run(() => s.unlockWithPin(v('pin')));
-      return run(() => s.unlock({ email: s.email || v('email'), password: v('password') }));
+      return run(() => s.unlock({ email: s.email || v('email'), password: v(MASTER_FIELD.name) }));
     });
     return [form];
   }
@@ -622,7 +624,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const row = el('div', 'vt-ef-row');
       const i = el(textarea ? 'textarea' : 'input');
       i.id = 'vt-e-' + id; i.name = id; i.value = get() ?? '';
-      if (!textarea) { i.type = secret && !ed.shown.has(id) ? 'password' : 'text'; i.autocomplete = 'off'; i.autocapitalize = 'none'; } else i.rows = 4;
+      if (!textarea) { i.type = secret && !ed.shown.has(id) ? 'password' : 'text'; i.autocomplete = 'off'; i.autocapitalize = 'none'; if (secret) noSave(i); } else i.rows = 4;
       i.spellcheck = false; i.disabled = ed.busy;
       if (mono) i.classList.add('mono');
       if (label) i.setAttribute('aria-label', label);
