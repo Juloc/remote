@@ -75,6 +75,14 @@ const cryptoOf = (deps) => {
 
 export const normalizeEmail = (email) => String(email).trim().toLowerCase();
 
+/** Der Ursprung (Schema, Host, Port ohne den Standardport, klein) eines Servers; kein gueltiger http(s)-Ursprung: `vault.base_url`. */
+export function normalizeOrigin(url) {
+  let u;
+  try { u = new URL(String(url ?? '').trim()); } catch { throw new VaultError('vault.base_url'); }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new VaultError('vault.base_url');
+  return u.origin;
+}
+
 let argon2Loaded = null;
 
 /** Laedt die vendored hash-wasm-Argon2 erst bei Bedarf. In node liefert der Import `exports`, im Browser `globalThis.hashwasm`. */

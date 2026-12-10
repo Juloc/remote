@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { Vault } from '../../../src/Remote/Pages/Vault/vault.js';
-import { VaultLock, KEY_SESSION, KEY_PIN, KEY_BIO, KEY_STARTED } from '../../../src/Remote/Pages/Vault/lock.js';
+import { VaultLock, KEY_SESSION, KEY_PIN, KEY_BIO, KEY_STARTED, KEY_KDF } from '../../../src/Remote/Pages/Vault/lock.js';
 import { DeviceKey } from '../../../src/Remote/Pages/Vault/devicekey.js';
 import { deriveMasterKey } from '../../../src/Remote/Pages/Vault/kdf.js';
 import { makeAccount, cipherLogin } from './helpers.mjs';
@@ -47,10 +47,11 @@ function device(over = {}) {
   return d;
 }
 /** Eine Seite: ein neuer Vault und ein neues VaultLock auf dem gleichen Geraet. */
-async function page(d, acc, { email = acc.email } = {}) {
+const ORIGIN = 'https://vault.example.com';
+async function page(d, acc, { email = acc.email, origin = ORIGIN } = {}) {
   const vault = new Vault();
   const lock = new VaultLock(vault, d);
-  await lock.useAccount(email);
+  await lock.useAccount(email, origin);
   return { vault, lock };
 }
 const unlockPw = async (lock, acc) =>
@@ -427,4 +428,38 @@ test('a tab that could not store its session stays open until its page ends; one
   d2.localStorage.removeItem(KEY_SESSION);
   assert.equal(lock.touch(), false);
   assert.equal(vault.unlocked, false);
+});
+
+test('entries are bound to the server too: the same e-mail at another origin wipes them all; old e-mail-only entries are invalid', async () => {
+  const acc = makeAccount();
+  const d = device();
+  const { lock } = await page(d, acc);
+  await unlockPw(lock, acc);
+  await lock.enablePin('4711');
+  await lock.enableBiometric();
+  lock.rememberKdf({ kdf: 0, iterations: 100000 });
+  const keys = [KEY_SESSION, KEY_PIN, KEY_BIO, KEY_KDF];
+  for (const k of keys) assert.notEqual(d.localStorage.getItem(k), null, k);
+
+  // another spelling of the same origin (case, default port, trailing slash) is the same server
+  const same = await page(d, acc, { origin: 'HTTPS://Vault.Example.COM:443/' });
+  for (const k of keys) assert.notEqual(d.localStorage.getItem(k), null, 'kept: ' + k);
+  assert.equal(await same.lock.resume(), true);
+
+  // another origin, same e-mail
+  const other = await page(d, acc, { origin: 'https://evil.example.net' });
+  for (const k of keys) assert.equal(d.localStorage.getItem(k), null, 'wiped: ' + k);
+  assert.equal(await other.lock.resume(), false);
+  await assert.rejects(page(d, acc, { origin: 'not an origin' }), { code: 'vault.base_url' });
+
+  // entries made before the server was part of the id (acct = hash of the e-mail alone) are no longer valid
+  const d2 = device();
+  const p = await page(d2, acc);
+  await unlockPw(p.lock, acc);
+  const old = JSON.parse(d2.localStorage.getItem(KEY_SESSION));
+  old.acct = Buffer.from(createHash('sha256').update('person@example.com').digest()).toString('base64');
+  d2.localStorage.setItem(KEY_SESSION, JSON.stringify(old));
+  const p2 = await page(d2, acc);
+  assert.equal(d2.localStorage.getItem(KEY_SESSION), null);
+  assert.equal(await p2.lock.resume(), false);
 });

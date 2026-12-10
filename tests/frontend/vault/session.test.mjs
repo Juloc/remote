@@ -153,7 +153,7 @@ test('another account on the same device: its first page drops the cache and the
   const { d, page } = setup();
   await signIn(page());
   const other = page();
-  await other.lock.useAccount('someone-else@example.com');
+  await other.lock.useAccount('someone-else@example.com', 'https://vault.example.com');
   d.localStorage.setItem(KEY_EMAIL, 'someone-else@example.com');
   const p = page();
   assert.equal(await p.init(), false);
@@ -247,4 +247,16 @@ test('a server that asks for weaker key derivation than the last unlock is refus
   assert.equal(d.localStorage.getItem(KEY_KDF), null);
   d.fetch = server2.fakeFetch;
   assert.deepEqual(await signIn(page()), { status: 'ok' });
+});
+
+test('the same e-mail at another server: its first page drops the token, the PIN and the memory of the first server', async () => {
+  const { d, page } = setup();
+  const s = page();
+  await signIn(s);
+  await s.enablePin('4711');
+  assert.notEqual(d.localStorage.getItem(KEY_TOKEN), null);
+  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', deps: { ...d } });
+  assert.equal(await other.init(), false);
+  for (const k of [KEY_SESSION, KEY_TOKEN, KEY_KDF, 'remote.vault.pin']) assert.equal(d.localStorage.getItem(k), null, k);
+  assert.equal(await page().init(), false, 'and the first server needs the master password again (the entries are gone)');
 });

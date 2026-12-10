@@ -17,7 +17,7 @@ import { VaultError, utf8, fromUtf8 } from './encstring.js';
 import { Vault } from './vault.js';
 import { VaultLock, KEY_SESSION, KEY_PIN } from './lock.js';
 import { VaultwardenApi, newDeviceId, TWO_FACTOR } from './api.js';
-import { kdfParams, deriveMasterKey, masterPasswordHash, normalizeEmail } from './kdf.js';
+import { kdfParams, deriveMasterKey, masterPasswordHash, normalizeEmail, normalizeOrigin } from './kdf.js';
 import { idbKeyStore } from './devicekey.js';
 import { matchItems } from './match.js';
 import { totpNow } from './totp.js';
@@ -77,9 +77,11 @@ export class VaultSession {
   async init({ background = true } = {}) {
     const email = this.email;
     if (!email) return false;
-    await this.lock.useAccount(email);
+    let origin;
+    try { origin = normalizeOrigin(this.baseUrl); } catch (e) { this.lastError = e; return false; }
+    await this.lock.useAccount(email, origin);
     const token = readJson(this.#local, KEY_TOKEN);
-    if (token && token.acct !== this.lock.acct) this.#local.removeItem(KEY_TOKEN);         // a token of another account is no use here
+    if (token && token.acct !== this.lock.acct) this.#local.removeItem(KEY_TOKEN);         // a token of another account or server is no use here
     if (!(await this.lock.resume())) return false;
     try { await this.#open({ background }); } catch (e) { this.lastError = e; this.#wipeMemory(); return false; }
     this.#emit('unlocked');
@@ -106,7 +108,7 @@ export class VaultSession {
     const mail = normalizeEmail(email);
     if (!mail || !password) throw new VaultError('vault.login_failed', 'empty');
     this.#pending = null;
-    await this.lock.useAccount(mail);
+    await this.lock.useAccount(mail, normalizeOrigin(this.baseUrl));
     const pre = await this.api.prelogin(mail);
     const params = kdfParams(pre);
     this.lock.checkKdf(params);                                  // before anything is derived: a server must not weaken the key

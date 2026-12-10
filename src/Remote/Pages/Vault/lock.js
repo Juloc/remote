@@ -22,13 +22,13 @@
  *    Fingerabdruck nur nutzbar, wenn `remote.vault.started` in sessionStorage steht; das schreibt nur ein Entsperren
  *    mit dem Master-Passwort in dieser Browser-Sitzung. GRENZE: sessionStorage gilt in manchen Browsern je Tab; ein
  *    neuer Tab verlangt dann das Master-Passwort. In einem echten Browser nicht geprueft (docs/STATE.md).
- *  - Jeder Eintrag traegt einen Hash der E-Mail des Kontos (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos.
+ *  - Jeder Eintrag traegt einen Hash aus Server-Ursprung und E-Mail des Kontos (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos oder Servers.
  *
  * Nur Web Crypto (Regel C-13): AES-GCM, PBKDF2, HKDF, SHA-256. Stabile Fehlercodes `vault.*`.
  */
 import { VaultError, utf8, fromUtf8, b64encode, b64decode } from './encstring.js';
 import { DeviceKey, seal, open } from './devicekey.js';
-import { normalizeEmail, kdfWeaker } from './kdf.js';
+import { normalizeEmail, normalizeOrigin, kdfWeaker } from './kdf.js';
 
 export const KEY_SESSION = 'remote.vault.session';
 export const KEY_PIN = 'remote.vault.pin';
@@ -75,11 +75,12 @@ export class VaultLock {
 
   // --- Konto ---------------------------------------------------------------------------------------------------
   /**
-   * Bindet an das Konto (E-Mail). Eintraege eines anderen Kontos (oder unlesbare) werden geloescht. Vor allen
-   * anderen Aufrufen zu rufen.
+   * Bindet an das Konto: E-Mail UND Server (Ursprung). Eintraege eines anderen Kontos oder eines anderen Servers (und unlesbare, auch die
+   * aelteren, die nur an die E-Mail gebunden waren) werden geloescht: ein anderer Server mit der gleichen E-Mail bekommt nichts, was zum
+   * ersten gehoert. Vor allen anderen Aufrufen zu rufen.
    */
-  async useAccount(email) {
-    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeEmail(email)));
+  async useAccount(email, origin) {
+    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeOrigin(origin) + '\n' + normalizeEmail(email)));
     const acct = b64encode(new Uint8Array(hash));
     if (acct !== this.acct) this.#hadSession = false;
     this.acct = acct;
