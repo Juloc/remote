@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VaultSession, KEY_EMAIL, KEY_TOKEN, SYNC_MAX_AGE_MS } from '../../../src/Remote/Pages/Vault/vault-session.js';
-import { KEY_SESSION, KEY_PIN } from '../../../src/Remote/Pages/Vault/lock.js';
+import { KEY_SESSION, KEY_PIN, KEY_KDF } from '../../../src/Remote/Pages/Vault/lock.js';
 import { makeAccount, cipherLogin, cipherNote } from './helpers.mjs';
 import { makeVaultServer } from './fake-vaultwarden.mjs';
 
@@ -220,4 +220,31 @@ test('locking in one tab locks the other tabs: its next touch, the timer check a
   const h = page(); await h.init();
   h.storageChanged({ key: null, newValue: null });          // storage.clear()
   assert.equal(h.unlocked, false);
+});
+
+test('a server that asks for weaker key derivation than the last unlock is refused before anything is derived or sent', async () => {
+  const strong = makeAccount({ email: 'Person@Example.com ', password: 'throwaway master password', iterations: 200000 });
+  const weak = makeAccount({ email: 'Person@Example.com ', password: 'throwaway master password', iterations: 100000 });
+  const server1 = makeVaultServer({ account: strong, ciphers: [] });
+  const server2 = makeVaultServer({ account: weak, ciphers: [] });
+  const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server1.fakeFetch, time: 5_000_000 };
+  d.now = () => d.time;
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  await signIn(page());
+  assert.equal(JSON.parse(d.localStorage.getItem(KEY_KDF)).iterations, 200000);
+  assert.ok(!d.localStorage.getItem(KEY_KDF).includes('password'), 'only numbers are kept');
+
+  d.fetch = server2.fakeFetch;                                  // the same address now answers with weaker values
+  const s = page();
+  await assert.rejects(signIn(s), { code: 'vault.kdf_weaker' });
+  assert.equal(server2.state.logins, 0, 'no login hash was sent');
+  assert.equal(s.unlocked, false);
+
+  d.fetch = server1.fakeFetch;                                  // equal or stronger values are fine, and the memory is not lowered
+  await signIn(page());
+  // "forget this device" resets the memory: the weaker values are accepted again (a deliberate change of the person)
+  await page().forgetDevice();
+  assert.equal(d.localStorage.getItem(KEY_KDF), null);
+  d.fetch = server2.fakeFetch;
+  assert.deepEqual(await signIn(page()), { status: 'ok' });
 });

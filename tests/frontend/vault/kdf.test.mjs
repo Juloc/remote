@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { deriveMasterKey, masterPasswordHash, stretchKey, hkdfExpand, kdfParams, loadArgon2 } from '../../../src/Remote/Pages/Vault/kdf.js';
+import { deriveMasterKey, masterPasswordHash, stretchKey, hkdfExpand, kdfParams, kdfWeaker, loadArgon2 } from '../../../src/Remote/Pages/Vault/kdf.js';
 import { b64encode } from '../../../src/Remote/Pages/Vault/encstring.js';
 import { masterKeyPbkdf2, loginHash, stretch } from './helpers.mjs';
 
 const PBKDF2 = { kdf: 0, iterations: 100000 };
 
 test('pbkdf2: master key and login hash equal the independent node:crypto computation', async () => {
-  const mk = await deriveMasterKey('pässword (throwaway)', '  Test@Example.COM ', { kdf: 0, iterations: 5000 });
-  const expected = masterKeyPbkdf2('pässword (throwaway)', 'test@example.com', 5000);
+  const mk = await deriveMasterKey('pässword (throwaway)', '  Test@Example.COM ', { kdf: 0, iterations: 100000 });
+  const expected = masterKeyPbkdf2('pässword (throwaway)', 'test@example.com', 100000);
   assert.deepEqual(Buffer.from(mk), expected);
   assert.equal(await masterPasswordHash(mk, 'pässword (throwaway)'), loginHash(expected, 'pässword (throwaway)'));
 });
@@ -77,4 +77,31 @@ test('kdf params: both spellings of prelogin, defaults, and limits', () => {
 test('base64 helper agrees with node', () => {
   const b = Uint8Array.from({ length: 70000 }, (_, i) => i % 251);
   assert.equal(b64encode(b), Buffer.from(b).toString('base64'));
+});
+
+test('kdf params: floors a hostile server cannot go below (PBKDF2 100000, Argon2id 2 rounds, 16 to 1024 MiB, 1 to 16 lanes)', () => {
+  // the old Vaultwarden default of 100000 must still be accepted (the owner must not be locked out)
+  assert.deepEqual(kdfParams({ kdf: 0, kdfIterations: 100000 }), { kdf: 0, iterations: 100000 });
+  assert.throws(() => kdfParams({ kdf: 0, kdfIterations: 99999 }), { code: 'vault.kdf_params' });
+  assert.throws(() => kdfParams({ kdf: 0, kdfIterations: 5000 }), { code: 'vault.kdf_params' });
+  const argon = (iterations, memory, parallelism) => kdfParams({ kdf: 1, kdfIterations: iterations, kdfMemory: memory, kdfParallelism: parallelism });
+  assert.deepEqual(argon(2, 16, 1), { kdf: 1, iterations: 2, memory: 16, parallelism: 1 });
+  assert.deepEqual(argon(3, 1024, 16), { kdf: 1, iterations: 3, memory: 1024, parallelism: 16 });
+  for (const bad of [[1, 64, 4], [2, 15, 4], [2, 8, 4], [3, 1025, 4], [3, 64, 0], [3, 64, 17], [65, 64, 4]]) assert.throws(() => argon(...bad), { code: 'vault.kdf_params' }, bad.join());
+});
+
+test('kdf weaker: PBKDF2 and Argon2id are compared by rounds and memory; Argon2id never goes back to PBKDF2', () => {
+  const pb = (iterations) => ({ kdf: 0, iterations });
+  const ar = (iterations, memory, parallelism = 4) => ({ kdf: 1, iterations, memory, parallelism });
+  assert.equal(kdfWeaker(pb(100000), undefined), false);
+  assert.equal(kdfWeaker(pb(100000), pb(600000)), true);
+  assert.equal(kdfWeaker(pb(600000), pb(600000)), false);
+  assert.equal(kdfWeaker(pb(900000), pb(600000)), false);
+  assert.equal(kdfWeaker(ar(3, 64), pb(600000)), false, 'Argon2id after PBKDF2 is no downgrade');
+  assert.equal(kdfWeaker(pb(900000), ar(3, 64)), true, 'PBKDF2 after Argon2id is');
+  assert.equal(kdfWeaker(ar(3, 32), ar(3, 64)), true);
+  assert.equal(kdfWeaker(ar(2, 64), ar(3, 64)), true);
+  assert.equal(kdfWeaker(ar(3, 64, 1), ar(3, 64, 8)), false, 'the lanes do not count');
+  assert.equal(kdfWeaker(ar(4, 128), ar(3, 64)), false);
+  assert.equal(kdfWeaker(pb(1), { kdf: 7, iterations: 5 }), false, 'an unreadable memory counts as none');
 });

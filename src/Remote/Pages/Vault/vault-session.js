@@ -108,9 +108,11 @@ export class VaultSession {
     this.#pending = null;
     await this.lock.useAccount(mail);
     const pre = await this.api.prelogin(mail);
-    const masterKey = await deriveMasterKey(password, mail, kdfParams(pre), this.deps);
+    const params = kdfParams(pre);
+    this.lock.checkKdf(params);                                  // before anything is derived: a server must not weaken the key
+    const masterKey = await deriveMasterKey(password, mail, params, this.deps);
     const hash = await masterPasswordHash(masterKey, password, this.deps);
-    return this.#login({ mail, masterKey, hash });
+    return this.#login({ mail, masterKey, hash, params });
   }
 
   /** Bricht eine begonnene Anmeldung in zwei Schritten ab (der Master-Key im Speicher wird genullt). */
@@ -123,7 +125,7 @@ export class VaultSession {
     return this.#login({ ...p, twoFactor: { token: String(token).replace(/\s+/g, ''), provider: provider ?? p.provider, remember } });
   }
 
-  async #login({ mail, masterKey, hash, twoFactor }) {
+  async #login({ mail, masterKey, hash, params, twoFactor }) {
     let res;
     try {
       res = await this.api.login({ email: mail, hash, deviceId: this.#deviceId(), twoFactor });
@@ -135,13 +137,14 @@ export class VaultSession {
     if (res.status === 'two_factor') {
       const provider = res.providers.includes(TWO_FACTOR.authenticator) ? TWO_FACTOR.authenticator : res.providers.includes(TWO_FACTOR.email) ? TWO_FACTOR.email : res.providers[0];
       if (provider !== TWO_FACTOR.authenticator && provider !== TWO_FACTOR.email && provider !== TWO_FACTOR.recoveryCode) { masterKey.fill(0); throw new VaultError('vault.two_factor_unsupported'); }
-      this.#pending = { mail, masterKey, hash, provider, until: this.#now() + PENDING_MS };
+      this.#pending = { mail, masterKey, hash, params, provider, until: this.#now() + PENDING_MS };
       return { status: 'two_factor', providers: res.providers, provider };
     }
     this.#pending = null;
     try {
       if (!res.key) throw new VaultError('vault.bad_response', 'no account key');
       await this.lock.unlockWithPassword(masterKey, res.key);
+      this.lock.rememberKdf(params);                             // the key opened the account key: these are the real values
     } finally { masterKey.fill(0); }
     this.#local.setItem(KEY_EMAIL, mail);
     if (res.refreshToken) await this.#writeToken(res.refreshToken);

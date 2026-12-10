@@ -693,6 +693,7 @@ vt.err.bad_response = Vaultwarden hat eine Antwort gegeben, die hier nicht geles
 vt.err.session_expired = Die Anmeldung bei Vaultwarden ist abgelaufen. Gib das Masterpasswort ein.
 vt.err.base_url = Die Adresse des Tresors ist ungültig.
 vt.err.kdf_params = Die Schlüsselableitung des Kontos hat Werte, die dieser Browser nicht annimmt.
+vt.err.kdf_weaker = Der Server verlangt schwächere Schlüssel als zuletzt. Abgebrochen.
 vt.err.argon2_missing = Argon2 konnte nicht geladen werden.
 vt.err.no_crypto = Dieser Browser kann hier nicht verschlüsseln (die Seite braucht https).
 vt.err.no_storage = Dieser Browser kann auf diesem Gerät nichts speichern.

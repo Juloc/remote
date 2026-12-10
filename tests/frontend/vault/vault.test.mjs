@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // base32 of "12345678901234567890" (RFC 6238 seed)
 
 test('end to end: a fake server, prelogin to login (with 2FA) to sync to unlock to password and TOTP', async () => {
-  const acc = makeAccount({ iterations: 5000 });
+  const acc = makeAccount({ iterations: 100000 });
   const ciphers = [
     cipherLogin(acc, { id: 'c1', name: 'Build server', username: 'admin', password: 'p@ss wörd', totp: `otpauth://totp/x?secret=${TOTP_SECRET}`, uris: [{ uri: 'rdp://build.example.com', match: null }, { uri: 'https://example.com', match: 1 }], notes: 'night shift', fields: [{ name: 'pin', value: '4711', type: 1 }] }),
     cipherLogin(acc, { id: 'c2', name: 'Own key item', username: 'u', password: 'secret2', uris: [{ uri: '192.0.2.7' }], itemKey: true }),

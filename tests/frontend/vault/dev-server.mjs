@@ -15,7 +15,7 @@ mkdirSync(dir, { recursive: true });
 const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem');
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost'], { stdio: 'ignore' });
 
-const acc = makeAccount({ email: 'konto@example.com', password: 'throwaway master password', iterations: 5000 });
+const acc = makeAccount({ email: 'konto@example.com', password: 'throwaway master password', iterations: 100000 });
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ciphers = [
   cipherLogin(acc, { id: id(1), name: 'Büro-PC Admin', username: 'admin', password: 'p^4´`~äÖß€-made-up', totp: 'JBSWY3DPEHPK3PXP', uris: [{ uri: 'rdp://192.0.2.10' }], notes: 'Lokales Konto, nicht in der Domäne.', fields: [{ name: 'BIOS (eigenes Feld)', value: 'bios-made-up', type: 1 }] }),

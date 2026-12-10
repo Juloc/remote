@@ -28,13 +28,14 @@
  */
 import { VaultError, utf8, fromUtf8, b64encode, b64decode } from './encstring.js';
 import { DeviceKey, seal, open } from './devicekey.js';
-import { normalizeEmail } from './kdf.js';
+import { normalizeEmail, kdfWeaker } from './kdf.js';
 
 export const KEY_SESSION = 'remote.vault.session';
 export const KEY_PIN = 'remote.vault.pin';
 export const KEY_BIO = 'remote.vault.bio';
 export const KEY_SETTINGS = 'remote.vault.settings';
 export const KEY_STARTED = 'remote.vault.started';
+export const KEY_KDF = 'remote.vault.kdf';
 
 /** Erlaubte Sperrzeiten: Minuten Leerlauf, bis der Browser geschlossen wird, nie. */
 export const LOCK_TIMES = [1, 15, 60, 'browser', 'never'];
@@ -82,10 +83,26 @@ export class VaultLock {
     const acct = b64encode(new Uint8Array(hash));
     if (acct !== this.acct) this.#hadSession = false;
     this.acct = acct;
-    for (const [storage, key] of [[this.#local, KEY_SESSION], [this.#tab, KEY_SESSION], [this.#local, KEY_PIN], [this.#local, KEY_BIO]]) {
+    for (const [storage, key] of [[this.#local, KEY_SESSION], [this.#tab, KEY_SESSION], [this.#local, KEY_PIN], [this.#local, KEY_BIO], [this.#local, KEY_KDF]]) {
       const e = readJson(storage, key);
       if (storage.getItem(key) !== null && (!e || e.v !== 1 || e.acct !== this.acct)) storage.removeItem(key);
     }
+  }
+
+  // --- Schluesselableitung des Kontos ----------------------------------------------------------------------------
+  /**
+   * Wirft `vault.kdf_weaker`, wenn die Werte des Servers schwaecher sind als die, mit denen dieses Konto zuletzt entsperrt wurde: ein
+   * feindlicher Server soll den Schluessel nicht still schwaechen (kdf.js). Vor dem Ableiten rufen; "Dieses Geraet vergessen" setzt es zurueck.
+   */
+  checkKdf(params) {
+    this.#needAccount();
+    if (kdfWeaker(params, this.#entry(KEY_KDF))) throw new VaultError('vault.kdf_weaker');
+  }
+
+  /** Merkt die Werte nach einem erfolgreichen Entsperren (nicht geheim, nur Zahlen; an Konto und Server gebunden wie alle Eintraege). */
+  rememberKdf({ kdf, iterations, memory, parallelism }) {
+    this.#needAccount();
+    try { this.#local.setItem(KEY_KDF, JSON.stringify({ v: 1, acct: this.acct, kdf, iterations, memory, parallelism })); } catch { /* ohne Merkzettel gilt nur die Untergrenze */ }
   }
 
   // --- Einstellungen -------------------------------------------------------------------------------------------
@@ -245,11 +262,12 @@ export class VaultLock {
     this.vault.lock();
   }
 
-  /** Alles loeschen, was dieses Geraet vom Tresor weiss: Sitzung, PIN, Fingerabdruck, Marke und den Geraeteschluessel. */
+  /** Alles loeschen, was dieses Geraet vom Tresor weiss: Sitzung, PIN, Fingerabdruck, die gemerkten Werte der Schluesselableitung, Marke und den Geraeteschluessel. */
   async forgetDevice() {
     this.lockNow();
     this.#local.removeItem(KEY_PIN);
     this.#local.removeItem(KEY_BIO);
+    this.#local.removeItem(KEY_KDF);
     this.#tab.removeItem(KEY_STARTED);
     await this.device.forget();
   }
