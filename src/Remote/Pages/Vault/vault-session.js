@@ -21,6 +21,7 @@ import { kdfParams, deriveMasterKey, masterPasswordHash, normalizeEmail } from '
 import { idbKeyStore } from './devicekey.js';
 import { matchItems } from './match.js';
 import { totpNow } from './totp.js';
+import { buildEditRequest, selfCheck } from './vault-edit.js';
 
 export const KEY_EMAIL = 'remote.vault.email';
 export const KEY_TOKEN = 'remote.vault.token';
@@ -212,26 +213,65 @@ export class VaultSession {
 
   async #doSync() {
     if (!this.vault.unlocked) throw new VaultError('vault.locked');
-    let access = this.#access && this.#now() < this.#access.until ? this.#access.token : null;
-    if (!access) {
-      const token = await this.#readToken();
-      if (!token) throw new VaultError('vault.session_expired');
-      let r;
-      try { r = await this.api.refresh(token); } catch (e) {
-        if (e instanceof VaultError && e.code === 'vault.session_expired') this.#local.removeItem(KEY_TOKEN);
-        throw e;
-      }
-      if (r.refreshToken) await this.#writeToken(r.refreshToken);
-      this.#access = { token: r.accessToken, until: this.#now() + Math.max(60, (r.expiresIn ?? 3600) - 60) * 1000 };
-      access = r.accessToken;
-    }
-    const res = await this.api.sync(access);
+    const res = await this.api.sync(await this.#accessToken());
     const items = await this.vault.load(res.ciphers);
     this.syncedAt = this.#now();
     this.lastError = null;
     await this.#writeCache(res.ciphers);
     this.#emit('items');
     return items;
+  }
+
+  /** Ein gueltiges Zugriffs-Token: das im Speicher, sonst ein neues mit dem gespeicherten Auffrisch-Token. */
+  async #accessToken() {
+    if (this.#access && this.#now() < this.#access.until) return this.#access.token;
+    const token = await this.#readToken();
+    if (!token) throw new VaultError('vault.session_expired');
+    let r;
+    try { r = await this.api.refresh(token); } catch (e) {
+      if (e instanceof VaultError && e.code === 'vault.session_expired') this.#local.removeItem(KEY_TOKEN);
+      throw e;
+    }
+    if (r.refreshToken) await this.#writeToken(r.refreshToken);
+    this.#access = { token: r.accessToken, until: this.#now() + Math.max(60, (r.expiresIn ?? 3600) - 60) * 1000 };
+    return r.accessToken;
+  }
+
+  // --- Bearbeiten (Schritt 5) --------------------------------------------------------------------------------------
+  /** Darf der Eintrag bearbeitet werden (eigener Tresor, nicht im Papierkorb, nicht schreibgeschuetzt)? */
+  canEdit(item) { return !!item && this.vault.canEdit(item.id); }
+
+  /** Beginnt das Bearbeiten eines Eintrags: `{id, raw, model}` (Vault.beginEdit). */
+  beginEdit(id) { return this.vault.beginEdit(id); }
+
+  /**
+   * Speichert das Formular (`edited`, geprueft mit validateEdit): baut die Anfrage aus dem Stand beim Beginn, liest alle neuen Verschluesselungen noch
+   * einmal (sonst `vault.edit_selfcheck`, nichts wird gesendet), sendet sie mit dem Aenderungsdatum, das wir kannten (ein Eintrag, der unterdessen woanders
+   * geaendert wurde, ist `vault.edit_conflict`), und uebernimmt die Antwort des Servers in den Speicher und in den Zwischenspeicher. Gibt den neuen Eintrag zurueck.
+   */
+  async saveEdit(handle, edited) {
+    if (!this.vault.unlocked) throw new VaultError('vault.locked');
+    const key = await this.vault.itemKey(handle.raw);
+    const { body, seals } = await buildEditRequest({ raw: handle.raw, original: handle.model, edited, key, deps: this.deps, now: this.#now() });
+    await selfCheck(seals, key, this.deps);
+    let answer;
+    try {
+      answer = await this.api.updateCipher(await this.#accessToken(), handle.id, body);
+    } catch (e) {
+      if (!(e instanceof VaultError && e.code === 'vault.session_expired' && this.#access)) throw e;
+      this.#access = null;                                        // the access token ran out: one more try with a fresh one (a 401 means nothing was saved)
+      answer = await this.api.updateCipher(await this.#accessToken(), handle.id, body);
+    }
+    let item = null;
+    try {
+      if (String(answer.id ?? answer.Id) !== handle.id) throw new VaultError('vault.bad_response', 'other id');
+      item = await this.vault.replace(answer);
+      await this.#patchCache(answer);
+    } catch {
+      item = (await this.sync()).find((i) => i.id === handle.id) ?? null;    // an answer that cannot be read: take everything from the server
+    }
+    this.#emit('items');
+    return item;
   }
 
   // --- Token und Zwischenspeicher ------------------------------------------------------------------------------------
@@ -258,6 +298,16 @@ export class VaultSession {
       if (e.v !== 1 || e.acct !== this.lock.acct || !Array.isArray(e.ciphers) || typeof e.at !== 'number') { await this.#dropCache(); return null; }
       return e;
     } catch { return null; }
+  }
+
+  /** Ersetzt einen Eintrag im Zwischenspeicher (verschluesselt, wie der Server ihn liefert); der Zeitpunkt des letzten Abgleichs bleibt. */
+  async #patchCache(cipher) {
+    try {
+      const e = await this.#readCache();
+      if (!e) return;
+      const at = (c) => c.id ?? c.Id;
+      await this.#cache.put(CACHE_NAME, { ...e, ciphers: [...e.ciphers.filter((c) => at(c) !== at(cipher)), cipher] });
+    } catch { /* der naechste Abgleich holt es */ }
   }
 
   async #dropCache() { try { await this.#cache.delete(CACHE_NAME); } catch { /* egal */ } }

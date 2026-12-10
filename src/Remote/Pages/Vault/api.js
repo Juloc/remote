@@ -164,12 +164,37 @@ export class VaultwardenApi {
       raw: body,
     };
   }
+
+  /**
+   * PUT /api/ciphers/{id} (Schritt 5): ein Eintrag wird ersetzt; `cipher` ist die Anfrage von vault-edit.js. Antwort: der Eintrag, wie der Server ihn jetzt
+   * hat (dieselbe Form wie in sync). Ein Eintrag, der unterdessen woanders geaendert wurde (`lastKnownRevisionDate`), ist `vault.edit_conflict`.
+   * Vaultwarden meldet das als 400 mit "The client copy of this cipher is out of date. Resync the client and try again." (der Bitwarden-Server gleich).
+   * Die Fehler: vault.session_expired (401), vault.edit_readonly (403 und "not write accessible"), vault.edit_missing (404 und "doesn't exist"),
+   * vault.edit_rejected (jede andere Ablehnung, die Meldung im Detail), vault.rate_limited, vault.server_error, vault.network.
+   */
+  async updateCipher(accessToken, id, cipher) {
+    const { status, body } = await this.#request('/api/ciphers/' + encodeURIComponent(id), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(cipher),
+    });
+    if (status === 200 && body && typeof body === 'object') return body;
+    const message = errorText(body);
+    if (status === 401) throw new VaultError('vault.session_expired');
+    if (status === 429) throw new VaultError('vault.rate_limited');
+    if (status >= 500) throw new VaultError('vault.server_error', String(status));
+    if (/out of date/i.test(message)) throw new VaultError('vault.edit_conflict', message);
+    if (status === 403 || /not write accessible/i.test(message)) throw new VaultError('vault.edit_readonly', message);
+    if (status === 404 || /doesn't exist/i.test(message)) throw new VaultError('vault.edit_missing', message);
+    if (status === 400 || status === 422) throw new VaultError('vault.edit_rejected', message);
+    throw new VaultError('vault.bad_response', `update ${status}`);
+  }
 }
 
 /** Die Meldung des Servers, soweit eine da ist (kommt nur ins Detail, nie in einen Text fuer Personen). */
 function errorText(body) {
   const m = pickKey(body, 'ErrorModel', 'errorModel');
-  return String(m?.Message ?? m?.message ?? body?.error_description ?? body?.error ?? '').slice(0, 200);
+  return String(m?.Message ?? m?.message ?? body?.message ?? body?.Message ?? body?.error_description ?? body?.error ?? '').slice(0, 200);
 }
 
 /** Eine zufaellige Geraete-Kennung (UUID v4) fuer `deviceIdentifier`; der Aufrufer merkt sie sich pro Browser. */

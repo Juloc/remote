@@ -33,7 +33,10 @@ export function makeAccount({ password = 'correct horse (throwaway)', email = 'P
   return { password, email, iterations, masterKey, key, userEnc, userMac, hash: loginHash(masterKey, password) };
 }
 
-export const cipherLogin = (acc, { id, name, username, password, totp, uris = [], notes = null, fields = [], itemKey = false }) => {
+export const REVISION = '2026-12-01T10:00:00.000000Z';
+
+/** `extra`: more top-level properties of the answer (folderId, favorite, reprompt, passwordHistory, unknown ones), `loginExtra`: more properties of `login`. */
+export const cipherLogin = (acc, { id, name, username, password, totp, uris = [], notes = null, fields = [], itemKey = false, revisionDate = REVISION, extra = {}, loginExtra = {} }) => {
   let enc = acc.userEnc, mac = acc.userMac, key = null;
   if (itemKey) {
     const ie = randomBytes(32), im = randomBytes(32);
@@ -42,16 +45,17 @@ export const cipherLogin = (acc, { id, name, username, password, totp, uris = []
   }
   const e = (v) => (v == null ? null : encString(v, enc, mac));
   return {
-    object: 'cipherDetails', id, type: 1, organizationId: null, folderId: null, favorite: false, deletedDate: null, key,
+    object: 'cipherDetails', id, type: 1, organizationId: null, folderId: null, favorite: false, deletedDate: null, key, revisionDate, edit: true,
     name: e(name), notes: e(notes),
-    fields: fields.length ? fields.map((f) => ({ name: e(f.name), value: e(f.value), type: f.type ?? 0 })) : null,
-    login: { username: e(username), password: e(password), totp: e(totp), uris: uris.map((u) => ({ uri: e(u.uri), match: u.match ?? null })) },
+    fields: fields.length ? fields.map((f) => ({ name: e(f.name), value: e(f.value), type: f.type ?? 0, ...(f.linkedId !== undefined ? { linkedId: f.linkedId } : {}) })) : null,
+    login: { username: e(username), password: e(password), totp: e(totp), uris: uris.map((u) => ({ uri: e(u.uri), match: u.match ?? null })), ...loginExtra },
     secureNote: null, card: null, identity: null,
+    ...extra,
   };
 };
 
-export const cipherNote = (acc, { id, name, notes }) => ({
-  object: 'cipherDetails', id, type: 2, organizationId: null, deletedDate: null, key: null,
+export const cipherNote = (acc, { id, name, notes, revisionDate = REVISION, extra = {} }) => ({
+  object: 'cipherDetails', id, type: 2, organizationId: null, deletedDate: null, key: null, revisionDate, edit: true, ...extra,
   name: encString(name, acc.userEnc, acc.userMac), notes: encString(notes, acc.userEnc, acc.userMac),
   fields: null, login: null, secureNote: { type: 0 },
 });
