@@ -5,6 +5,9 @@
  * Objekten dieser Klasse; `lock()` laesst alle Schluessel und Eintraege los (JavaScript kann Strings nicht
  * nullen, die Rohbytes der Schluessel werden genullt). Kein DOM.
  *
+ * Bearbeiten (Schritt 5): die Antwort von sync bleibt (verschluesselt, Kopie) in `raw`; `beginEdit` liest einen Eintrag fuer das Formular
+ * (mit den Positionen der Adressen und Felder in der Antwort) und haelt die Kopie fest, auf der gespeichert wird (vault-edit.js).
+ *
  * Nicht gelesen, mit Grund in `skipped`: Eintraege von Organisationen (`orgs`: RSA-Schluessel, TODO step "orgs"),
  * Karten, Identitaeten und SSH-Schluessel (`type`), Eintraege im neuen Blob-Format (`blob`), nicht lesbare (`error`).
  */
@@ -22,6 +25,7 @@ export class Vault {
     this.userKey = null;
     this.items = [];
     this.skipped = [];
+    this.raw = new Map();
   }
 
   get unlocked() { return this.userKey !== null; }
@@ -58,12 +62,13 @@ export class Vault {
     if (!this.userKey) throw new VaultError('vault.locked');
     const items = [];
     const skipped = [];
+    const raw = new Map();
     for (const c of ciphers ?? []) {
       const id = c.id ?? c.Id;
       try {
         const r = await this.#decryptCipher(c);
         if (r.skip) skipped.push({ id, reason: r.skip });
-        else items.push(r.item);
+        else { items.push(r.item); raw.set(r.item.id, c); }
       } catch (e) {
         skipped.push({ id, reason: 'error', code: e instanceof VaultError ? e.code : 'vault.enc_malformed' });
       }
@@ -71,7 +76,62 @@ export class Vault {
     items.sort((a, b) => a.name.localeCompare(b.name));
     this.items = items;
     this.skipped = skipped;
+    this.raw = raw;
     return items;
+  }
+
+  /** Der Schluessel, mit dem ein Eintrag gelesen und geschrieben wird: sein eigener (`key`), sonst der Kontoschluessel. */
+  async itemKey(c) {
+    if (!this.userKey) throw new VaultError('vault.locked');
+    const own = pick(c, 'key', 'Key');
+    return own ? importSymKey(await decryptBytes(own, this.userKey, this.deps), this.deps, { zero: true }) : this.userKey;
+  }
+
+  /** Darf der Eintrag hier bearbeitet werden? Nur Zugangsdaten und Notizen der eigenen Person, nicht im Papierkorb, nicht schreibgeschuetzt. */
+  canEdit(id) {
+    const c = this.raw.get(id);
+    return !!c && !c.deletedDate && !c.organizationId && c.edit !== false && (c.type === CIPHER_LOGIN || c.type === CIPHER_NOTE);
+  }
+
+  /**
+   * Beginnt das Bearbeiten: `{id, raw, model}`. `raw` ist eine Kopie der Antwort von sync, so wie sie jetzt ist (auch das Aenderungsdatum): gespeichert
+   * wird auf ihr, nicht auf dem, was eine Synchronisation unterdessen bringt; sonst koennte eine Aenderung von anderswo still ueberschrieben werden.
+   * `model` ist der entschluesselte Stand fuer das Formular: name, notes, bei Zugangsdaten username, password, totp, uris [{src, uri, match}],
+   * fields [{src, name, value, type}] (nur Text und versteckt; `src` ist die Stelle in der Antwort).
+   */
+  async beginEdit(id) {
+    if (!this.userKey) throw new VaultError('vault.locked');
+    const c = this.raw.get(id);
+    if (!c) throw new VaultError('vault.edit_missing');
+    if (!this.canEdit(id)) throw new VaultError('vault.edit_readonly');
+    const key = await this.itemKey(c);
+    const str = async (v) => (v === null || v === undefined || v === '' ? '' : decryptString(v, key, this.deps));
+    const model = { name: await str(c.name), notes: await str(c.notes), uris: [], fields: [] };
+    if (c.type === CIPHER_LOGIN) {
+      const l = c.login ?? {};
+      model.username = await str(l.username);
+      model.password = await str(l.password);
+      model.totp = await str(l.totp);
+      for (const [src, u] of (l.uris ?? []).entries()) {
+        const uri = await str(u.uri);
+        if (uri) model.uris.push({ src, uri, match: u.match ?? null });
+      }
+    }
+    for (const [src, f] of (c.fields ?? []).entries()) {
+      const type = f.type ?? 0;
+      if (type === 0 || type === 1) model.fields.push({ src, name: await str(f.name), value: await str(f.value), type });
+    }
+    return { id, raw: structuredClone(c), model };
+  }
+
+  /** Nimmt einen Eintrag aus der Antwort des Servers auf (nach dem Speichern): ersetzt ihn in `items` und `raw`. Gibt den Eintrag zurueck. */
+  async replace(c) {
+    if (!this.userKey) throw new VaultError('vault.locked');
+    const r = await this.#decryptCipher(c);
+    if (r.skip) throw new VaultError('vault.bad_response', `answer is ${r.skip}`);
+    this.items = [...this.items.filter((i) => i.id !== r.item.id), r.item].sort((a, b) => a.name.localeCompare(b.name));
+    this.raw.set(r.item.id, c);
+    return r.item;
   }
 
   async #decryptCipher(c) {
@@ -80,9 +140,7 @@ export class Vault {
     if (c.data !== undefined && c.data !== null && c.login == null && c.secureNote == null) return { skip: 'blob' };
     if (type !== CIPHER_LOGIN && type !== CIPHER_NOTE) return { skip: 'type' };
 
-    let key = this.userKey;
-    const own = pick(c, 'key', 'Key');
-    if (own) key = await importSymKey(await decryptBytes(own, this.userKey, this.deps), this.deps, { zero: true });
+    const key = await this.itemKey(c);
 
     const str = async (v) => (v === null || v === undefined || v === '' ? null : decryptString(v, key, this.deps));
     const item = {
@@ -122,5 +180,6 @@ export class Vault {
     this.userKey = null;
     this.items = [];
     this.skipped = [];
+    this.raw = new Map();
   }
 }

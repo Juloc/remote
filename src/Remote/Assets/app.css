@@ -208,6 +208,7 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .vt-catch-menu { z-index: 69; }
 .vt-pop.vt-sheet { position: fixed; z-index: 60; left: 0; right: 0 !important; top: auto; width: auto; box-sizing: border-box; overflow-y: auto; padding: 0 var(--s3) var(--s4); border-radius: var(--r-card) var(--r-card) 0 0; font-size: var(--text-m); overscroll-behavior: contain; }
 .vt-sheet > .vt-search, .vt-sheet > .vt-chips, .vt-sheet > .vt-foot, .vt-sheet > .vt-head, .vt-sheet > .vt-form, .vt-sheet > .vt-pin { flex: none; }
+.vt-pop.vt-sheet:has(> .vt-edit-form) { overflow-y: hidden; }
 .vt-grab { flex: none; display: flex; justify-content: center; align-items: center; height: var(--s5); margin-inline: calc(var(--s3) * -1); cursor: grab; touch-action: none; }
 .vt-grab span { width: 36px; height: var(--s1); border-radius: var(--r-full); background: var(--surface-3); }
 .vt-sheet .vt-ib { width: var(--touch); height: var(--touch); }
@@ -236,6 +237,28 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .vt-menu-phone .menu-item { min-height: var(--touch); }
 .vt-menu-head { padding: var(--s2) var(--s3); color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vt-soon { margin-left: auto; color: var(--text-2); font-size: var(--text-xs); }
+/* editing an entry (decision 13): the form is the body of the popover or the sheet, the buttons stay in view, the fields scroll */
+.vt-edit-form { display: flex; flex-direction: column; gap: var(--s2); flex: 1 1 auto; min-height: 0; }
+.vt-edit { display: flex; flex-direction: column; gap: var(--s3); flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--s1) var(--s3); overscroll-behavior: contain; }
+.vt-ef { display: flex; flex-direction: column; gap: var(--s1); }
+.vt-ef-row { display: flex; align-items: center; gap: var(--s1); }
+.vt-ef input, .vt-ef textarea { box-sizing: border-box; flex: 1; width: 100%; min-width: 0; height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-field); background: var(--field); color: var(--text); font: inherit; outline: 0; }
+.vt-ef textarea { height: auto; min-height: 88px; padding: var(--s2) var(--s3); resize: vertical; }
+.vt-ef input.mono, .vt-ef textarea.mono { font-family: var(--font-mono); font-size: var(--text-s); }
+.vt-ef input:focus-visible, .vt-ef textarea:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.vt-ef input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--danger); }
+.vt-ef input:disabled, .vt-ef textarea:disabled { opacity: .6; }
+.vt-ferr { margin: 0; color: var(--danger); font-size: var(--text-xs); }
+.vt-ferr:empty { display: none; }
+.vt-cf { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s2); border-radius: var(--r-s); background: var(--surface-1); }
+.vt-add { align-self: flex-start; min-height: 32px; }
+.vt-edit-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); padding: var(--s1) var(--s3) var(--s1); }
+.vt-edit-foot .vt-err { flex-basis: 100%; }
+.vt-sheet .vt-ef input { height: var(--touch); }
+.vt-sheet .vt-ef textarea { min-height: calc(var(--touch) * 2); }
+.vt-sheet .vt-add { min-height: var(--touch); }
+.vt-sheet .vt-edit-foot .vt-btn { height: var(--touch); }
+.vt-sheet .vt-edit-foot { padding-bottom: 0; }
 .vt-toasts { z-index: 80; }
 .vt-toasts.top { bottom: auto; }
 @media (max-width: 640px) { .vt-pop { right: var(--s2) !important; } }

@@ -18,6 +18,7 @@ const SHAPES = {
   external: [['path', { d: 'M14 4h6v6M20 4l-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4' }]],
   x: [['path', { d: 'M18 6 6 18M6 6l12 12' }]],
   check: [['path', { d: 'm5 12.5 4.5 4.5L19 7.5' }]],
+  plus: [['path', { d: 'M12 5v14M5 12h14' }]],
   keyboard: [['rect', { x: 2, y: 6, width: 20, height: 12, rx: 2 }], ['path', { d: 'M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10' }]],
 };
 

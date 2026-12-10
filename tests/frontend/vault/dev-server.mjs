@@ -28,13 +28,15 @@ const ciphers = [
   ...Array.from({ length: 30 }, (_, i) => cipherLogin(acc, { id: id(10 + i), name: ['Archiv', 'Berichte', 'Cloud', 'Dienste', 'Export', 'Firewall'][i % 6] + ' ' + (i + 1), username: `user${i}@example.com`, password: `pw-${i}-made-up`, uris: [{ uri: `https://host${i}.example.com` }] })),
 ];
 const server = makeVaultServer({ account: acc, ciphers });
-const cors = { 'Access-Control-Allow-Origin': appOrigin, 'Access-Control-Allow-Headers': 'authorization,content-type,auth-email,bitwarden-client-name,bitwarden-client-version,device-type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Max-Age': '600', Vary: 'Origin' };
+const cors = { 'Access-Control-Allow-Origin': appOrigin, 'Access-Control-Allow-Headers': 'authorization,content-type,auth-email,bitwarden-client-name,bitwarden-client-version,device-type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS', 'Access-Control-Max-Age': '600', Vary: 'Origin' };
 
 https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
+    const elsewhere = /^\/dev\/elsewhere\/([\w-]+)$/.exec(new URL(req.url, 'https://x').pathname);
+    if (elsewhere) { server.changeElsewhere(elsewhere[1]); res.writeHead(204, cors); res.end(); return; }   // DEV ONLY: a change made on another device
     const r = server.handle({ method: req.method, pathname: new URL(req.url, 'https://x').pathname, headers: req.headers, body });
     res.writeHead(r.status, { ...cors, 'Content-Type': 'application/json' });
     res.end(JSON.stringify(r.body));
