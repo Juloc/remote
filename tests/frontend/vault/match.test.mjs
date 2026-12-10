@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchItems, parseUri, baseDomain, MATCH } from '../../../src/Remote/Pages/Vault/match.js';
+import { matchItems, parseUri, baseDomain, isSafeRegex, compileUriRegex, MATCH } from '../../../src/Remote/Pages/Vault/match.js';
 
 const login = (id, name, username, uris, extra = {}) => ({ id, name, type: 'login', deletedDate: null, login: { username, password: 'x', totp: null, uris: uris.map((u) => (typeof u === 'string' ? { uri: u, match: null } : u)) }, ...extra });
 const ids = (r) => r.map((m) => m.item.id);
@@ -97,4 +97,23 @@ test('defaultMatch can be changed (host instead of domain)', () => {
   const items = [login('a', 'A', 'u', ['https://www.example.com'])];
   assert.deepEqual(ids(matchItems(items, T)), ['a']);
   assert.deepEqual(matchItems(items, T, { defaultMatch: MATCH.host }), []);
+});
+
+test('regex: nested repetition, repeated alternation and the like are refused; ordinary patterns still work', () => {
+  for (const bad of ['(a+)+', '(a*)*', '(a|a)*', '(a+){2,}', '(?:a+)+$', '((a+))+', '([a-z]+)*x', '(a|b)+', '(\\d+\\.?)+']) assert.equal(isSafeRegex(bad), false, bad);
+  for (const ok of ['^rdp://build\\.', 'host-(1|2)\\.example\\.com', '(\\d+)\\.example', '^ssh://[a-z0-9.-]+:22$', '(a+)?b', '(foo)bar', '\\(a+\\)+', '[(+*]+', '(a){2}']) assert.equal(isSafeRegex(ok), true, ok);
+  assert.equal(isSafeRegex('(a'), false, 'unbalanced');
+  assert.equal(isSafeRegex('a)'), false, 'unbalanced');
+});
+
+test('regex: a catastrophic pattern is not run against a host that would make it explode, and a compiled pattern is reused', () => {
+  const evil = login('e', 'E', 'u', [{ uri: '^(a+)+$', match: MATCH.regex }]);
+  const target = { host: 'a'.repeat(30) + '!', protocol: 'rdp' };
+  const t0 = Date.now();
+  assert.deepEqual(matchItems([evil], target), []);
+  assert.ok(Date.now() - t0 < 200, 'refused at once instead of running for seconds');
+  assert.equal(compileUriRegex('^rdp://build\\.'), compileUriRegex('^rdp://build\\.'), 'one compiled pattern per text');
+  assert.equal(compileUriRegex('(a+)+'), null);
+  assert.equal(compileUriRegex('['), null);
+  assert.equal(compileUriRegex('a'.repeat(201)), null);
 });
