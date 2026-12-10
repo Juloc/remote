@@ -13,6 +13,9 @@ import { icon, el } from './vault-icons.js';
 import { copyToDevice } from './clipperm.js';
 import { mountStrip } from './vault-phone.js';
 import { MEDIA_QUERY, isPhone, pinAfter } from './vault-phone-logic.js';
+import { typedText } from './vault-type.js';
+import { createClipboardGuard } from './vault-clip.js';
+import { MASTER_FIELD, noSave } from './vault-fields.js';
 import { validateEdit, isDirty, FIELD_TEXT, FIELD_HIDDEN } from './vault-edit.js';
 
 const MAX_ROWS = 300;
@@ -159,6 +162,7 @@ export function mountVault({ root, button, config, target, remember, session, st
   }
   function tick() {
     if (!s.unlocked) return;
+    if (s.checkLock()) return;                        // locked in another tab, or the entry is gone: a missing entry never means "never"
     const ms = s.msUntilLock();
     if (ms === 0) { s.lockNow(); return; }
     if (state.open && pop) { const f = pop.querySelector('.vt-lockin'); if (f) f.textContent = lockText(); }
@@ -227,7 +231,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     else pad.append(el('span'));
     key('0', '', () => press('0'));
     const back = key('', '', () => press('back'), vt('p_delete')); back.append(icon('backspace'));
-    const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'button'; go.disabled = state.busy || pinBuf.length < 4;
+    const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'button'; go.disabled = state.busy || pinBuf.length < 4;      // 4: PINs set before 6 digits were required still work
     go.addEventListener('click', () => submitPin());
     box.append(dots, err, pad, go, link(vt('use_master'), () => { state.mode = 'master'; state.error = ''; pinBuf = ''; rerender(); pop.querySelector('input')?.focus(); }));
     pop.onkeydown = (e) => {                                                   // a keyboard with the sheet: digits, backspace, enter
@@ -248,6 +252,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const l = el('label', 'vt-field'); l.append(el('span', '', label));
       const i = el('input'); i.name = name; i.type = type; i.autocomplete = auto; i.spellcheck = false; i.autocapitalize = 'none';
       if (extra) Object.assign(i, extra);
+      if (type === 'password') noSave(i);                                  // the master password and the PIN are not for the browser's password store
       l.append(i); form.append(l); fields.push(i); return i;
     };
     if (!s.email) field('email', vt('email'), 'email', 'off');
@@ -257,7 +262,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     } else if (state.mode === 'pin') {
       field('pin', vt('pin'), 'password', 'off', { inputMode: 'numeric', maxLength: 8 });
     } else {
-      field('password', vt('master'), 'password', 'off');
+      field(MASTER_FIELD.name, vt('master'), 'password', 'off', { id: MASTER_FIELD.id });
     }
     const err = el('p', 'vt-err', state.error); err.setAttribute('role', 'alert'); form.append(err);
     const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'submit'; go.disabled = state.busy;
@@ -276,7 +281,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const v = (n) => form.elements[n]?.value ?? '';
       if (state.step === 'code') return run(() => s.unlockTwoFactor({ token: v('code') }));
       if (state.mode === 'pin') return run(() => s.unlockWithPin(v('pin')));
-      return run(() => s.unlock({ email: s.email || v('email'), password: v('password') }));
+      return run(() => s.unlock({ email: s.email || v('email'), password: v(MASTER_FIELD.name) }));
     });
     return [form];
   }
@@ -619,7 +624,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       const row = el('div', 'vt-ef-row');
       const i = el(textarea ? 'textarea' : 'input');
       i.id = 'vt-e-' + id; i.name = id; i.value = get() ?? '';
-      if (!textarea) { i.type = secret && !ed.shown.has(id) ? 'password' : 'text'; i.autocomplete = 'off'; i.autocapitalize = 'none'; } else i.rows = 4;
+      if (!textarea) { i.type = secret && !ed.shown.has(id) ? 'password' : 'text'; i.autocomplete = 'off'; i.autocapitalize = 'none'; if (secret) noSave(i); } else i.rows = 4;
       i.spellcheck = false; i.disabled = ed.busy;
       if (mono) i.classList.add('mono');
       if (label) i.setAttribute('aria-label', label);
@@ -693,8 +698,11 @@ export function mountVault({ root, button, config, target, remember, session, st
   // ---------- doing something with an item ----------
   async function guard() { if (s.touch()) return true; state.view = 'locked'; if (state.open) rerender(); return false; }
 
+  /** Everything copied from the vault is taken off the clipboard again after 60 s, at once on lock and when the page goes (vault-clip.js, decision 11 e). */
+  const clip = createClipboardGuard({ write: (text) => copyToDevice(text) });
   async function copyText(text) {
     const r = await copyToDevice(text);
+    if (r?.ok) clip.wrote(text);
     return !!r?.ok;
   }
   async function copyField(value, missing) {
@@ -713,7 +721,10 @@ export function mountVault({ root, button, config, target, remember, session, st
   /** Types into the session; false when it is not connected. The text is never kept here. */
   async function typeInto(text) {
     if (!target.connected()) { flash(vt('not_connected'), 'danger'); return false; }
-    const ok = await target.type(text);
+    const typed = typedText(text);                                  // the same check for RDP, VNC and SSH: a control character or too long means nothing is typed
+    if (typed === null) { flash(vt('err.type_invalid'), 'danger'); return false; }
+    let ok = false;
+    try { ok = await target.type(typed); } catch (e) { flash(vtError(e), 'danger'); return false; }
     if (!ok) flash(vt('not_connected'), 'danger');
     return ok;
   }
@@ -767,7 +778,8 @@ export function mountVault({ root, button, config, target, remember, session, st
     const left = el('div', 'vt-toast-sub');
     body.append(line, left);
     const codeEl = el('div', 'vt-toast-code');
-    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(codeEl.dataset.code); if (ok) { line.textContent = vt('copied_totp'); } });
+    const code = first.code;                                                       // kept in this closure, not in the DOM (no data attribute for a script or an extension to read)
+    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
     t.append(body, codeEl, again);
     let until = Date.now() + first.secondsLeft * 1000;
     const paint = () => {
@@ -775,13 +787,14 @@ export function mountVault({ root, button, config, target, remember, session, st
       if (left_ <= 0) { endToast(); return; }
       left.textContent = vt('valid_for', { s: left_ });
     };
-    codeEl.textContent = spaced(first.code); codeEl.dataset.code = first.code;
+    codeEl.textContent = spaced(code);
     paint();
     toastTick = setInterval(paint, 1000);
   }
 
   // ---------- the session of the vault ----------
   s.on((kind) => {
+    if (kind === 'locked') clip.clear();
     if (kind === 'locked') { state.view = 'locked'; state.item = null; state.edit = null; state.step = 'login'; state.mode = s.pinAvailable() ? 'pin' : 'master'; state.error = ''; pinBuf = ''; closeMenu(); if (state.open) rerender(); }
     if (kind === 'unlocked' && state.open && state.view === 'locked' && !state.busy) unlockedNow();
     if (kind === 'items' && state.open && state.view !== 'locked' && state.view !== 'detail' && state.view !== 'edit') rerender();
@@ -796,7 +809,9 @@ export function mountVault({ root, button, config, target, remember, session, st
   }).catch(() => { state.ready = true; });
   restartTick();
   syncStrip();
-  addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } });
+  addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } clip.clear(); });
+  addEventListener('focus', () => { clip.retry(); });
+  addEventListener('storage', (e) => s.storageChanged(e));      // another tab locked (or cleared the session or the PIN): lock here too
 
   /** The terminal saw a question for a password: on a phone the row of pills comes up by itself. */
   const prompt = () => { if (phone()) { syncStrip(); strip?.prompt(); paintButton(); } };

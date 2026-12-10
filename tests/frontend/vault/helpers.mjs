@@ -25,7 +25,7 @@ export function decEString(str, encKey) {
 }
 
 /** Ein Konto, so wie Bitwarden es anlegt: zufaelliger Kontoschluessel (64 Byte), mit dem gestreckten Master-Key verpackt. */
-export function makeAccount({ password = 'correct horse (throwaway)', email = 'Person@Example.com ', iterations = 5000 } = {}) {
+export function makeAccount({ password = 'correct horse (throwaway)', email = 'Person@Example.com ', iterations = 100000 } = {}) {
   const masterKey = masterKeyPbkdf2(password, email, iterations);
   const s = stretch(masterKey);
   const userEnc = randomBytes(32), userMac = randomBytes(32);

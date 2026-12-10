@@ -13,7 +13,7 @@ const pw = require(execSync('npm root -g').toString().trim() + '/playwright');
 const host = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const OUT = process.argv[3];
 const base = `http://127.0.0.1:${host.port}`;
-const EMAIL = 'konto@example.com', PASSWORD = 'throwaway master password', PIN = '2468'; // throwaway values of the fake server
+const EMAIL = 'konto@example.com', PASSWORD = 'throwaway master password', PIN = '246813'; // throwaway values of the fake server
 
 const browser = await pw.chromium.launch();
 const log = (...a) => console.log(...a);
@@ -80,9 +80,9 @@ await patch(pc);
 await pc.goto(`${base}/session/${host.rdp}`);
 await pc.waitForTimeout(1200);
 await pc.locator('.rs-bar button', { hasText: 'Tresor' }).click();
-await pc.waitForSelector('.vt-pop input[name=password], .vt-pop input[name=pin]');
+await pc.waitForSelector('.vt-pop input[name=vt-master], .vt-pop input[name=pin]');
 if (await pc.locator('.vt-pop input[name=email]').count()) await pc.fill('.vt-pop input[name=email]', EMAIL);
-await pc.fill('.vt-pop input[name=password]', PASSWORD);
+await pc.fill('.vt-pop input[name=vt-master]', PASSWORD);
 await pc.click('.vt-pop .vt-primary');
 await pc.waitForSelector('.vt-row', { timeout: 15000 });
 await pc.click('text=/Alle \\d+ Einträge/');
@@ -175,7 +175,7 @@ await phone.waitForSelector('.vt-strip:not([hidden])', { timeout: 15000 });
 await phone.locator('.vt-pill', { hasText: 'Tresor entsperren' }).click();
 await phone.waitForSelector('.vt-sheet input[name=email]');
 await phone.fill('.vt-sheet input[name=email]', EMAIL);
-await phone.fill('.vt-sheet input[name=password]', PASSWORD);
+await phone.fill('.vt-sheet input[name=vt-master]', PASSWORD);
 await phone.click('.vt-sheet .vt-primary');
 await phone.waitForSelector('.vt-pill-item', { timeout: 20000 });
 await phone.evaluate(() => window.__kbd(300));

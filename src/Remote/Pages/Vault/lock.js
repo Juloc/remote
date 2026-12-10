@@ -11,7 +11,7 @@
  *    (`remote.vault.session`), bei der Sperrzeit "browser" in sessionStorage. `until` = jetzt + Sperrzeit, null bei
  *    "browser" und "never". `resume()` beim Laden einer Seite packt aus, wenn nicht abgelaufen; `touch()` schiebt
  *    `until` bei jeder Benutzung vor (Leerlauf). `lockNow()` loescht die Sitzung.
- *  - PIN (4 bis 8 Ziffern): PBKDF2-SHA256 (600000 Runden, eigenes Salz) -> AES-GCM-Schluessel, der den vom
+ *  - PIN (neu 6 bis 8 Ziffern; aeltere mit 4 oder 5 Ziffern gehen weiter, bis sie geaendert werden): PBKDF2-SHA256 (600000 Runden, eigenes Salz) -> AES-GCM-Schluessel, der den vom
  *    Geraeteschluessel verpackten Kontoschluessel nochmals verpackt (doppelt: die PIN allein nutzt ausserhalb dieses
  *    Geraets nichts). 5 falsche PINs loeschen den Eintrag; dann gilt wieder nur das Master-Passwort. Der Zaehler steht
  *    im Eintrag; er schuetzt gegen jemanden an der Tastatur, nicht gegen Skript auf der Seite (das hat den Geraeteschluessel).
@@ -22,24 +22,28 @@
  *    Fingerabdruck nur nutzbar, wenn `remote.vault.started` in sessionStorage steht; das schreibt nur ein Entsperren
  *    mit dem Master-Passwort in dieser Browser-Sitzung. GRENZE: sessionStorage gilt in manchen Browsern je Tab; ein
  *    neuer Tab verlangt dann das Master-Passwort. In einem echten Browser nicht geprueft (docs/STATE.md).
- *  - Jeder Eintrag traegt einen Hash der E-Mail des Kontos (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos.
+ *  - Jeder Eintrag traegt einen Hash aus Server-Ursprung und E-Mail des Kontos (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos oder Servers.
  *
  * Nur Web Crypto (Regel C-13): AES-GCM, PBKDF2, HKDF, SHA-256. Stabile Fehlercodes `vault.*`.
  */
 import { VaultError, utf8, fromUtf8, b64encode, b64decode } from './encstring.js';
 import { DeviceKey, seal, open } from './devicekey.js';
-import { normalizeEmail } from './kdf.js';
+import { normalizeEmail, normalizeOrigin, kdfWeaker } from './kdf.js';
 
 export const KEY_SESSION = 'remote.vault.session';
 export const KEY_PIN = 'remote.vault.pin';
 export const KEY_BIO = 'remote.vault.bio';
 export const KEY_SETTINGS = 'remote.vault.settings';
 export const KEY_STARTED = 'remote.vault.started';
+export const KEY_KDF = 'remote.vault.kdf';
 
 /** Erlaubte Sperrzeiten: Minuten Leerlauf, bis der Browser geschlossen wird, nie. */
 export const LOCK_TIMES = [1, 15, 60, 'browser', 'never'];
 export const DEFAULT_LOCK_TIME = 15;
 export const PIN_TRIES = 5;
+/** Laenge einer neuen PIN. Eine PIN ist eine Bequemlichkeitssperre gegen Leute ohne Entwicklerwerkzeug, keine Mauer gegen Skript auf der Seite (Entscheidung 9); 6 Ziffern machen das Raten ohne Netz langsamer. */
+export const PIN_MIN = 6;
+export const PIN_MAX = 8;
 export const PIN_ITERATIONS = 600000;
 const PRF_INFO = 'remote.vault.prf';
 
@@ -54,7 +58,11 @@ export class VaultLock {
     this.deps = deps;
     this.device = new DeviceKey(deps);
     this.acct = null;
+    this.#hadSession = false;
   }
+
+  /** Ob diese Seite eine Sitzung geschrieben oder wieder aufgenommen hat: dann ist ein fehlender Eintrag "woanders gesperrt", nicht "nie gespeichert". */
+  #hadSession;
 
   // --- Umgebung ------------------------------------------------------------------------------------------------
   get #crypto() {
@@ -70,16 +78,35 @@ export class VaultLock {
 
   // --- Konto ---------------------------------------------------------------------------------------------------
   /**
-   * Bindet an das Konto (E-Mail). Eintraege eines anderen Kontos (oder unlesbare) werden geloescht. Vor allen
-   * anderen Aufrufen zu rufen.
+   * Bindet an das Konto: E-Mail UND Server (Ursprung). Eintraege eines anderen Kontos oder eines anderen Servers (und unlesbare, auch die
+   * aelteren, die nur an die E-Mail gebunden waren) werden geloescht: ein anderer Server mit der gleichen E-Mail bekommt nichts, was zum
+   * ersten gehoert. Vor allen anderen Aufrufen zu rufen.
    */
-  async useAccount(email) {
-    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeEmail(email)));
-    this.acct = b64encode(new Uint8Array(hash));
-    for (const [storage, key] of [[this.#local, KEY_SESSION], [this.#tab, KEY_SESSION], [this.#local, KEY_PIN], [this.#local, KEY_BIO]]) {
+  async useAccount(email, origin) {
+    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeOrigin(origin) + '\n' + normalizeEmail(email)));
+    const acct = b64encode(new Uint8Array(hash));
+    if (acct !== this.acct) this.#hadSession = false;
+    this.acct = acct;
+    for (const [storage, key] of [[this.#local, KEY_SESSION], [this.#tab, KEY_SESSION], [this.#local, KEY_PIN], [this.#local, KEY_BIO], [this.#local, KEY_KDF]]) {
       const e = readJson(storage, key);
       if (storage.getItem(key) !== null && (!e || e.v !== 1 || e.acct !== this.acct)) storage.removeItem(key);
     }
+  }
+
+  // --- Schluesselableitung des Kontos ----------------------------------------------------------------------------
+  /**
+   * Wirft `vault.kdf_weaker`, wenn die Werte des Servers schwaecher sind als die, mit denen dieses Konto zuletzt entsperrt wurde: ein
+   * feindlicher Server soll den Schluessel nicht still schwaechen (kdf.js). Vor dem Ableiten rufen; "Dieses Geraet vergessen" setzt es zurueck.
+   */
+  checkKdf(params) {
+    this.#needAccount();
+    if (kdfWeaker(params, this.#entry(KEY_KDF))) throw new VaultError('vault.kdf_weaker');
+  }
+
+  /** Merkt die Werte nach einem erfolgreichen Entsperren (nicht geheim, nur Zahlen; an Konto und Server gebunden wie alle Eintraege). */
+  rememberKdf({ kdf, iterations, memory, parallelism }) {
+    this.#needAccount();
+    try { this.#local.setItem(KEY_KDF, JSON.stringify({ v: 1, acct: this.acct, kdf, iterations, memory, parallelism })); } catch { /* ohne Merkzettel gilt nur die Untergrenze */ }
   }
 
   // --- Einstellungen -------------------------------------------------------------------------------------------
@@ -152,6 +179,7 @@ export class VaultLock {
   async #writeSession(raw) {
     this.#needAccount();
     this.#storeSession({ v: 1, acct: this.acct, until: this.#until(), key: await this.device.wrap(raw) });
+    this.#hadSession = true;
   }
 
   /** Der Kontoschluessel aus der laufenden Sitzung (zum Einrichten von PIN und Fingerabdruck). */
@@ -196,18 +224,30 @@ export class VaultLock {
       return false;
     }
     this.#storeSession({ ...s.entry, until: this.#until() });
+    this.#hadSession = true;
     return true;
   }
 
   /**
-   * Bei jeder Benutzung rufen: schiebt das Ende der Sperrzeit vor (Leerlauf). false, wenn die Zeit schon um ist;
-   * dann wird gesperrt.
+   * Ob die Sitzung dieser Seite woanders beendet wurde: sie hatte eine (geschrieben oder aufgenommen), und der Eintrag ist weg
+   * oder abgelaufen (ein anderer Tab hat gesperrt, die Sperrzeit ist um). Ohne eigene Sitzung (Speichern ging nicht) false:
+   * dann ist der Tresor nur bis zur naechsten Seite offen.
+   */
+  lostSession() {
+    if (!this.#hadSession || !this.vault.unlocked || !this.acct) return false;
+    const s = this.#sessionEntry();
+    return !s || this.#expired(s.entry);
+  }
+
+  /**
+   * Bei jeder Benutzung rufen: schiebt das Ende der Sperrzeit vor (Leerlauf). false, wenn die Zeit schon um ist
+   * oder die Sitzung woanders beendet wurde; dann wird gesperrt: Sperren in einem Tab sperrt alle.
    */
   touch() {
     if (!this.vault.unlocked) return false;
+    if (this.lostSession()) { this.lockNow(); return false; }
     const s = this.#sessionEntry();
     if (!s) return true;
-    if (this.#expired(s.entry)) { this.lockNow(); return false; }
     if (typeof s.entry.until === 'number') this.#storeSession({ ...s.entry, until: this.#until() });
     return true;
   }
@@ -220,16 +260,18 @@ export class VaultLock {
 
   /** Sofort sperren: Sitzung loeschen, Schluessel und Eintraege im Speicher loslassen. PIN und Fingerabdruck bleiben. */
   lockNow() {
+    this.#hadSession = false;
     this.#local.removeItem(KEY_SESSION);
     this.#tab.removeItem(KEY_SESSION);
     this.vault.lock();
   }
 
-  /** Alles loeschen, was dieses Geraet vom Tresor weiss: Sitzung, PIN, Fingerabdruck, Marke und den Geraeteschluessel. */
+  /** Alles loeschen, was dieses Geraet vom Tresor weiss: Sitzung, PIN, Fingerabdruck, die gemerkten Werte der Schluesselableitung, Marke und den Geraeteschluessel. */
   async forgetDevice() {
     this.lockNow();
     this.#local.removeItem(KEY_PIN);
     this.#local.removeItem(KEY_BIO);
+    this.#local.removeItem(KEY_KDF);
     this.#tab.removeItem(KEY_STARTED);
     await this.device.forget();
   }
@@ -251,7 +293,7 @@ export class VaultLock {
 
   /** PIN einrichten; der Tresor muss offen sein (Sitzung da). */
   async enablePin(pin) {
-    if (typeof pin !== 'string' || !/^\d{4,8}$/.test(pin)) throw new VaultError('vault.pin_invalid');
+    if (typeof pin !== 'string' || !new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`).test(pin)) throw new VaultError('vault.pin_invalid');   // only a NEW PIN is checked: unlockWithPin takes older 4 and 5 digit ones
     const raw = await this.#sessionRaw();
     try {
       const salt = this.#random(16);

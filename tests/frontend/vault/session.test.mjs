@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VaultSession, KEY_EMAIL, KEY_TOKEN, SYNC_MAX_AGE_MS } from '../../../src/Remote/Pages/Vault/vault-session.js';
-import { KEY_SESSION } from '../../../src/Remote/Pages/Vault/lock.js';
+import { KEY_SESSION, KEY_PIN, KEY_KDF } from '../../../src/Remote/Pages/Vault/lock.js';
 import { makeAccount, cipherLogin, cipherNote } from './helpers.mjs';
 import { makeVaultServer } from './fake-vaultwarden.mjs';
 
@@ -74,7 +74,7 @@ test('lock drops memory and the session; PIN unlock opens from the cache without
   const { server, d, page } = setup();
   const s = page();
   await signIn(s);
-  await s.enablePin('4711');
+  await s.enablePin('471182');
   s.lockNow();
   assert.equal(s.unlocked, false); assert.deepEqual(s.items, []);
   assert.equal(d.localStorage.getItem(KEY_SESSION), null);
@@ -83,7 +83,7 @@ test('lock drops memory and the session; PIN unlock opens from the cache without
   assert.equal(await p.init(), false);
   assert.equal(p.pinAvailable(), true);
   await assert.rejects(p.unlockWithPin('0000'), { code: 'vault.pin_wrong' });
-  await p.unlockWithPin('4711');
+  await p.unlockWithPin('471182');
   assert.equal(p.items.length, 3);
   assert.equal(server.state.syncs, before.syncs, 'no sync for a fresh cache');
   assert.equal(server.state.logins, before.logins);
@@ -140,7 +140,7 @@ test('forget this device deletes the session, the token, the e-mail, the cache a
   const { d, page } = setup();
   const s = page();
   await signIn(s);
-  await s.enablePin('4711');
+  await s.enablePin('471182');
   await s.forgetDevice();
   assert.equal(d.localStorage.all(), '');
   assert.equal(d.sessionStorage.all(), '');
@@ -153,7 +153,7 @@ test('another account on the same device: its first page drops the cache and the
   const { d, page } = setup();
   await signIn(page());
   const other = page();
-  await other.lock.useAccount('someone-else@example.com');
+  await other.lock.useAccount('someone-else@example.com', 'https://vault.example.com');
   d.localStorage.setItem(KEY_EMAIL, 'someone-else@example.com');
   const p = page();
   assert.equal(await p.init(), false);
@@ -186,4 +186,77 @@ test('touch past the lock time locks; msUntilLock counts down', async () => {
   d.time += 16 * MIN;
   assert.equal(s.touch(), false);
   assert.equal(s.unlocked, false);
+});
+
+test('locking in one tab locks the other tabs: its next touch, the timer check and the storage event all lock', async () => {
+  const { d, page } = setup();
+  const a = page();
+  await signIn(a);
+  // a second tab of the same browser: same localStorage and device key, its own page
+  const b = page();
+  assert.equal(await b.init(), true);
+  const c = page();
+  assert.equal(await c.init(), true);
+  a.lockNow();
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+  assert.equal(b.touch(), false, 'touch of a tab whose session entry is gone locks');
+  assert.equal(b.unlocked, false);
+  assert.deepEqual(b.items, []);
+  assert.equal(c.checkLock(), true, 'the timer check of the interface locks too');
+  assert.equal(c.unlocked, false);
+
+  // the storage event: a removed session entry or PIN locks, a rewritten one (another tab's touch) does not
+  const e = page(); await signIn(e);
+  const f = page(); await f.init();
+  f.storageChanged({ key: KEY_SESSION, newValue: '{"v":1}' });
+  assert.equal(f.unlocked, true);
+  f.storageChanged({ key: 'other', newValue: null });
+  assert.equal(f.unlocked, true);
+  f.storageChanged({ key: KEY_SESSION, newValue: null });
+  assert.equal(f.unlocked, false);
+  const g = page(); await g.init();                       // the entry is gone: nothing to open
+  assert.equal(g.unlocked, false);
+  await signIn(e);
+  const h = page(); await h.init();
+  h.storageChanged({ key: null, newValue: null });          // storage.clear()
+  assert.equal(h.unlocked, false);
+});
+
+test('a server that asks for weaker key derivation than the last unlock is refused before anything is derived or sent', async () => {
+  const strong = makeAccount({ email: 'Person@Example.com ', password: 'throwaway master password', iterations: 200000 });
+  const weak = makeAccount({ email: 'Person@Example.com ', password: 'throwaway master password', iterations: 100000 });
+  const server1 = makeVaultServer({ account: strong, ciphers: [] });
+  const server2 = makeVaultServer({ account: weak, ciphers: [] });
+  const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server1.fakeFetch, time: 5_000_000 };
+  d.now = () => d.time;
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  await signIn(page());
+  assert.equal(JSON.parse(d.localStorage.getItem(KEY_KDF)).iterations, 200000);
+  assert.ok(!d.localStorage.getItem(KEY_KDF).includes('password'), 'only numbers are kept');
+
+  d.fetch = server2.fakeFetch;                                  // the same address now answers with weaker values
+  const s = page();
+  await assert.rejects(signIn(s), { code: 'vault.kdf_weaker' });
+  assert.equal(server2.state.logins, 0, 'no login hash was sent');
+  assert.equal(s.unlocked, false);
+
+  d.fetch = server1.fakeFetch;                                  // equal or stronger values are fine, and the memory is not lowered
+  await signIn(page());
+  // "forget this device" resets the memory: the weaker values are accepted again (a deliberate change of the person)
+  await page().forgetDevice();
+  assert.equal(d.localStorage.getItem(KEY_KDF), null);
+  d.fetch = server2.fakeFetch;
+  assert.deepEqual(await signIn(page()), { status: 'ok' });
+});
+
+test('the same e-mail at another server: its first page drops the token, the PIN and the memory of the first server', async () => {
+  const { d, page } = setup();
+  const s = page();
+  await signIn(s);
+  await s.enablePin('471182');
+  assert.notEqual(d.localStorage.getItem(KEY_TOKEN), null);
+  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', deps: { ...d } });
+  assert.equal(await other.init(), false);
+  for (const k of [KEY_SESSION, KEY_TOKEN, KEY_KDF, 'remote.vault.pin']) assert.equal(d.localStorage.getItem(k), null, k);
+  assert.equal(await page().init(), false, 'and the first server needs the master password again (the entries are gone)');
 });

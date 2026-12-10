@@ -51,6 +51,50 @@ function candidates(t) {
   return [...new Set(out)];
 }
 
+/**
+ * Ein Muster, das in einer Wiederholung noch eine Wiederholung oder eine Auswahl hat ((a+)+, (a*)*, (a|a)*, (a+){2,}), kann den Browser minutenlang
+ * beschaeftigen (katastrophales Zurueckverfolgen), und ein Eintrag stammt aus einem Tresor, den auch ein anderes Geraet fuellen kann. Eine einfache,
+ * vorsichtige Pruefung: eine Gruppe, auf die ein Wiederholungszeichen (+ * {n,}) folgt und die selbst ein Wiederholungszeichen, eine Auswahl (|) oder eine
+ * solche Gruppe enthaelt, wird abgelehnt. Auch harmlose Muster wie (a|b)+ fallen so heraus; ein Eintrag mit "Host" statt Ausdruck geht dann genauso.
+ */
+export function isSafeRegex(pattern) {
+  const stack = [{ risky: false }];               // risky: enthaelt ein Wiederholungszeichen, eine Auswahl oder eine wiederholte Gruppe
+  const quantifierAt = (i) => pattern[i] === '+' || pattern[i] === '*' || (pattern[i] === '{' && /^\{\d+,\d*\}/.test(pattern.slice(i)));
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') { i++; continue; }
+    if (ch === '[') {                              // eine Zeichenklasse: bis zur schliessenden Klammer, ohne Sonderzeichen darin
+      i++; if (pattern[i] === '^') i++;
+      while (i < pattern.length && pattern[i] !== ']') { if (pattern[i] === '\\') i++; i++; }
+      continue;
+    }
+    if (ch === '(') { stack.push({ risky: false }); continue; }
+    if (ch === ')') {
+      if (stack.length === 1) return false;       // unausgewogen: nicht anfassen
+      const group = stack.pop();
+      if (quantifierAt(i + 1)) { if (group.risky) return false; stack[stack.length - 1].risky = true; }
+      else if (group.risky) stack[stack.length - 1].risky = true;
+      continue;
+    }
+    if (ch === '|' || quantifierAt(i)) stack[stack.length - 1].risky = true;
+  }
+  return stack.length === 1;
+}
+
+const regexCache = new Map();                      // Muster -> RegExp oder null (abgelehnt/ungueltig): einmal uebersetzt, nicht bei jeder Suche
+const REGEX_CACHE_MAX = 500;
+
+/** Das Muster einer Adresse vom Typ "Regulaerer Ausdruck" als RegExp (ohne Beachtung der Gross-/Kleinschreibung), oder null: zu lang, ungueltig oder unsicher. */
+export function compileUriRegex(pattern) {
+  if (typeof pattern !== 'string' || pattern.length > 200) return null;
+  if (regexCache.has(pattern)) return regexCache.get(pattern);
+  let re = null;
+  if (isSafeRegex(pattern)) { try { re = new RegExp(pattern, 'i'); } catch { re = null; } }
+  if (regexCache.size >= REGEX_CACHE_MAX) regexCache.clear();
+  regexCache.set(pattern, re);
+  return re;
+}
+
 /** Passt eine Adresse des Eintrags zum Ziel? -> {score, how} oder null. */
 function matchUri(entry, t, defaultMatch) {
   const type = entry.match ?? defaultMatch;
@@ -59,9 +103,8 @@ function matchUri(entry, t, defaultMatch) {
   const target = t;
 
   if (type === MATCH.regex) {
-    if (typeof entry.uri !== 'string' || entry.uri.length > 200) return null;
-    let re;
-    try { re = new RegExp(entry.uri, 'i'); } catch { return null; }
+    const re = compileUriRegex(entry.uri);
+    if (!re) return null;
     return candidates(target).some((c) => re.test(c)) ? { score: 10, how: 'regex' } : null;
   }
   if (!u) return null;

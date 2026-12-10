@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { typeMessages, keysymOf, typable, MAX_TYPE_CHARS, OUT_UNICODE, OUT_KEYSYM } from '../../../src/Remote/Pages/Vault/vault-type.js';
+import { typeMessages, keysymOf, typable, typedText, MAX_TYPE_CHARS, OUT_UNICODE, OUT_KEYSYM } from '../../../src/Remote/Pages/Vault/vault-type.js';
 
 const TEXT = '^4´`~äÖß€';           // the dead keys of a German keyboard, umlauts, the euro sign
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -36,4 +36,15 @@ test('control characters are not typed, a long text is cut', () => {
   const long = typable('x'.repeat(MAX_TYPE_CHARS + 5));
   assert.equal(long.chars.length, MAX_TYPE_CHARS); assert.equal(long.cut, true);
   assert.deepEqual(typeMessages(''), []);
+});
+
+test('typedText: a text with a control character or over the cap is refused whole, never typed in part (SSH would run it as commands)', () => {
+  assert.equal(typedText('p^4´`~äÖß€'), 'p^4´`~äÖß€');
+  assert.equal(typedText('x'.repeat(MAX_TYPE_CHARS)), 'x'.repeat(MAX_TYPE_CHARS));
+  for (const bad of ['pw\nrm -rf /', 'pw\r', 'pw\x1b[A', 'pw\ttab', 'a\x00b', 'a\x7fb', 'a\u0085b', 'lone\ud800surrogate', 'x'.repeat(MAX_TYPE_CHARS + 1)]) {
+    assert.equal(typedText(bad), null, JSON.stringify(bad.slice(0, 12)));
+  }
+  // the old filter alone would have typed "pwrm -rf /": the filter drops the newline, the rest goes in
+  assert.equal(typable('pw\nrm -rf /').chars.join(''), 'pwrm -rf /');
+  assert.equal(typedText(''), '');
 });

@@ -36,11 +36,12 @@ function TerminalSession(rootEl) {
   async function mountTheVault(button) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
+    const { typedText } = await import('./vault-type.js');      // the shell takes bytes as they come: only text that is typed whole and without control characters goes in
     ({ looksLikePasswordPrompt: looksLikePrompt } = await import('./vault-phone-logic.js'));
     vault = mountVault({
       root: rootEl, button, stage: frame.stage, stripMode: 'prompt',
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
-      target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; }, focus: () => { if (view) view.focus(); } },
+      target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; const typed = typedText(text); if (typed === null) throw Object.assign(new Error('type_invalid'), { code: 'vault.type_invalid' }); view.sendText(typed); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
   }

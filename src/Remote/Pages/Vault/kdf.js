@@ -14,11 +14,14 @@ import { VaultError, utf8, b64encode, concat } from './encstring.js';
 export const KDF_PBKDF2 = 0;
 export const KDF_ARGON2ID = 1;
 
-// Grenzen: Bitwarden verlangt mindestens 5000 (PBKDF2) bzw. 16 MiB / 2 Runden (Argon2); nach oben schuetzen wir
-// den Browser vor einem Server, der absurde Werte schickt.
+// Grenzen fuer Werte, die der Server liefert (prelogin). Unten: ein feindlicher oder gehackter Server soll den Schluessel nicht
+// schwaechen koennen, um ein Masterpasswort leichter zu knacken. Das sind unsere eigenen Grenzen, nicht die von Bitwarden.
+// PBKDF2 darf nicht unter 100000 (Argon2id: 2 Runden, 16 MiB): aeltere
+// Vaultwarden-Konten haben noch genau diese Zahl, und der Besitzer darf nicht ausgesperrt werden; 600000 (der heutige Standard)
+// waere eine Sperre fuer ihn. Oben: der Browser wird vor absurden Werten geschuetzt (Speicher, Zeit).
 const LIMITS = {
-  pbkdf2: { min: 5000, max: 10_000_000 },
-  argon: { iterMin: 1, iterMax: 64, memMin: 8, memMax: 2048, parMin: 1, parMax: 16 },
+  pbkdf2: { min: 100_000, max: 10_000_000 },
+  argon: { iterMin: 2, iterMax: 64, memMin: 16, memMax: 1024, parMin: 1, parMax: 16 },
 };
 
 /** Nimmt die Antwort von /identity/accounts/prelogin (beide Schreibweisen) und macht daraus einheitliche Werte. */
@@ -52,6 +55,18 @@ function checkParams(p) {
   return p;
 }
 
+/**
+ * Ist `now` schwaecher als `last`, die Werte, mit denen dieses Konto zuletzt erfolgreich entsperrt wurde (oder undefined)? Argon2id nach PBKDF2 ist
+ * nicht schwaecher, PBKDF2 nach Argon2id schon; bei gleicher Art zaehlen Runden und (Argon2id) Speicher. Die Parallelitaet zaehlt nicht mit.
+ */
+export function kdfWeaker(now, last) {
+  if (!last || (last.kdf !== KDF_PBKDF2 && last.kdf !== KDF_ARGON2ID) || !Number.isInteger(last.iterations)) return false;
+  if (last.kdf === KDF_ARGON2ID && now.kdf !== KDF_ARGON2ID) return true;
+  if (now.kdf !== last.kdf) return false;
+  if (now.iterations < last.iterations) return true;
+  return now.kdf === KDF_ARGON2ID && Number.isInteger(last.memory) && now.memory < last.memory;
+}
+
 const cryptoOf = (deps) => {
   const c = deps?.crypto ?? globalThis.crypto;
   if (!c?.subtle) throw new VaultError('vault.no_crypto');
@@ -59,6 +74,14 @@ const cryptoOf = (deps) => {
 };
 
 export const normalizeEmail = (email) => String(email).trim().toLowerCase();
+
+/** Der Ursprung (Schema, Host, Port ohne den Standardport, klein) eines Servers; kein gueltiger http(s)-Ursprung: `vault.base_url`. */
+export function normalizeOrigin(url) {
+  let u;
+  try { u = new URL(String(url ?? '').trim()); } catch { throw new VaultError('vault.base_url'); }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new VaultError('vault.base_url');
+  return u.origin;
+}
 
 let argon2Loaded = null;
 
