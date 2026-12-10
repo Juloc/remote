@@ -122,6 +122,7 @@ await phone.waitForSelector('.vt-sheet', { state: 'detached' });
 await phone.locator('.vt-strip-tail .vt-pill-icon').first().click();
 await phone.waitForSelector('.vt-sheet .vt-row');
 await shot(phone, 'h-5-suche.png');
+await phone.evaluate(() => window.__kbd(300));
 await phone.fill('.vt-sheet input[type=search]', 'büro');
 await shot(phone, 'h-5b-suche-büro.png');
 await phone.mouse.click(200, 120);
@@ -135,6 +136,7 @@ log('strip before the question:', await phone.locator('.vt-strip:not([hidden])')
 await phone.evaluate(() => { document.querySelector('.rs-overlay')?.setAttribute('hidden', ''); });
 await phone.evaluate(() => {
   const v = window.__tv();
+  v.host.hidden = false; v._fitNow();                                            // the terminal shows its text (the connection itself failed: no host here)
   v.term.write("$ ssh root@192.0.2.20\r\nroot@192.0.2.20's password: ", () => v.opts.onOutput());
 });
 await phone.waitForSelector('.vt-strip:not([hidden])', { timeout: 5000 });
