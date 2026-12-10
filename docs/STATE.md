@@ -37,3 +37,9 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Work halted on the owner's word. PR #2 (branch `claude/project-thread-7sqg6w` -> `dev`) holds slices A to D.
 - CI on the PR's head (5e2ed13) was red on two timing tests (`SshRelayTests.Limits_apply_per_user...`, `ClipboardTransferTests.A_cancelled_transfer...`). Commit 602a1be fixes them in the tests (answer the close handshake, longer bounds, a lock on the shared list); local full run 1772 passed twice. Not pushed yet.
 - Next when work resumes: push, watch CI, then a real check on the dev machine (Docker, real RDP/VNC/SSH, phone).
+
+## Vault step 1 (Vaultwarden in the browser, no UI yet)
+
+- Browser modules in `src/Remote/Pages/Vault/` (decisions 7 and 8): `kdf.js` (PBKDF2, Argon2id through the vendored hash-wasm, login hash, stretched key), `encstring.js` (EncString type 2), `api.js` (prelogin, login with the typed 2FA answer, refresh, sync), `vault.js` (unlock, logins and notes, `lock()`), `totp.js`, `match.js` (which items fit a connection). No DOM, no server code, no settings, no page yet.
+- Tests: `node --test "tests/frontend/**/*.test.mjs"` (node 22 needs the glob; the plain directory form does not work). Vectors from the Bitwarden SDK (PBKDF2, Argon2id, stretched key), RFC 6238, RFC 5869, the Argon2 project; the rest is built with `node:crypto`.
+- Open for the next steps: the page policy blocks WASM and `connect-src` to the Vaultwarden (base change asked separately); Vaultwarden must allow the app's origin (CORS); organisation items (`orgs`), card/identity items and the new blob format are skipped and listed in `vault.skipped`; the modules are not yet linked from any page (`h.Use`); the public-suffix list is replaced by a small rule in `match.js`; nothing was run against a real Vaultwarden.
