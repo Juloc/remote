@@ -778,7 +778,8 @@ export function mountVault({ root, button, config, target, remember, session, st
     const left = el('div', 'vt-toast-sub');
     body.append(line, left);
     const codeEl = el('div', 'vt-toast-code');
-    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(codeEl.dataset.code); if (ok) { line.textContent = vt('copied_totp'); } });
+    const code = first.code;                                                       // kept in this closure, not in the DOM (no data attribute for a script or an extension to read)
+    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
     t.append(body, codeEl, again);
     let until = Date.now() + first.secondsLeft * 1000;
     const paint = () => {
@@ -786,7 +787,7 @@ export function mountVault({ root, button, config, target, remember, session, st
       if (left_ <= 0) { endToast(); return; }
       left.textContent = vt('valid_for', { s: left_ });
     };
-    codeEl.textContent = spaced(first.code); codeEl.dataset.code = first.code;
+    codeEl.textContent = spaced(code);
     paint();
     toastTick = setInterval(paint, 1000);
   }

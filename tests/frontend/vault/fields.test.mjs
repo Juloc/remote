@@ -22,3 +22,11 @@ test('wiring: the unlock form builds the master field from these values and read
   assert.doesNotMatch(src, /current-password/);
   assert.doesNotMatch(src, /field\('password'/);
 });
+
+test('the 2FA code of the toast is kept in a closure, no copy of it sits in a data attribute of the page', () => {
+  const src = readFileSync(new URL('../../../src/Remote/Pages/Vault/vault-ui.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /dataset\.code/);
+  assert.doesNotMatch(src, /data-code/);
+  assert.match(src, /const code = first\.code;/);
+  assert.match(src, /copyText\(code\)/);
+});
