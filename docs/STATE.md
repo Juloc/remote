@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: slice D (key login, touch, files, programs). Branch `claude/project-thread-7sqg6w`, nothing pushed.
+Last update: vault step 3 (server side of the vault settings) and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## What exists
 
@@ -51,3 +51,10 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Not verified, assumed: the real WebAuthn PRF behaviour (which browsers and authenticators return `prf.enabled` and a result on `create()` or only on `get()`, and that the same salt gives the same bytes), the real IndexedDB storage of a `CryptoKey` (`idbKeyStore` is not run in node), `sessionStorage` per tab (a new tab may need the master password), and two tabs creating the device key at the same moment (the last one wins, the other sees a locked vault). The PIN counter lives in the entry; it stops a person at the keyboard, not script on the page.
 - Open: a key rotation of the account (new account key) is not detected; the entries of the old key would open a vault whose items then fail to decrypt (listed in `vault.skipped`). A master password change keeps the key and is fine. The modules `devicekey.js` and `lock.js` need unique file names across `Pages/` (they are).
 
+
+## Base copy 2.0.0-dev.49 and vault step 3 (server side, no UI of the vault yet)
+
+- The copy of the base is 2.0.0-dev.49 (taken from the base's `dev` with `sync-base.sh --head`, as no tag of a dev release exists). Nothing in the app had to change for it. The whole test project (1772 passed, 101 skipped for real RDP/VNC/SSH hosts and the H.264 library) and the 63 node tests were green on it.
+- `remote.vault.address` (`Data/Vault/VaultSettingRules.cs`, decision 10): the Vaultwarden's https origin, empty = vault off, edited on `/settings/remote` in a second card "Vault" under the same Save. `Logic/Vault/VaultAddress.cs` holds it in memory for `BaseAppOptions.ConnectSources`; `AllowWasm = true`. Every page of the app now carries `'wasm-unsafe-eval'` and, when set, `connect-src 'self' <origin>`. This closes the base asks of decisions 7 and 8 on the server side.
+- Tests: `tests/Remote.Tests/Vault/VaultAddressTests.cs` (the rule, the policy of a page with and without an address, saving the page, a wrong address at its field).
+- Not verified: the page in a browser (375 px and wide, light and dark, with and without script); a real Vaultwarden and its CORS; the walkthrough and Docker.
