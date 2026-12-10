@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VaultSession, KEY_EMAIL, KEY_TOKEN, SYNC_MAX_AGE_MS } from '../../../src/Remote/Pages/Vault/vault-session.js';
-import { KEY_SESSION } from '../../../src/Remote/Pages/Vault/lock.js';
+import { KEY_SESSION, KEY_PIN } from '../../../src/Remote/Pages/Vault/lock.js';
 import { makeAccount, cipherLogin, cipherNote } from './helpers.mjs';
 import { makeVaultServer } from './fake-vaultwarden.mjs';
 
@@ -186,4 +186,38 @@ test('touch past the lock time locks; msUntilLock counts down', async () => {
   d.time += 16 * MIN;
   assert.equal(s.touch(), false);
   assert.equal(s.unlocked, false);
+});
+
+test('locking in one tab locks the other tabs: its next touch, the timer check and the storage event all lock', async () => {
+  const { d, page } = setup();
+  const a = page();
+  await signIn(a);
+  // a second tab of the same browser: same localStorage and device key, its own page
+  const b = page();
+  assert.equal(await b.init(), true);
+  const c = page();
+  assert.equal(await c.init(), true);
+  a.lockNow();
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+  assert.equal(b.touch(), false, 'touch of a tab whose session entry is gone locks');
+  assert.equal(b.unlocked, false);
+  assert.deepEqual(b.items, []);
+  assert.equal(c.checkLock(), true, 'the timer check of the interface locks too');
+  assert.equal(c.unlocked, false);
+
+  // the storage event: a removed session entry or PIN locks, a rewritten one (another tab's touch) does not
+  const e = page(); await signIn(e);
+  const f = page(); await f.init();
+  f.storageChanged({ key: KEY_SESSION, newValue: '{"v":1}' });
+  assert.equal(f.unlocked, true);
+  f.storageChanged({ key: 'other', newValue: null });
+  assert.equal(f.unlocked, true);
+  f.storageChanged({ key: KEY_SESSION, newValue: null });
+  assert.equal(f.unlocked, false);
+  const g = page(); await g.init();                       // the entry is gone: nothing to open
+  assert.equal(g.unlocked, false);
+  await signIn(e);
+  const h = page(); await h.init();
+  h.storageChanged({ key: null, newValue: null });          // storage.clear()
+  assert.equal(h.unlocked, false);
 });

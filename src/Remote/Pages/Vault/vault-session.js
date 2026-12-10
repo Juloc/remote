@@ -15,7 +15,7 @@
  */
 import { VaultError, utf8, fromUtf8 } from './encstring.js';
 import { Vault } from './vault.js';
-import { VaultLock } from './lock.js';
+import { VaultLock, KEY_SESSION, KEY_PIN } from './lock.js';
 import { VaultwardenApi, newDeviceId, TWO_FACTOR } from './api.js';
 import { kdfParams, deriveMasterKey, masterPasswordHash, normalizeEmail } from './kdf.js';
 import { idbKeyStore } from './devicekey.js';
@@ -188,6 +188,22 @@ export class VaultSession {
     this.#wipeMemory();
     this.#emit('locked');
     return false;
+  }
+
+  /**
+   * Prueft, ob die Sitzung woanders beendet wurde (ein anderer Tab hat gesperrt, der Eintrag ist weg oder abgelaufen) und sperrt dann sofort.
+   * Rueckgabe: true, wenn gesperrt wurde. Vom Takt der Oberflaeche und vom `storage`-Ereignis gerufen.
+   */
+  checkLock() {
+    if (!this.vault.unlocked || !this.lock.lostSession()) return false;
+    this.lockNow();
+    return true;
+  }
+
+  /** Das `storage`-Ereignis eines anderen Tabs: Sitzung oder PIN geloescht (oder alles geleert) heisst hier sperren. `key` null: der Speicher wurde geleert. */
+  storageChanged({ key, newValue } = {}) {
+    if (!this.vault.unlocked) return;
+    if (key === null || ((key === KEY_SESSION || key === KEY_PIN) && newValue === null)) this.lockNow();
   }
 
   /** Millisekunden bis zur Sperre, oder null (nie von selbst). */

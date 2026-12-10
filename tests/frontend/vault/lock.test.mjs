@@ -398,3 +398,33 @@ test('forgetDevice deletes the device key and everything wrapped with it', async
   for (const k of [KEY_SESSION, KEY_PIN, KEY_BIO]) assert.equal(d.localStorage.getItem(k), null);
   assert.equal(d.sessionStorage.getItem(KEY_STARTED), null);
 });
+
+test('a tab that could not store its session stays open until its page ends; one that had a session locks when the entry is gone', async () => {
+  const acc = makeAccount();
+  const d = device();
+  const set = d.localStorage.setItem.bind(d.localStorage);
+  d.localStorage.setItem = (k, v) => { if (k === KEY_SESSION) throw new Error('quota'); set(k, v); };
+  let { vault, lock } = await page(d, acc);
+  assert.deepEqual(await unlockPw(lock, acc), { persisted: false });
+  assert.equal(lock.lostSession(), false);
+  assert.equal(lock.touch(), true);
+  assert.equal(vault.unlocked, true);
+
+  const d2 = device();
+  ({ vault, lock } = await page(d2, acc));
+  await unlockPw(lock, acc);
+  assert.equal(lock.touch(), true);
+  d2.localStorage.removeItem(KEY_SESSION);                 // another tab locked
+  assert.equal(lock.lostSession(), true);
+  assert.equal(lock.touch(), false);
+  assert.equal(vault.unlocked, false);
+
+  // a resumed session counts too; lock time 'never' with the entry gone is locked as well
+  await unlockPw(lock, acc);
+  await lock.setLockTime('never');
+  ({ vault, lock } = await page(d2, acc));
+  assert.equal(await lock.resume(), true);
+  d2.localStorage.removeItem(KEY_SESSION);
+  assert.equal(lock.touch(), false);
+  assert.equal(vault.unlocked, false);
+});

@@ -159,6 +159,7 @@ export function mountVault({ root, button, config, target, remember, session, st
   }
   function tick() {
     if (!s.unlocked) return;
+    if (s.checkLock()) return;                        // locked in another tab, or the entry is gone: a missing entry never means "never"
     const ms = s.msUntilLock();
     if (ms === 0) { s.lockNow(); return; }
     if (state.open && pop) { const f = pop.querySelector('.vt-lockin'); if (f) f.textContent = lockText(); }
@@ -797,6 +798,7 @@ export function mountVault({ root, button, config, target, remember, session, st
   restartTick();
   syncStrip();
   addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } });
+  addEventListener('storage', (e) => s.storageChanged(e));      // another tab locked (or cleared the session or the PIN): lock here too
 
   /** The terminal saw a question for a password: on a phone the row of pills comes up by itself. */
   const prompt = () => { if (phone()) { syncStrip(); strip?.prompt(); paintButton(); } };

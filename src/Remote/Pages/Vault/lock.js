@@ -54,7 +54,11 @@ export class VaultLock {
     this.deps = deps;
     this.device = new DeviceKey(deps);
     this.acct = null;
+    this.#hadSession = false;
   }
+
+  /** Ob diese Seite eine Sitzung geschrieben oder wieder aufgenommen hat: dann ist ein fehlender Eintrag "woanders gesperrt", nicht "nie gespeichert". */
+  #hadSession;
 
   // --- Umgebung ------------------------------------------------------------------------------------------------
   get #crypto() {
@@ -75,7 +79,9 @@ export class VaultLock {
    */
   async useAccount(email) {
     const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeEmail(email)));
-    this.acct = b64encode(new Uint8Array(hash));
+    const acct = b64encode(new Uint8Array(hash));
+    if (acct !== this.acct) this.#hadSession = false;
+    this.acct = acct;
     for (const [storage, key] of [[this.#local, KEY_SESSION], [this.#tab, KEY_SESSION], [this.#local, KEY_PIN], [this.#local, KEY_BIO]]) {
       const e = readJson(storage, key);
       if (storage.getItem(key) !== null && (!e || e.v !== 1 || e.acct !== this.acct)) storage.removeItem(key);
@@ -152,6 +158,7 @@ export class VaultLock {
   async #writeSession(raw) {
     this.#needAccount();
     this.#storeSession({ v: 1, acct: this.acct, until: this.#until(), key: await this.device.wrap(raw) });
+    this.#hadSession = true;
   }
 
   /** Der Kontoschluessel aus der laufenden Sitzung (zum Einrichten von PIN und Fingerabdruck). */
@@ -196,18 +203,30 @@ export class VaultLock {
       return false;
     }
     this.#storeSession({ ...s.entry, until: this.#until() });
+    this.#hadSession = true;
     return true;
   }
 
   /**
-   * Bei jeder Benutzung rufen: schiebt das Ende der Sperrzeit vor (Leerlauf). false, wenn die Zeit schon um ist;
-   * dann wird gesperrt.
+   * Ob die Sitzung dieser Seite woanders beendet wurde: sie hatte eine (geschrieben oder aufgenommen), und der Eintrag ist weg
+   * oder abgelaufen (ein anderer Tab hat gesperrt, die Sperrzeit ist um). Ohne eigene Sitzung (Speichern ging nicht) false:
+   * dann ist der Tresor nur bis zur naechsten Seite offen.
+   */
+  lostSession() {
+    if (!this.#hadSession || !this.vault.unlocked || !this.acct) return false;
+    const s = this.#sessionEntry();
+    return !s || this.#expired(s.entry);
+  }
+
+  /**
+   * Bei jeder Benutzung rufen: schiebt das Ende der Sperrzeit vor (Leerlauf). false, wenn die Zeit schon um ist
+   * oder die Sitzung woanders beendet wurde; dann wird gesperrt: Sperren in einem Tab sperrt alle.
    */
   touch() {
     if (!this.vault.unlocked) return false;
+    if (this.lostSession()) { this.lockNow(); return false; }
     const s = this.#sessionEntry();
     if (!s) return true;
-    if (this.#expired(s.entry)) { this.lockNow(); return false; }
     if (typeof s.entry.until === 'number') this.#storeSession({ ...s.entry, until: this.#until() });
     return true;
   }
@@ -220,6 +239,7 @@ export class VaultLock {
 
   /** Sofort sperren: Sitzung loeschen, Schluessel und Eintraege im Speicher loslassen. PIN und Fingerabdruck bleiben. */
   lockNow() {
+    this.#hadSession = false;
     this.#local.removeItem(KEY_SESSION);
     this.#tab.removeItem(KEY_SESSION);
     this.vault.lock();
