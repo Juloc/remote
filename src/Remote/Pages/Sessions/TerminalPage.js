@@ -18,6 +18,7 @@ function TerminalSession(rootEl) {
   const frame = buildFrame(rootEl);
   const sid = newSid();
   const touch = matchMedia('(pointer: coarse)').matches;
+  let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false;
   let view = null, bar = null, login = { password: undefined, username: undefined };
   const info = el('span', 'rs-info'); frame.status.append(info); frame.status.hidden = false;
 
@@ -35,12 +36,24 @@ function TerminalSession(rootEl) {
   async function mountTheVault(button) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
-    mountVault({
-      root: rootEl, button,
+    ({ looksLikePasswordPrompt: looksLikePrompt } = await import('./vault-phone-logic.js'));
+    vault = mountVault({
+      root: rootEl, button, stage: frame.stage, stripMode: 'prompt',
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
+  }
+
+  /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's row of pills comes up on a phone. Only the answer yes or no is kept; the text is never stored or logged. */
+  function watchPrompt() {
+    if (!vault || !looksLikePrompt) return;
+    clearTimeout(promptTimer);
+    promptTimer = setTimeout(() => {
+      const on = !!view && looksLikePrompt(view.cursorLine());
+      if (on && !promptOn) vault.prompt();
+      promptOn = on;
+    }, 150);
   }
 
   const say = (text) => { info.textContent = text || ''; };
@@ -53,7 +66,7 @@ function TerminalSession(rootEl) {
     if (bar) { bar.destroy?.(); bar = null; }
     say(t('rs.js.connecting'));
     view = new TerminalView({
-      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
       onState: onState, onTitle: (text) => { if (text) document.title = text + ' · ' + spec.name; }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
     });
     login.password = undefined;       // the view holds it for this one try; a retry asks again
