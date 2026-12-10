@@ -8,6 +8,8 @@ const SHAPES = {
   more: [['circle', { cx: 5, cy: 12, r: 1.4, class: 'd' }], ['circle', { cx: 12, cy: 12, r: 1.4, class: 'd' }], ['circle', { cx: 19, cy: 12, r: 1.4, class: 'd' }]],
   eye: [['path', { d: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z' }], ['circle', { cx: 12, cy: 12, r: 3 }]],
   'eye-off': [['path', { d: 'M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3 3.9M6.5 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2' }]],
+  'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
+  backspace: [['path', { d: 'M21 5H9l-6 7 6 7h12z' }], ['path', { d: 'm13 10 4 4m0-4-4 4' }]],
   left: [['path', { d: 'm15 18-6-6 6-6' }]],
   edit: [['path', { d: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' }]],
   search: [['circle', { cx: 11, cy: 11, r: 7 }], ['path', { d: 'm20 20-3.5-3.5' }]],

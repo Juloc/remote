@@ -10,8 +10,8 @@
 export const MEDIA_QUERY = '(max-width: 600px), (pointer: coarse)';
 export const isPhone = (media) => !!media?.matches;
 
-/** The height of the row of pills (a pill is 32 px, the row has 6 px above and below). */
-export const STRIP_HEIGHT = 44;
+/** The height of the row of pills (a pill is 32 px, the row has 4 px above and below). */
+export const STRIP_HEIGHT = 40;
 /** A visual viewport shorter than the layout viewport by more than this is a soft keyboard (an address bar that slides away is far less). */
 export const KEYBOARD_MIN = 120;
 

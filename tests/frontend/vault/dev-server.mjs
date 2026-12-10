@@ -22,6 +22,7 @@ const ciphers = [
   cipherLogin(acc, { id: id(2), name: 'Windows Domäne', username: 'verwaltung@example.com', password: 'domain-made-up', uris: [{ uri: 'rdp://192.0.2.10' }] }),
   cipherLogin(acc, { id: id(3), name: 'Büro-Drucker', username: 'service', password: 'printer-made-up', uris: [{ uri: 'https://192.0.2.50' }] }),
   cipherLogin(acc, { id: id(4), name: 'Büro-NAS', username: 'backup', password: 'nas-made-up', uris: [{ uri: 'ssh://192.0.2.20' }] }),
+  cipherLogin(acc, { id: id(7), name: 'Büro-NAS root', username: 'root', password: 'nas-root-made-up', totp: 'JBSWY3DPEHPK3PXP', uris: [{ uri: 'ssh://192.0.2.20' }] }),
   cipherLogin(acc, { id: id(5), name: 'Mailserver', username: 'postmaster@example.com', password: 'mail-made-up', uris: [{ uri: 'https://mail.example.com' }] }),
   cipherNote(acc, { id: id(6), name: 'Büro WLAN', notes: 'Netz: Buero-Gast\nSchlüssel: wifi-made-up' }),
   ...Array.from({ length: 30 }, (_, i) => cipherLogin(acc, { id: id(10 + i), name: ['Archiv', 'Berichte', 'Cloud', 'Dienste', 'Export', 'Firewall'][i % 6] + ' ' + (i + 1), username: `user${i}@example.com`, password: `pw-${i}-made-up`, uris: [{ uri: `https://host${i}.example.com` }] })),

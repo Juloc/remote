@@ -17,7 +17,7 @@
 .rs-btn.danger { background: var(--danger); color: var(--on-danger); }
 .rs-btn.wide { margin-left: auto; }
 .rs-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; outline: 0; background: var(--screen-desk); touch-action: none; }
-.rs-stage > div:not(.rs-overlay):not(.term-host) { position: absolute; left: 0; top: 0; }
+.rs-stage > div:not(.rs-overlay):not([class*="term-"]) { position: absolute; left: 0; top: 0; }
 .rs-status { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); background: var(--screen-bar); }
 .rs-status[hidden] { display: none; }
 .rs-status .sv-perfc i { font-style: normal; opacity: .7; margin-right: .3em; }
@@ -166,14 +166,15 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .vt-field-value.mono { font-family: var(--font-mono); font-size: var(--text-s); }
 .vt-notes { padding: var(--s1) var(--s3); }
 .vt-notes-text { white-space: pre-line; overflow-wrap: anywhere; }
-.vt-remember { padding: var(--s1) var(--s3) var(--s2); }
+.vt-pop .vt-remember { margin: 0; padding: var(--s1) var(--s1) var(--s1) var(--s3); }          /* one edge with the fields above (UI rule A5): the same left edge, the same text size */
+.vt-pop .vt-remember .switch-text { font-size: var(--text-s); font-weight: 400; }
 .vt-menu { z-index: 50; }
 .menu-item.off { opacity: .5; cursor: default; }
 .vt-toasts { position: absolute; left: 0; right: 0; bottom: var(--s6); z-index: 40; display: flex; justify-content: center; padding-inline: var(--s3); pointer-events: none; }
 .vt-toast { width: auto; max-width: 100%; gap: var(--s3); }
 .vt-toast-line { font-weight: 500; }
 .vt-toast-sub { font-size: var(--text-xs); opacity: .75; }
-.vt-toast-code { font-family: var(--font-mono); font-size: var(--text-l); letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.vt-toast-code { white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-l); letter-spacing: 1px; font-variant-numeric: tabular-nums; }
 .vt-toast .vt-ib { color: inherit; }
 .vt-toast .vt-ib:hover, .vt-toast .vt-ib:focus-visible { background: color-mix(in oklab, var(--bg) 16%, transparent); color: inherit; }
 /* the card of this device on /settings: it needs script, so without it only the sentence says so */
@@ -187,4 +188,54 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .vt-dialog form { display: flex; flex-direction: column; gap: var(--s3); }
 .vt-dialog h2 { margin: 0; font-size: var(--text-m); }
 .vt-actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; }
+/* ---- the vault on a phone (vault-phone.js, vault-ui.js; decision 12): a row of small pills over the picture on the keyboard, sheets from below, a pad for the PIN ---- */
+.vt-strip { position: fixed; z-index: 35; left: 0; right: 0; display: flex; align-items: center; gap: var(--s2); box-sizing: border-box; padding: var(--s1) var(--s2); background: var(--screen-bar); color: var(--screen-key-ink); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.vt-strip[hidden] { display: none; }
+.vt-pills { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s2); overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.vt-pills::-webkit-scrollbar { display: none; }
+.vt-strip-tail { flex: none; display: flex; align-items: center; gap: var(--s2); }
+.vt-pill { flex: none; height: 32px; display: inline-flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) 0 var(--s2); border: 0; border-radius: var(--r-full); background: var(--screen-key); color: var(--screen-key-ink); font: inherit; font-size: var(--text-s); font-weight: 500; cursor: pointer; touch-action: pan-x; }
+.vt-pill:hover { background: var(--screen-key-hover); }
+.vt-pill.on { background: var(--accent); color: var(--on-accent); }
+.vt-pill .icon { width: 16px; height: 16px; flex: none; }
+.vt-pill-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-pill-icon { width: 32px; justify-content: center; padding: 0; }
+.vt-fold { background: none; }
+.vt-pill-none { flex: none; padding: 0 var(--s2); color: var(--screen-dim); font-size: var(--text-s); white-space: nowrap; }
+.vt-cap { position: absolute; left: 50%; bottom: calc(100% + var(--s1)); transform: translateX(-50%); width: max-content; max-width: calc(100% - var(--s4)); padding: var(--s1) var(--s3); border-radius: var(--r-full); background: var(--scrim); color: var(--screen-ink); font-size: var(--text-xs); text-align: center; pointer-events: none; }
+.vt-cap[hidden] { display: none; }
+.vt-catch { position: fixed; inset: 0; z-index: 58; background: transparent; touch-action: none; }
+.vt-catch-menu { z-index: 69; }
+.vt-pop.vt-sheet { position: fixed; z-index: 60; left: 0; right: 0 !important; top: auto; width: auto; box-sizing: border-box; overflow-y: auto; padding: 0 var(--s3) var(--s4); border-radius: var(--r-card) var(--r-card) 0 0; font-size: var(--text-m); overscroll-behavior: contain; }
+.vt-sheet > .vt-search, .vt-sheet > .vt-chips, .vt-sheet > .vt-foot, .vt-sheet > .vt-head, .vt-sheet > .vt-form, .vt-sheet > .vt-pin { flex: none; }
+.vt-grab { flex: none; display: flex; justify-content: center; align-items: center; height: var(--s5); margin-inline: calc(var(--s3) * -1); cursor: grab; touch-action: none; }
+.vt-grab span { width: 36px; height: var(--s1); border-radius: var(--r-full); background: var(--surface-3); }
+.vt-sheet .vt-ib { width: var(--touch); height: var(--touch); }
+.vt-sheet .vt-field-row { min-height: var(--row-h); }
+.vt-sheet .vt-field-value.mono, .vt-sheet .vt-name { font-size: var(--text-m); }
+.vt-sheet .vt-search { height: var(--touch); }
+.vt-sheet .vt-field input { height: var(--touch); }
+.vt-sheet .vt-row, .vt-sheet .vt-row.slim { height: var(--row-h); padding-left: var(--s2); }
+.vt-sheet .vt-row.slim .vt-row-text { flex-direction: column; align-items: stretch; gap: 0; }
+.vt-sheet .vt-row.slim .vt-name { max-width: none; }
+.vt-sheet .vt-row.slim .vt-tile { width: 28px; height: 28px; font-size: var(--text-s); }
+.vt-sheet .vt-row.slim .vt-ib { visibility: visible; width: var(--touch); height: var(--touch); }
+.vt-sheet .vt-chip { height: 32px; }
+.vt-pin { display: flex; flex-direction: column; gap: var(--s3); text-align: center; }
+.vt-pin .vt-title, .vt-pin .vt-sub { text-align: center; }
+.vt-dots { display: flex; justify-content: center; gap: var(--s3); min-height: var(--s4); }
+.vt-dot { width: var(--s3); height: var(--s3); box-sizing: border-box; border: 2px solid var(--text-2); border-radius: var(--r-full); }
+.vt-dot.on { background: var(--text); border-color: var(--text); }
+.vt-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.vt-key { height: var(--row-h); border: 0; border-radius: var(--r-m); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--text-l); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.vt-key:active { background: var(--surface-3); }
+.vt-key:disabled { opacity: .6; }
+.vt-key .icon { width: 24px; height: 24px; }
+.vt-key-alt { background: var(--accent); color: var(--on-accent); font-size: var(--text-s); font-weight: 600; }
+.vt-menu-phone { z-index: 70; min-width: 16rem; }
+.vt-menu-phone .menu-item { min-height: var(--touch); }
+.vt-menu-head { padding: var(--s2) var(--s3); color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-soon { margin-left: auto; color: var(--text-2); font-size: var(--text-xs); }
+.vt-toasts { z-index: 80; }
+.vt-toasts.top { bottom: auto; }
 @media (max-width: 640px) { .vt-pop { right: var(--s2) !important; } }
