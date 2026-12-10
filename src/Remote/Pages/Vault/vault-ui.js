@@ -52,7 +52,7 @@ export function mountVault({ root, button, config, target, remember, session }) 
     state.query = ''; state.filter = 'all'; state.error = ''; state.item = null;
     state.view = s.unlocked ? 'list' : 'locked';
     state.mode = !s.unlocked && s.pinAvailable() ? 'pin' : 'master';
-    pop = el('div', 'vt-pop'); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', vt('popover'));
+    pop = el('div', 'vt-pop'); pop.tabIndex = -1; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', vt('popover'));
     pop.addEventListener('pointerdown', () => { if (s.unlocked) s.touch(); });
     pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (menu) closeMenu(); else close(true); } });
     root.append(pop);
@@ -116,7 +116,7 @@ export function mountVault({ root, button, config, target, remember, session }) 
     paintButton();
     place();
     const want = (keep && pop.querySelector(`input[name="${keep}"]`)) || (focusFirst ? pop.querySelector('input:not([type=checkbox]), button.vt-primary') : null);
-    want?.focus();
+    if (want) want.focus(); else if (!pop.contains(document.activeElement)) pop.focus({ preventScroll: true });
   }
   const rerender = () => render(false);
 
@@ -311,7 +311,12 @@ export function mountVault({ root, button, config, target, remember, session }) 
   function closeMenu() { menu?.remove(); menu = null; }
 
   // ---------- the detail ----------
-  function showDetail(item) { state.item = item; state.from = state.view === 'all' ? 'all' : 'list'; state.view = 'detail'; state.shown.clear(); rerender(); }
+  // the first code is made before the view is drawn, so the field never shows a stand-in that is swapped (SHELL-02)
+  async function showDetail(item) {
+    const t = item.login?.totp ? await s.totp(item).catch(() => null) : null;
+    const first = t ? { code: t.code, until: Date.now() + t.secondsLeft * 1000 } : null;
+    state.item = item; state.first = first; state.from = state.view === 'all' ? 'all' : 'list'; state.view = 'detail'; state.shown.clear(); rerender();
+  }
 
   function detailView() {
     const item = state.item;
@@ -340,8 +345,8 @@ export function mountVault({ root, button, config, target, remember, session }) 
       if (login.username) field(vt('f_user'), login.username, { buttons: [iconButton('keyboard', vt('type_user'), () => typeUser(item)), iconButton('copy', vt('copy'), () => copyField(login.username, 'no_user'))] });
       if (login.password) field(vt('f_password'), login.password, { secret: true, id: 'pw', buttons: [iconButton('keyboard', vt('type'), () => typePassword(item)), iconButton('copy', vt('copy'), () => copyField(login.password, 'no_password'))] });
       if (login.totp) {
-        const val = field(vt('f_totp'), '…', { buttons: [iconButton('copy', vt('copy'), () => copyTotp(item))] });
-        startDetailTick(item, val);
+        const val = field(vt('f_totp'), freshCode(state.first), { buttons: [iconButton('copy', vt('copy'), () => copyTotp(item))] });
+        startDetailTick(item, val, state.first);
       }
       for (const u of login.uris) field(vt('f_address'), u.uri);
     }
@@ -369,8 +374,10 @@ export function mountVault({ root, button, config, target, remember, session }) 
     return out;
   }
 
-  function startDetailTick(item, valueEl) {
-    let code = '', until = 0;
+  const freshCode = (c) => (c && c.until > Date.now() ? spaced(c.code) + ' · ' + vt('seconds', { s: Math.ceil((c.until - Date.now()) / 1000) }) : '');
+  function startDetailTick(item, valueEl, first) {
+    const live = first && first.until > Date.now() ? first : null;
+    let code = live?.code ?? '', until = live?.until ?? 0;
     const paint = async () => {
       if (!valueEl.isConnected) return;
       const now = Date.now();
@@ -379,7 +386,7 @@ export function mountVault({ root, button, config, target, remember, session }) 
       }
       valueEl.textContent = spaced(code) + ' · ' + vt('seconds', { s: Math.max(0, Math.ceil((until - now) / 1000)) });
     };
-    paint();
+    if (!live) paint();
     detailTick = setInterval(paint, 1000);
   }
   function stopDetailTick() { clearInterval(detailTick); detailTick = null; }
