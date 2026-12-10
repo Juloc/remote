@@ -16,12 +16,13 @@ public static class ConnectionKinds
 /// What a connection is, without its secrets: where it goes (a machine of the JulOS list by <see cref="HostId"/>, or an address of its own), how it logs in (the user; <see cref="HasPassword"/> and <see cref="HasKey"/> only say that a secret is stored),
 /// and what the engine takes of it (RDP: domain, keyboard layout, resolution, drive, sound, speed; SSH: what starts, where, in tmux or not). <see cref="HostKey"/> and <see cref="CertFingerprint"/> are what was trusted at the first use (SSH, RDP and VNC).
 /// This is what a list and a page may hold; the secrets are in <see cref="StoredConnection"/>, which no page gets.
+/// <see cref="VaultItem"/> is the id of the item of the person's Vaultwarden that the person chose for this connection (decision 11): only the id, never a secret, and the server never reads the item.
 /// </summary>
 public sealed record Connection(
     Guid Id, string Name, string Kind, Guid? HostId, string Address, int Port, string User, string Domain, string Notes,
     string Layout, string Resolution, bool DriveShare, bool DriveWrite, bool Sound, bool Performance,
     string Program, string WorkDir, bool KeepAlive, string Command,
-    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint)
+    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null)
 {
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;
@@ -49,7 +50,7 @@ public sealed record StoredConnection(Connection Connection, ConnectionSecret Se
 /// <summary>A connection as the list and the pages show it: its version in the vault (for a save that must not overwrite another change), when it changed, and the machine it belongs to.</summary>
 /// <param name="MachineName">The name of the machine in the JulOS list; null when the connection has an address of its own, or the list was not there.</param>
 /// <param name="AgentOnline">Whether the agent of the machine is connected now; null when there is no machine, no agent, or no list.</param>
-public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline);
+public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline, string? MachineHost = null);
 
 /// <summary>What the list of the connections shows: the connections, the machines of JulOS that have none yet, and what could not be read.</summary>
 /// <param name="Machines">The machines without a connection (empty when the list of machines was not available).</param>

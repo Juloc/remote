@@ -244,6 +244,7 @@ export class TerminalView {
         this.term.write(chunk, () => {
           this.pending -= chunk.length;
           if (this.paused && this.pending < LOW_WATER) { this.paused = false; this._sendRaw(TO.resume); }
+          this.opts.onOutput?.();
         });
         if (!this.paused && this.pending > HIGH_WATER) { this.paused = true; this._sendRaw(TO.pause); }
         break;
@@ -494,6 +495,14 @@ export class TerminalView {
 
   /* ---------- Kopieren und Einfuegen ---------- */
   getSelection() { return this.term ? this.term.getSelection() : ''; }
+  /** The text of the cursor's line up to the cursor, for a look at whether it asks for a password (vault). Handed to a check and dropped: never kept, never logged. */
+  cursorLine() {
+    const t = this.term;
+    if (!t) return '';
+    const b = t.buffer.active;
+    const line = b.getLine(b.baseY + b.cursorY);
+    return line ? line.translateToString(true, 0, b.cursorX) : '';
+  }
 
   async copy() { return this._copyText(this.getSelection()); }
   async _copyText(text) {

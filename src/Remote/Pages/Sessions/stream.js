@@ -39,6 +39,7 @@ import { t } from './i18n.js';
 import { flushesMove, MoveCoalescer } from './touch-pointer.js';
 import { serverMsg } from './i18n-errors.js';
 import { LinkHealth, PROBE_MS } from './link-health.js';
+import { typeMessages } from './vault-type.js';
 
 const IN = { picture: 1, cursor: 2, size: 3, error: 4, taken: 5, clipboard: 6, image: 7, files: 8, fileState: 9, result: 10, session: 11, resumeFailed: 12, limits: 14, clipNote: 15, audio: 20, audioStatus: 21, encoder: 30, refine: 40, refineClear: 41, link: 50, pong: 51 };
 const OUT = { ack: 1, move: 2, button: 3, wheel: 4, key: 5, unicode: 6, resize: 7, keyframe: 8, clipboard: 9,
@@ -655,6 +656,23 @@ export class StreamClient {
     if (german) { if (pressed) this.tapLayoutKey(german); return; }
     if (pressed) this.noteInput();
     if (pressed) for (const unit of char) { for (let i = 0; i < unit.length; i++) { this.send(Uint8Array.of(OUT.unicode, unit.charCodeAt(i) >> 8, unit.charCodeAt(i) & 255)); } }
+  }
+
+  /**
+   * Text tippen, ohne Tottasten (Passwort aus dem Tresor): jedes Zeichen geht als das Zeichen selbst, nie ueber die Taste einer Belegung
+   * (vault-type.js). Rueckgabe: false, wenn keine Verbindung offen ist, sonst true. Der Text wird weder gemerkt noch geloggt.
+   */
+  async typeText(text) {
+    const s = this.socket;
+    if (!s || s.readyState !== WebSocket.OPEN) return false;
+    this.flushMove(); this.noteInput();
+    const messages = typeMessages(text, { keysyms: this.keysyms });
+    for (let i = 0; i < messages.length; i++) {
+      if (s.readyState !== WebSocket.OPEN) return false;
+      this.send(messages[i]);
+      if (i % 48 === 47) await new Promise((r) => setTimeout(r, 12));          // in Stuecken, damit der ferne Rechner mitkommt
+    }
+    return true;
   }
 
   // VNC kennt keine Scancodes: der Server bekommt das Keysym, das app.js aus der getippten Taste gemacht hat (also das Zeichen, nicht die Taste)

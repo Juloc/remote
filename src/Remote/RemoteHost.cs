@@ -11,6 +11,7 @@ using Remote.Integrations.Display.Video;
 using Remote.Integrations.JulOs;
 using Remote.Integrations.Ssh;
 using Remote.Sessions;
+using Remote.Vault;
 using Remote.Workers;
 
 namespace Remote;
@@ -28,7 +29,10 @@ public static class RemoteHost
     {
         Description = new Localized("Remote desktop (RDP, VNC) and terminal (SSH) for your machines.", "Fernzugriff auf Desktop (RDP, VNC) und Terminal (SSH) für deine Rechner."),
         Icon = "monitor",
-        Settings = SessionSettingRules.All,
+        Settings = [.. SessionSettingRules.All, .. VaultSettingRules.All],
+        // the in-browser vault (SEC-02, decision 450): Argon2 runs as WebAssembly, and the browser fetches the encrypted vault from the one Vaultwarden the administrator named (cached in memory, no I/O per request)
+        AllowWasm = true,
+        ConnectSources = sp => sp.GetRequiredService<VaultAddress>().Sources,
         HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
         RawDoors = SessionDoors.Raw,
         // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
@@ -71,6 +75,7 @@ public static class RemoteHost
         builder.Services.TryAddSingleton<IJulOsDoors, JulOsClient>();      // TryAdd: a test puts JulOS in memory before
         builder.Services.TryAddSingleton<IJulOsLink, JulOsLink>();
         builder.Services.AddSingleton<ConnectionBook>();
+        builder.Services.AddSingleton<VaultAddress>();
         AddSessions(builder.Services);
         var app = builder.Build();
         app.UseBase();
@@ -104,6 +109,7 @@ public static class RemoteHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        await app.Services.GetRequiredService<VaultAddress>().LoadAsync();     // the vault's address for the content policy, from the settings
         ClipboardBridge.SweepOld(ClipboardOptions.Default.TempRoot, app.Services.GetRequiredService<TimeProvider>());     // what a crashed server left behind
         await app.StartAsync();
     }

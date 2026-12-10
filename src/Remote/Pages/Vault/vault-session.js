@@ -1,0 +1,286 @@
+/**
+ * Vault: die Sitzung einer Seite mit dem Tresor (Schritt 3). Kein DOM. Verbindet die Bausteine: Anmelden bei Vaultwarden (api.js), Schluessel (kdf.js),
+ * Entsperren und Sperren (lock.js: Master-Passwort, PIN, Fingerabdruck), Eintraege (vault.js) und die Treffer (match.js). Damit der Tresor eine volle
+ * Seitenladung ueberlebt (Entscheidung 11):
+ *  - der Kontoschluessel bleibt verpackt in der Sitzung von lock.js (Entscheidung 9);
+ *  - das Auffrisch-Token von Vaultwarden liegt mit dem Geraeteschluessel verpackt in `remote.vault.token` (localStorage); es ueberlebt das Sperren,
+ *    wie bei Bitwarden (es holt nur verschluesselte Daten), und verschwindet mit "Dieses Geraet vergessen", bei einem anderen Konto oder wenn
+ *    Vaultwarden es ablehnt;
+ *  - die verschluesselte Antwort von sync (`ciphers`, so wie der Server sie liefert, also schon verschluesselt) liegt in IndexedDB (`remote-vault-cache`);
+ *    eine Seite zeigt sie sofort und holt im Hintergrund neu, wenn sie aelter als 5 Minuten ist.
+ * Beim Sperren bleibt nichts Entschluesseltes im Speicher; PIN und Fingerabdruck oeffnen aus dem Zwischenspeicher.
+ * Das Master-Passwort verlaesst den Browser nie und wird nicht gespeichert; fuer den zweiten Schritt der Anmeldung in zwei Schritten (Vaultwarden fragt
+ * nach dem Code) bleiben Master-Key und Hash kurz im Speicher (hoechstens 5 Minuten), damit Argon2 nicht noch einmal laeuft.
+ * Stabile Fehlercodes `vault.*` (VaultError).
+ */
+import { VaultError, utf8, fromUtf8 } from './encstring.js';
+import { Vault } from './vault.js';
+import { VaultLock } from './lock.js';
+import { VaultwardenApi, newDeviceId, TWO_FACTOR } from './api.js';
+import { kdfParams, deriveMasterKey, masterPasswordHash, normalizeEmail } from './kdf.js';
+import { idbKeyStore } from './devicekey.js';
+import { matchItems } from './match.js';
+import { totpNow } from './totp.js';
+
+export const KEY_EMAIL = 'remote.vault.email';
+export const KEY_TOKEN = 'remote.vault.token';
+export const KEY_DEVICE_ID = 'remote.vault.deviceid';
+export const SYNC_MAX_AGE_MS = 5 * 60 * 1000;
+const PENDING_MS = 5 * 60 * 1000;
+const CACHE_NAME = 'sync';
+
+const readJson = (storage, key) => { try { const t = storage?.getItem(key); return t ? JSON.parse(t) : null; } catch { return null; } };
+
+export class VaultSession {
+  /** @param {{baseUrl?: string, deps?: object}} opts `deps`: wie bei VaultLock, dazu `fetch` und `cacheStore` ({get, put, delete}). */
+  constructor({ baseUrl, deps = {} } = {}) {
+    this.deps = deps;
+    this.baseUrl = baseUrl;
+    this.vault = new Vault(deps);
+    this.lock = new VaultLock(this.vault, deps);
+    this.listeners = new Set();
+    this.syncedAt = null;
+    this.lastError = null;
+    this.#access = null;
+    this.#pending = null;
+    this.#syncing = null;
+  }
+
+  #access; #pending; #syncing; #api = null;
+
+  get #local() { return this.deps.localStorage ?? globalThis.localStorage; }
+  #now() { return this.deps.now ? this.deps.now() : Date.now(); }
+  get #cache() { return this.deps.cacheStore ?? (this.deps.cacheStore = idbKeyStore({ dbName: 'remote-vault-cache', storeName: 'sync' })); }
+  get api() {
+    if (!this.#api) {
+      if (!this.baseUrl) throw new VaultError('vault.base_url');
+      this.#api = new VaultwardenApi({ baseUrl: this.baseUrl, fetch: this.deps.fetch });
+    }
+    return this.#api;
+  }
+
+  get email() { return this.#local.getItem(KEY_EMAIL) ?? ''; }
+  get unlocked() { return this.vault.unlocked; }
+  get items() { return this.vault.items; }
+  get skipped() { return this.vault.skipped; }
+
+  /** Bei Aenderungen melden: `fn(art)` mit 'unlocked', 'locked' oder 'items'. Rueckgabe: Abmelden. */
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  #emit(kind) { for (const fn of [...this.listeners]) { try { fn(kind); } catch { /* ein Hoerer darf die Sitzung nicht stoeren */ } } }
+
+  // --- Start ---------------------------------------------------------------------------------------------------
+  /**
+   * Beim Laden einer Seite: das gemerkte Konto binden und eine offene Sitzung wieder aufnehmen. Rueckgabe: true, wenn der Tresor danach offen ist.
+   * Kann er nicht geoeffnet werden (nichts im Zwischenspeicher und keine Anmeldung bei Vaultwarden moeglich), bleibt er gesperrt und `lastError` sagt warum.
+   */
+  async init({ background = true } = {}) {
+    const email = this.email;
+    if (!email) return false;
+    await this.lock.useAccount(email);
+    const token = readJson(this.#local, KEY_TOKEN);
+    if (token && token.acct !== this.lock.acct) this.#local.removeItem(KEY_TOKEN);         // a token of another account is no use here
+    if (!(await this.lock.resume())) return false;
+    try { await this.#open({ background }); } catch (e) { this.lastError = e; this.#wipeMemory(); return false; }
+    this.#emit('unlocked');
+    return true;
+  }
+
+  /** Nach dem Entsperren: Eintraege aus dem Zwischenspeicher, und wenn er fehlt oder alt ist, von Vaultwarden. */
+  async #open({ background = true } = {}) {
+    const cached = await this.#readCache();
+    let loaded = false;
+    if (cached) {
+      try { await this.vault.load(cached.ciphers); loaded = true; this.syncedAt = cached.at; } catch { await this.#dropCache(); }
+    }
+    if (!loaded) { await this.sync(); return; }
+    if (this.#now() - cached.at > SYNC_MAX_AGE_MS && background) this.sync().catch((e) => { this.lastError = e; this.#emit('items'); });
+  }
+
+  // --- Anmelden ------------------------------------------------------------------------------------------------
+  /**
+   * Entsperren mit E-Mail und Master-Passwort. Antwort `{status: 'ok'}` oder `{status: 'two_factor', providers}` (dann `unlockTwoFactor`).
+   * Fehler als VaultError (vault.login_failed bei falschem Passwort oder unbekanntem Konto, vault.unlock_failed, vault.network, ...).
+   */
+  async unlock({ email, password }) {
+    const mail = normalizeEmail(email);
+    if (!mail || !password) throw new VaultError('vault.login_failed', 'empty');
+    this.#pending = null;
+    await this.lock.useAccount(mail);
+    const pre = await this.api.prelogin(mail);
+    const masterKey = await deriveMasterKey(password, mail, kdfParams(pre), this.deps);
+    const hash = await masterPasswordHash(masterKey, password, this.deps);
+    return this.#login({ mail, masterKey, hash });
+  }
+
+  /** Bricht eine begonnene Anmeldung in zwei Schritten ab (der Master-Key im Speicher wird genullt). */
+  cancelPending() { this.#pending?.masterKey?.fill(0); this.#pending = null; }
+
+  /** Der zweite Schritt, wenn Vaultwarden einen Code verlangt hat. `token`: der Code; `provider` (Standard: App-Code). */
+  async unlockTwoFactor({ token, provider, remember = false }) {
+    const p = this.#pending;
+    if (!p || this.#now() > p.until) { this.#pending = null; throw new VaultError('vault.login_failed', 'no pending login'); }
+    return this.#login({ ...p, twoFactor: { token: String(token).replace(/\s+/g, ''), provider: provider ?? p.provider, remember } });
+  }
+
+  async #login({ mail, masterKey, hash, twoFactor }) {
+    let res;
+    try {
+      res = await this.api.login({ email: mail, hash, deviceId: this.#deviceId(), twoFactor });
+    } catch (e) {
+      // ein falscher Code laesst es beim zweiten Versuch; alles andere beendet die Anmeldung
+      if (!(twoFactor && e instanceof VaultError && e.code === 'vault.two_factor_failed')) { this.#pending = null; masterKey.fill(0); }
+      throw e;
+    }
+    if (res.status === 'two_factor') {
+      const provider = res.providers.includes(TWO_FACTOR.authenticator) ? TWO_FACTOR.authenticator : res.providers.includes(TWO_FACTOR.email) ? TWO_FACTOR.email : res.providers[0];
+      if (provider !== TWO_FACTOR.authenticator && provider !== TWO_FACTOR.email && provider !== TWO_FACTOR.recoveryCode) { masterKey.fill(0); throw new VaultError('vault.two_factor_unsupported'); }
+      this.#pending = { mail, masterKey, hash, provider, until: this.#now() + PENDING_MS };
+      return { status: 'two_factor', providers: res.providers, provider };
+    }
+    this.#pending = null;
+    try {
+      if (!res.key) throw new VaultError('vault.bad_response', 'no account key');
+      await this.lock.unlockWithPassword(masterKey, res.key);
+    } finally { masterKey.fill(0); }
+    this.#local.setItem(KEY_EMAIL, mail);
+    if (res.refreshToken) await this.#writeToken(res.refreshToken);
+    this.#access = res.accessToken ? { token: res.accessToken, until: this.#now() + Math.max(60, (res.expiresIn ?? 3600) - 60) * 1000 } : null;
+    try { await this.sync(); } catch (e) { this.#wipeMemory(); this.lock.lockNow(); throw e; }
+    this.#emit('unlocked');
+    return { status: 'ok' };
+  }
+
+  #deviceId() {
+    let id = this.#local.getItem(KEY_DEVICE_ID);
+    if (!id) { id = newDeviceId(this.deps); this.#local.setItem(KEY_DEVICE_ID, id); }
+    return id;
+  }
+
+  async unlockWithPin(pin) {
+    await this.lock.unlockWithPin(pin);
+    try { await this.#open(); } catch (e) { this.lastError = e; this.lockNow(); throw e; }
+    this.#emit('unlocked');
+  }
+
+  async unlockWithBiometric() {
+    await this.lock.unlockWithBiometric();
+    try { await this.#open(); } catch (e) { this.lastError = e; this.lockNow(); throw e; }
+    this.#emit('unlocked');
+  }
+
+  pinAvailable() { return !!this.email && this.lock.pinAvailable(); }
+  biometricAvailable() { return !!this.email && this.lock.biometricAvailable(); }
+
+  // --- Sperren -------------------------------------------------------------------------------------------------
+  #wipeMemory() { this.vault.lock(); this.#access = null; this.#pending?.masterKey?.fill(0); this.#pending = null; this.syncedAt = null; }
+
+  lockNow() {
+    this.lock.lockNow();
+    this.#wipeMemory();
+    this.#emit('locked');
+  }
+
+  /** Bei jeder Benutzung rufen (schiebt das Ende der Sperrzeit vor). false: die Zeit war um, es wurde gesperrt. */
+  touch() {
+    if (!this.vault.unlocked) return false;
+    if (this.lock.touch()) return true;
+    this.#wipeMemory();
+    this.#emit('locked');
+    return false;
+  }
+
+  /** Millisekunden bis zur Sperre, oder null (nie von selbst). */
+  msUntilLock() {
+    const at = this.lock.expiresAt();
+    return at === null ? null : Math.max(0, at - this.#now());
+  }
+
+  async forgetDevice() {
+    await this.lock.forgetDevice();
+    this.#wipeMemory();
+    for (const k of [KEY_EMAIL, KEY_TOKEN, KEY_DEVICE_ID]) this.#local.removeItem(k);
+    await this.#dropCache();
+    this.#emit('locked');
+  }
+
+  // --- Abgleich mit Vaultwarden ----------------------------------------------------------------------------------
+  /** Holt die Eintraege neu (ein Aufruf zur Zeit). Antwort: die Eintraege. */
+  sync() {
+    this.#syncing ??= this.#doSync().finally(() => { this.#syncing = null; });
+    return this.#syncing;
+  }
+
+  async #doSync() {
+    if (!this.vault.unlocked) throw new VaultError('vault.locked');
+    let access = this.#access && this.#now() < this.#access.until ? this.#access.token : null;
+    if (!access) {
+      const token = await this.#readToken();
+      if (!token) throw new VaultError('vault.session_expired');
+      let r;
+      try { r = await this.api.refresh(token); } catch (e) {
+        if (e instanceof VaultError && e.code === 'vault.session_expired') this.#local.removeItem(KEY_TOKEN);
+        throw e;
+      }
+      if (r.refreshToken) await this.#writeToken(r.refreshToken);
+      this.#access = { token: r.accessToken, until: this.#now() + Math.max(60, (r.expiresIn ?? 3600) - 60) * 1000 };
+      access = r.accessToken;
+    }
+    const res = await this.api.sync(access);
+    const items = await this.vault.load(res.ciphers);
+    this.syncedAt = this.#now();
+    this.lastError = null;
+    await this.#writeCache(res.ciphers);
+    this.#emit('items');
+    return items;
+  }
+
+  // --- Token und Zwischenspeicher ------------------------------------------------------------------------------------
+  async #writeToken(refreshToken) {
+    try {
+      this.#local.setItem(KEY_TOKEN, JSON.stringify({ v: 1, acct: this.lock.acct, wrapped: await this.lock.device.wrap(utf8(refreshToken)) }));
+    } catch { /* ohne Token geht es bis zum Sperren, danach braucht es das Master-Passwort */ }
+  }
+
+  async #readToken() {
+    const e = readJson(this.#local, KEY_TOKEN);
+    if (!e || e.v !== 1 || e.acct !== this.lock.acct || typeof e.wrapped !== 'string') { if (e) this.#local.removeItem(KEY_TOKEN); return null; }
+    try { return fromUtf8(await this.lock.device.unwrap(e.wrapped)); } catch { this.#local.removeItem(KEY_TOKEN); return null; }
+  }
+
+  async #writeCache(ciphers) {
+    try { await this.#cache.put(CACHE_NAME, { v: 1, acct: this.lock.acct, at: this.#now(), ciphers }); } catch { /* ohne Zwischenspeicher holt jede Seite neu */ }
+  }
+
+  async #readCache() {
+    try {
+      const e = await this.#cache.get(CACHE_NAME);
+      if (!e) return null;
+      if (e.v !== 1 || e.acct !== this.lock.acct || !Array.isArray(e.ciphers) || typeof e.at !== 'number') { await this.#dropCache(); return null; }
+      return e;
+    } catch { return null; }
+  }
+
+  async #dropCache() { try { await this.#cache.delete(CACHE_NAME); } catch { /* egal */ } }
+
+  // --- Eintraege ------------------------------------------------------------------------------------------------
+  /** Die Eintraege, die zu einer Verbindung passen (`{host, port, protocol, user}`), der gemerkte zuerst. */
+  matches(target, remembered) { return matchItems(this.vault.items, target, { remembered: remembered || [] }); }
+
+  /** Der Code einer Zwei-Faktor-Angabe eines Eintrags jetzt, `{code, secondsLeft, period}`, oder null ohne eine. Ein unlesbares Geheimnis wirft VaultError. */
+  async totp(item) {
+    const text = item?.login?.totp;
+    if (!text) return null;
+    return totpNow(text, this.#now(), this.deps);
+  }
+
+  /** Fuer die Anzeige in der Geraete-Einstellung: Zustand dieses Geraets. */
+  deviceState() {
+    return { email: this.email, unlocked: this.vault.unlocked, count: this.vault.items.length, settings: this.lock.settings(), pinAvailable: this.pinAvailable(), biometricAvailable: this.biometricAvailable() };
+  }
+
+  setLockTime(value) { return this.lock.setLockTime(value); }
+  enablePin(pin) { return this.lock.enablePin(pin); }
+  disablePin() { this.lock.disablePin(); }
+  enableBiometric() { return this.lock.enableBiometric(); }
+  disableBiometric() { this.lock.disableBiometric(); }
+}

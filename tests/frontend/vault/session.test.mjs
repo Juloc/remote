@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { VaultSession, KEY_EMAIL, KEY_TOKEN, SYNC_MAX_AGE_MS } from '../../../src/Remote/Pages/Vault/vault-session.js';
+import { KEY_SESSION } from '../../../src/Remote/Pages/Vault/lock.js';
+import { makeAccount, cipherLogin, cipherNote } from './helpers.mjs';
+import { makeVaultServer } from './fake-vaultwarden.mjs';
+
+class FakeStorage {
+  constructor() { this.m = new Map(); }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v) { this.m.set(k, String(v)); }
+  removeItem(k) { this.m.delete(k); }
+  all() { return [...this.m.values()].join('\n'); }
+}
+const newStore = () => { const m = new Map(); return { m, get: async (n) => m.get(n) ?? null, put: async (n, k) => { m.set(n, structuredClone(k)); }, delete: async (n) => { m.delete(n); } }; };
+const MIN = 60_000;
+
+const acc = makeAccount({ email: 'Person@Example.com ', password: 'throwaway master password' });
+const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
+const ciphers = () => [
+  cipherLogin(acc, { id: '11111111-1111-4111-8111-111111111111', name: 'Office PC', username: 'admin', password: 'p^4´`~äÖß€', totp: TOTP_SECRET, uris: [{ uri: 'rdp://192.0.2.10' }] }),
+  cipherLogin(acc, { id: '22222222-2222-4222-8222-222222222222', name: 'Mail', username: 'post@example.com', password: 'mail-secret', uris: [{ uri: 'https://mail.example.com' }] }),
+  cipherNote(acc, { id: '33333333-3333-4333-8333-333333333333', name: 'Wifi', notes: 'wifi note text' }),
+];
+
+/** Ein Geraet (Speicher des Browsers) und ein Server; `page()` ist eine neue Seitenladung auf dem gleichen Geraet. */
+function setup({ twoFactorCode = null } = {}) {
+  const server = makeVaultServer({ account: acc, ciphers: ciphers(), twoFactorCode });
+  const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server.fakeFetch, time: 5_000_000 };
+  d.now = () => d.time;
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  return { server, d, page };
+}
+const signIn = (s) => s.unlock({ email: 'person@example.com', password: acc.password });
+
+test('master password unlock: items decrypt, the token and the cache are stored, nothing readable is', async () => {
+  const { server, d, page } = setup();
+  const s = page();
+  assert.deepEqual(await signIn(s), { status: 'ok' });
+  assert.equal(s.unlocked, true);
+  assert.deepEqual(s.items.map((i) => i.name), ['Mail', 'Office PC', 'Wifi']);
+  assert.equal(s.items.find((i) => i.name === 'Office PC').login.password, 'p^4´`~äÖß€');
+  assert.equal(d.localStorage.getItem(KEY_EMAIL), 'person@example.com');
+  assert.equal(server.state.logins, 1); assert.equal(server.state.syncs, 1);
+  // the stored things are wrapped or encrypted: no token, key, password or name in clear
+  const stored = d.localStorage.all() + d.sessionStorage.all() + JSON.stringify([...d.cacheStore.m.values()]);
+  for (const secret of [[...server.state.refreshTokens][0], 'mail-secret', 'p^4', acc.password, 'Office PC', 'wifi note text']) assert.ok(!stored.includes(secret), `stored in clear: ${secret}`);
+  assert.equal(d.cacheStore.m.get('sync').ciphers.length, 3);
+});
+
+test('the next page resumes at once from the cache; a cache older than 5 minutes is refreshed in the background', async () => {
+  const { server, d, page } = setup();
+  await signIn(page());
+  const p2 = page();
+  assert.equal(await p2.init(), true);
+  assert.equal(p2.items.length, 3);
+  assert.equal(server.state.syncs, 1, 'fresh cache: no new sync');
+  d.time += SYNC_MAX_AGE_MS + 1000;
+  const events = [];
+  const p3 = page();
+  p3.on((k) => events.push(k));
+  assert.equal(await p3.init(), true);
+  await p3.sync();                                  // joins the background sync that init started
+  assert.equal(server.state.syncs, 2);
+  assert.equal(server.state.refreshes, 1, 'the stored refresh token was used');
+  assert.ok(events.includes('items'));
+  // the refresh token rotated; the next page can still refresh
+  d.time += SYNC_MAX_AGE_MS + 1000;
+  const p4 = page(); await p4.init(); await p4.sync();
+  assert.equal(server.state.syncs, 3);
+});
+
+test('lock drops memory and the session; PIN unlock opens from the cache without any request', async () => {
+  const { server, d, page } = setup();
+  const s = page();
+  await signIn(s);
+  await s.enablePin('4711');
+  s.lockNow();
+  assert.equal(s.unlocked, false); assert.deepEqual(s.items, []);
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+  const before = { ...server.state };
+  const p = page();
+  assert.equal(await p.init(), false);
+  assert.equal(p.pinAvailable(), true);
+  await assert.rejects(p.unlockWithPin('0000'), { code: 'vault.pin_wrong' });
+  await p.unlockWithPin('4711');
+  assert.equal(p.items.length, 3);
+  assert.equal(server.state.syncs, before.syncs, 'no sync for a fresh cache');
+  assert.equal(server.state.logins, before.logins);
+});
+
+test('a wrong master password stores nothing; an unknown account is the same answer', async () => {
+  const { d, page } = setup();
+  const s = page();
+  await assert.rejects(s.unlock({ email: 'person@example.com', password: 'wrong' }), { code: 'vault.login_failed' });
+  await assert.rejects(s.unlock({ email: 'other@example.com', password: acc.password }), { code: 'vault.login_failed' });
+  assert.equal(s.unlocked, false);
+  assert.equal(d.localStorage.getItem(KEY_EMAIL), null);
+  assert.equal(d.localStorage.getItem(KEY_TOKEN), null);
+  assert.equal(d.cacheStore.m.size, 0);
+});
+
+test('login in two steps: the code is asked for, a wrong code can be tried again, the key derivation runs once', async () => {
+  const { server, page } = setup({ twoFactorCode: '123456' });
+  const s = page();
+  const first = await signIn(s);
+  assert.equal(first.status, 'two_factor');
+  assert.equal(s.unlocked, false);
+  await assert.rejects(s.unlockTwoFactor({ token: '000000' }), { code: 'vault.two_factor_failed' });
+  assert.deepEqual(await s.unlockTwoFactor({ token: '123 456' }), { status: 'ok' });
+  assert.equal(s.unlocked, true);
+  assert.equal(server.state.preloginCalls, 1);
+  await assert.rejects(s.unlockTwoFactor({ token: '123456' }), { code: 'vault.login_failed' });   // nothing pending any more
+});
+
+test('a refresh token that Vaultwarden refuses is dropped; the cached items still open', async () => {
+  const { server, d, page } = setup();
+  await signIn(page());
+  server.state.badRefresh = true;
+  d.time += SYNC_MAX_AGE_MS + 1000;
+  const p = page();
+  assert.equal(await p.init(), true);
+  await assert.rejects(p.sync(), { code: 'vault.session_expired' });
+  assert.equal(p.items.length, 3);
+  assert.equal(d.localStorage.getItem(KEY_TOKEN), null);
+});
+
+test('no cache and no way to sync: the page stays locked and says why', async () => {
+  const { d, page } = setup();
+  await signIn(page());
+  d.cacheStore.m.clear();
+  d.localStorage.removeItem(KEY_TOKEN);
+  const p = page();
+  assert.equal(await p.init(), false);
+  assert.equal(p.unlocked, false);
+  assert.equal(p.lastError.code, 'vault.session_expired');
+});
+
+test('forget this device deletes the session, the token, the e-mail, the cache and the device key', async () => {
+  const { d, page } = setup();
+  const s = page();
+  await signIn(s);
+  await s.enablePin('4711');
+  await s.forgetDevice();
+  assert.equal(d.localStorage.all(), '');
+  assert.equal(d.sessionStorage.all(), '');
+  assert.equal(d.cacheStore.m.size, 0);
+  assert.equal(d.keyStore.m.size, 0);
+  assert.equal(await page().init(), false);
+});
+
+test('another account on the same device: its first page drops the cache and the entries of the first', async () => {
+  const { d, page } = setup();
+  await signIn(page());
+  const other = page();
+  await other.lock.useAccount('someone-else@example.com');
+  d.localStorage.setItem(KEY_EMAIL, 'someone-else@example.com');
+  const p = page();
+  assert.equal(await p.init(), false);
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+  assert.equal(d.localStorage.getItem(KEY_TOKEN), null, 'a token of another account is dropped when read');
+});
+
+test('matches and the two-factor code of an item', async () => {
+  const { page } = setup();
+  const s = page();
+  await signIn(s);
+  const hits = s.matches({ host: '192.0.2.10', port: 3389, protocol: 'rdp', user: 'admin' });
+  assert.deepEqual(hits.map((h) => h.item.name), ['Office PC']);
+  assert.deepEqual(s.matches({ host: '192.0.2.99', port: 3389, protocol: 'rdp' }), []);
+  assert.equal(s.matches({ host: '192.0.2.99', protocol: 'rdp' }, hits[0].item.id)[0].remembered, true);
+  const t = await s.totp(hits[0].item);
+  assert.match(t.code, /^\d{6}$/); assert.ok(t.secondsLeft >= 1 && t.secondsLeft <= 30);
+  assert.equal(await s.totp(s.items.find((i) => i.name === 'Mail')), null);
+});
+
+test('touch past the lock time locks; msUntilLock counts down', async () => {
+  const { d, page } = setup();
+  const s = page();
+  await signIn(s);
+  assert.equal(s.msUntilLock(), 15 * MIN);
+  d.time += 5 * MIN;
+  assert.equal(s.msUntilLock(), 10 * MIN);
+  assert.equal(s.touch(), true);
+  assert.equal(s.msUntilLock(), 15 * MIN);
+  d.time += 16 * MIN;
+  assert.equal(s.touch(), false);
+  assert.equal(s.unlocked, false);
+});

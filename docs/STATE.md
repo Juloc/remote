@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: slice D (key login, touch, files, programs). Branch `claude/project-thread-7sqg6w`, nothing pushed.
+Last update: vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## What exists
 
@@ -37,3 +37,38 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Work halted on the owner's word. PR #2 (branch `claude/project-thread-7sqg6w` -> `dev`) holds slices A to D.
 - CI on the PR's head (5e2ed13) was red on two timing tests (`SshRelayTests.Limits_apply_per_user...`, `ClipboardTransferTests.A_cancelled_transfer...`). Commit 602a1be fixes them in the tests (answer the close handshake, longer bounds, a lock on the shared list); local full run 1772 passed twice. Not pushed yet.
 - Next when work resumes: push, watch CI, then a real check on the dev machine (Docker, real RDP/VNC/SSH, phone).
+
+## Vault step 1 (Vaultwarden in the browser, no UI yet)
+
+- Browser modules in `src/Remote/Pages/Vault/` (decisions 7 and 8): `kdf.js` (PBKDF2, Argon2id through the vendored hash-wasm, login hash, stretched key), `encstring.js` (EncString type 2), `api.js` (prelogin, login with the typed 2FA answer, refresh, sync), `vault.js` (unlock, logins and notes, `lock()`), `totp.js`, `match.js` (which items fit a connection). No DOM, no server code, no settings, no page yet.
+- Tests: `node --test "tests/frontend/**/*.test.mjs"` (node 22 needs the glob; the plain directory form does not work). Vectors from the Bitwarden SDK (PBKDF2, Argon2id, stretched key), RFC 6238, RFC 5869, the Argon2 project; the rest is built with `node:crypto`.
+- Open for the next steps: the page policy blocks WASM and `connect-src` to the Vaultwarden (base change asked separately); Vaultwarden must allow the app's origin (CORS); organisation items (`orgs`), card/identity items and the new blob format are skipped and listed in `vault.skipped`; the modules are not yet linked from any page (`h.Use`); the public-suffix list is replaced by a small rule in `match.js`; nothing was run against a real Vaultwarden.
+
+## Vault step 2 (lock and unlock, no UI yet)
+
+- `Pages/Vault/devicekey.js` (the non-extractable AES-GCM device key in IndexedDB, `wrap`/`unwrap`, `forget`), `lock.js` (`VaultLock`: session across page loads with an idle lock time of 1, 15, 60 minutes, "browser" or "never"; PIN; biometric through WebAuthn PRF; restart rule; wipe on another account) and two small additions to `vault.js` (`unlock(..., { onRawKey })` and `unlockWithUserKey(raw)`). Decision 9. No DOM, no server code, no settings page yet; nothing links the modules from a page.
+- Tests: `devicekey.test.mjs`, `lock.test.mjs`, one more in `vault.test.mjs` (same command as step 1). Storage, clock, key store and the passkey are fakes; the PRF fake derives its bytes from a device secret and the salt, as an authenticator does.
+- Not verified, assumed: the real WebAuthn PRF behaviour (which browsers and authenticators return `prf.enabled` and a result on `create()` or only on `get()`, and that the same salt gives the same bytes), the real IndexedDB storage of a `CryptoKey` (`idbKeyStore` is not run in node), `sessionStorage` per tab (a new tab may need the master password), and two tabs creating the device key at the same moment (the last one wins, the other sees a locked vault). The PIN counter lives in the entry; it stops a person at the keyboard, not script on the page.
+- Open: a key rotation of the account (new account key) is not detected; the entries of the old key would open a vault whose items then fail to decrypt (listed in `vault.skipped`). A master password change keeps the key and is fine. The modules `devicekey.js` and `lock.js` need unique file names across `Pages/` (they are).
+
+
+## Base copy 2.0.0-dev.49 and vault step 3 (server side, no UI of the vault yet)
+
+- The copy of the base is 2.0.0-dev.49 (taken from the base's `dev` with `sync-base.sh --head`, as no tag of a dev release exists). Nothing in the app had to change for it. The whole test project (1772 passed, 101 skipped for real RDP/VNC/SSH hosts and the H.264 library) and the 63 node tests were green on it.
+- `remote.vault.address` (`Data/Vault/VaultSettingRules.cs`, decision 10): the Vaultwarden's https origin, empty = vault off, edited on `/settings/remote` in a second card "Vault" under the same Save. `Logic/Vault/VaultAddress.cs` holds it in memory for `BaseAppOptions.ConnectSources`; `AllowWasm = true`. Every page of the app now carries `'wasm-unsafe-eval'` and, when set, `connect-src 'self' <origin>`. This closes the base asks of decisions 7 and 8 on the server side.
+- Tests: `tests/Remote.Tests/Vault/VaultAddressTests.cs` (the rule, the policy of a page with and without an address, saving the page, a wrong address at its field).
+- Not verified: the page in a browser (375 px and wide, light and dark, with and without script); a real Vaultwarden and its CORS; the walkthrough and Docker.
+
+## Vault step 3 (the interface)
+- A "Tresor" button in the toolbar of the session page and of the terminal, only when `remote.vault.address` is set (`data-vault`, `data-host`, `data-port`, `data-vault-item` on the page root). Popover of 360 px: locked (e-mail per device, master password, 2FA code, PIN, fingerprint), suggestions ("Passend zu <host>", the remembered item first), all entries (search, chips), detail (fields, TOTP with seconds, hidden fields masked, "Für <Verbindung> merken"), right-click and ⋯ menu. Main action types the password and copies the 2FA code with a toast. Editing is a disabled pencil.
+- Files: `Pages/Vault/vault-session.js` (login, cache, tokens), `vault-ui.js`, `vault-device.js` (card "Tresor auf diesem Gerät" on `/settings`, needs script), `vault-type.js` (the typed text), `vault-i18n.js`, `vault-icons.js`, `VaultTexts.cs`; `Sessions/stream.js` `typeText`; the RDP encoder `RdpClient.FastPathInput/SlowPathInput/UnicodeEvent`. Decision 11.
+- Tests: `node --test "tests/frontend/**/*.test.mjs"` (78), `Engine/Stream/TypedTextTests`, `Connections/ConnectionBookTests` (vault item), `Vault/VaultItemTests` (two people). Full C# run: 1804 passed, 102 skipped (no libopenh264), 0 failed.
+- Looked at running (TEST-02): `tests/Remote.Tests/Dev/VaultShotHost.cs` (app on a port, DEV ONLY), `tests/frontend/vault/dev-server.mjs` (fake Vaultwarden, https) and `shots.mjs` (Playwright, 1440x900 light plus 375 px): pictures in `design/bilder/remote-vault/`. The session page there has no picture (no RDP host), so the success toast was shot with the page's "connected" answer faked; the typed text `p^4´`~äÖß€` arrived intact at the target.
+- Not verified: a real Vaultwarden (CORS, 2FA providers, organisations), a real RDP/VNC/SSH host (and xrdp with Unicode events), WebAuthn PRF, IndexedDB across tabs, the pages without script, dark mode, Docker and the walkthrough (`base/tools/check.sh` was not run).
+- Open: setting a PIN or fingerprint is possible only while the vault is open on this device; editing items; automatic clipboard clearing; a "keyboard" icon in the base kit (drawn here, to be asked from the base).
+
+## Vault step 4 (the phone)
+- On a phone (<= 600 px or a coarse pointer) the vault is one row of 32 px pills over the picture, on the soft keyboard (`visualViewport`) or on the lower edge of the picture; tap = type password and copy the 2FA code, long press = menu (type user, copy user, copy password, copy 2FA, view, edit disabled); search pill, view and unlock (PIN pad, fingerprint key, master password) are bottom sheets; the row folds away and comes back from the "Vault" button. Terminal: the row comes up by itself at a password question (`looksLikePasswordPrompt`, tests) and goes after typing. Decision 12.
+- Files: `Pages/Vault/vault-phone.js` (the row), `vault-phone-logic.js` (pure: phone test, row position, prompt detection, PIN digits), the sheets and the pad in `vault-ui.js`, `TerminalView.cursorLine` + `onOutput`, CSS and texts `vt.p_*`. Also fixed: the switch row of the PC detail (A5), the terminal key bar that the `.rs-stage > div` rule stretched over the whole stage on touch, the missing `err.connections.vault_item` texts.
+- Tests: node 86 (8 new: `phone.test.mjs`), whole C# project 1804 passed, 102 skipped, 0 failed; `check-app.sh --head` clean. Pictures: `tests/frontend/vault/shots-phone.mjs` (Pixel 7, dark), `design/bilder/remote-vault/h-*.png`.
+- Not verified: a real soft keyboard (the visual viewport is faked and the keyboard drawn in the pictures), a real touch long press and haptics, iOS (visualViewport and keyboard behaviour), the terminal text in a picture (xterm paints nothing in headless Chromium here; the buffer holds it and the detection ran), a real password prompt from a real host, a tablet with a coarse pointer, the pages without script, light mode on the phone, Docker, `base/tools/check.sh` (needs Docker and a stable base tag).

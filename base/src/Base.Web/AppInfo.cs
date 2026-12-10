@@ -137,6 +137,20 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool Embeddable { get; init; }
 
     /// <summary>
+    /// The app runs vendored WebAssembly in the browser (an Argon2 library, say, also inside a Web Worker its own server serves): every answer of the app then has <c>script-src 'self' 'wasm-unsafe-eval'</c> (SEC-02, decision 450). Nothing else changes: never
+    /// <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>. A worker's script gets the policy of ITS answer, so this is the app's, not a page's. Off by default.
+    /// </summary>
+    public bool AllowWasm { get; init; }
+
+    /// <summary>
+    /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
+    /// holds in memory (cached from its settings), never one that does I/O. Each entry goes through <see cref="Base.Service.SecurityHeaders.ConnectOrigin"/>: an absolute <c>https</c> origin (a single <c>/</c> after it is fine), no user, no path, query or fragment,
+    /// no wildcard; written lower case, the default port left out, an international host in punycode. What is not such an origin is dropped, none twice, at most <see cref="Base.Service.SecurityHeaders.MaxConnectOrigins"/> (10). The function is the app's own code
+    /// and never a request value; if it throws, the answer has no extra origin (fail closed; logged once). Null (the default): <c>connect-src 'self'</c>.
+    /// </summary>
+    public Func<IServiceProvider, IReadOnlyList<string>>? ConnectSources { get; init; }
+
+    /// <summary>
     /// The app offers to connect other apps to itself (CONTRACT-03, the granting half of the connect protocol): an app of the family asks at <c>GET /connect</c>, an administrator allows it there (with a fresh proof), and the asking app's server fetches its
     /// key with a one-time code. The scopes are the app's own, declared once here, each with the text the consent page shows. Null (the default): <c>/connect</c> and <c>/api/connect/…</c> are not mapped at all, and a request to them is a 404.
     /// The key an app gets is checked by the app's own doors with <see cref="ConnectedApps"/> (SEC-07).
