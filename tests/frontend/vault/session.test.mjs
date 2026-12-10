@@ -74,7 +74,7 @@ test('lock drops memory and the session; PIN unlock opens from the cache without
   const { server, d, page } = setup();
   const s = page();
   await signIn(s);
-  await s.enablePin('4711');
+  await s.enablePin('471182');
   s.lockNow();
   assert.equal(s.unlocked, false); assert.deepEqual(s.items, []);
   assert.equal(d.localStorage.getItem(KEY_SESSION), null);
@@ -83,7 +83,7 @@ test('lock drops memory and the session; PIN unlock opens from the cache without
   assert.equal(await p.init(), false);
   assert.equal(p.pinAvailable(), true);
   await assert.rejects(p.unlockWithPin('0000'), { code: 'vault.pin_wrong' });
-  await p.unlockWithPin('4711');
+  await p.unlockWithPin('471182');
   assert.equal(p.items.length, 3);
   assert.equal(server.state.syncs, before.syncs, 'no sync for a fresh cache');
   assert.equal(server.state.logins, before.logins);
@@ -140,7 +140,7 @@ test('forget this device deletes the session, the token, the e-mail, the cache a
   const { d, page } = setup();
   const s = page();
   await signIn(s);
-  await s.enablePin('4711');
+  await s.enablePin('471182');
   await s.forgetDevice();
   assert.equal(d.localStorage.all(), '');
   assert.equal(d.sessionStorage.all(), '');
@@ -253,7 +253,7 @@ test('the same e-mail at another server: its first page drops the token, the PIN
   const { d, page } = setup();
   const s = page();
   await signIn(s);
-  await s.enablePin('4711');
+  await s.enablePin('471182');
   assert.notEqual(d.localStorage.getItem(KEY_TOKEN), null);
   const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', deps: { ...d } });
   assert.equal(await other.init(), false);

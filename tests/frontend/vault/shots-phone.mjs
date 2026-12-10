@@ -12,7 +12,7 @@ const pw = require(execSync('npm root -g').toString().trim() + '/playwright');
 const host = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const OUT = process.argv[3];
 const base = `http://127.0.0.1:${host.port}`;
-const EMAIL = 'konto@example.com', PASSWORD = 'throwaway master password', PIN = '2468'; // throwaway values of the fake server
+const EMAIL = 'konto@example.com', PASSWORD = 'throwaway master password', PIN = '246813'; // throwaway values of the fake server
 
 const browser = await pw.chromium.launch();
 const log = (...a) => console.log(...a);

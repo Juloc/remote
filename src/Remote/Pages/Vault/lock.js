@@ -11,7 +11,7 @@
  *    (`remote.vault.session`), bei der Sperrzeit "browser" in sessionStorage. `until` = jetzt + Sperrzeit, null bei
  *    "browser" und "never". `resume()` beim Laden einer Seite packt aus, wenn nicht abgelaufen; `touch()` schiebt
  *    `until` bei jeder Benutzung vor (Leerlauf). `lockNow()` loescht die Sitzung.
- *  - PIN (4 bis 8 Ziffern): PBKDF2-SHA256 (600000 Runden, eigenes Salz) -> AES-GCM-Schluessel, der den vom
+ *  - PIN (neu 6 bis 8 Ziffern; aeltere mit 4 oder 5 Ziffern gehen weiter, bis sie geaendert werden): PBKDF2-SHA256 (600000 Runden, eigenes Salz) -> AES-GCM-Schluessel, der den vom
  *    Geraeteschluessel verpackten Kontoschluessel nochmals verpackt (doppelt: die PIN allein nutzt ausserhalb dieses
  *    Geraets nichts). 5 falsche PINs loeschen den Eintrag; dann gilt wieder nur das Master-Passwort. Der Zaehler steht
  *    im Eintrag; er schuetzt gegen jemanden an der Tastatur, nicht gegen Skript auf der Seite (das hat den Geraeteschluessel).
@@ -41,6 +41,9 @@ export const KEY_KDF = 'remote.vault.kdf';
 export const LOCK_TIMES = [1, 15, 60, 'browser', 'never'];
 export const DEFAULT_LOCK_TIME = 15;
 export const PIN_TRIES = 5;
+/** Laenge einer neuen PIN. Eine PIN ist eine Bequemlichkeitssperre gegen Leute ohne Entwicklerwerkzeug, keine Mauer gegen Skript auf der Seite (Entscheidung 9); 6 Ziffern machen das Raten ohne Netz langsamer. */
+export const PIN_MIN = 6;
+export const PIN_MAX = 8;
 export const PIN_ITERATIONS = 600000;
 const PRF_INFO = 'remote.vault.prf';
 
@@ -290,7 +293,7 @@ export class VaultLock {
 
   /** PIN einrichten; der Tresor muss offen sein (Sitzung da). */
   async enablePin(pin) {
-    if (typeof pin !== 'string' || !/^\d{4,8}$/.test(pin)) throw new VaultError('vault.pin_invalid');
+    if (typeof pin !== 'string' || !new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`).test(pin)) throw new VaultError('vault.pin_invalid');   // only a NEW PIN is checked: unlockWithPin takes older 4 and 5 digit ones
     const raw = await this.#sessionRaw();
     try {
       const salt = this.#random(16);

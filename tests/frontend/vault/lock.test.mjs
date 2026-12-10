@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, createCipheriv, pbkdf2Sync } from 'node:crypto';
 import { Vault } from '../../../src/Remote/Pages/Vault/vault.js';
 import { VaultLock, KEY_SESSION, KEY_PIN, KEY_BIO, KEY_STARTED, KEY_KDF } from '../../../src/Remote/Pages/Vault/lock.js';
 import { DeviceKey } from '../../../src/Remote/Pages/Vault/devicekey.js';
@@ -156,7 +156,7 @@ test('lockNow clears the session and the vault; PIN stays', async () => {
   const d = device();
   const { vault, lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   lock.lockNow();
   assert.equal(vault.unlocked, false);
   assert.equal(d.localStorage.getItem(KEY_SESSION), null);
@@ -170,9 +170,10 @@ test('PIN: right PIN unlocks and opens a session; wrong PIN counts down; the 5th
   let { lock } = await page(d, acc);
   await unlockPw(lock, acc);
   await assert.rejects(lock.enablePin('12'), { code: 'vault.pin_invalid' });
+  for (const short of ['1234', '12345', '4711']) await assert.rejects(lock.enablePin(short), { code: 'vault.pin_invalid' }, short);
   await assert.rejects(lock.enablePin('12ab'), { code: 'vault.pin_invalid' });
   await assert.rejects(lock.enablePin('123456789'), { code: 'vault.pin_invalid' });
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   assert.deepEqual(lock.settings(), { timeoutMinutes: 15, pin: true, biometric: false });
   lock.lockNow();
 
@@ -183,7 +184,7 @@ test('PIN: right PIN unlocks and opens a session; wrong PIN counts down; the 5th
   assert.equal(err.code, 'vault.pin_wrong');
   assert.equal(err.triesLeft, 4);
   await wrong(lock); // 3 left
-  await lock.unlockWithPin('4711'); // success resets the count
+  await lock.unlockWithPin('471182'); // success resets the count
   assert.equal(vault.unlocked, true);
   assert.notEqual(d.localStorage.getItem(KEY_SESSION), null);
   assert.equal(JSON.parse(d.localStorage.getItem(KEY_PIN)).tries, 0);
@@ -193,7 +194,7 @@ test('PIN: right PIN unlocks and opens a session; wrong PIN counts down; the 5th
   for (let i = 4; i >= 1; i--) assert.equal((await lock.unlockWithPin('1111').catch((e) => e)).triesLeft, i);
   await assert.rejects(lock.unlockWithPin('1111'), { code: 'vault.pin_reset' });
   assert.equal(d.localStorage.getItem(KEY_PIN), null);
-  await assert.rejects(lock.unlockWithPin('4711'), { code: 'vault.pin_missing' }); // even the right one is too late
+  await assert.rejects(lock.unlockWithPin('471182'), { code: 'vault.pin_missing' }); // even the right one is too late
   assert.equal(vault.unlocked, false);
 });
 
@@ -220,7 +221,7 @@ test('a PIN entry is useless with another device key (or none): the entry is del
   const d = device();
   let { lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   // same storage, but another browser profile's key store
   const other = { ...d, keyStore: newKeyStore() };
   other.now = d.now;
@@ -228,7 +229,7 @@ test('a PIN entry is useless with another device key (or none): the entry is del
   assert.equal(await p.lock.resume(), false); // the session cannot be read either
   assert.equal(d.localStorage.getItem(KEY_SESSION), null);
   const p2 = await page({ ...other, keyStore: await keyStoreWithKey() }, acc);
-  await assert.rejects(p2.lock.unlockWithPin('4711'), { code: 'vault.pin_reset' });
+  await assert.rejects(p2.lock.unlockWithPin('471182'), { code: 'vault.pin_reset' });
   assert.equal(d.localStorage.getItem(KEY_PIN), null);
 });
 
@@ -237,7 +238,7 @@ test('after a restart PIN needs the master password first, unless the lock time 
   const d = device();
   let { lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   await lock.enableBiometric();
   lock.lockNow();
 
@@ -245,14 +246,14 @@ test('after a restart PIN needs the master password first, unless the lock time 
   let p = await page(d, acc);
   assert.equal(p.lock.pinAvailable(), false);
   assert.equal(p.lock.biometricAvailable(), false);
-  await assert.rejects(p.lock.unlockWithPin('4711'), { code: 'vault.master_first' });
+  await assert.rejects(p.lock.unlockWithPin('471182'), { code: 'vault.master_first' });
   await assert.rejects(p.lock.unlockWithBiometric(), { code: 'vault.master_first' });
   assert.equal(JSON.parse(d.localStorage.getItem(KEY_PIN)).tries, 0); // a refused try is not counted
 
   await unlockPw(p.lock, acc); // master password: marker is written
   p.lock.lockNow();
   assert.equal(p.lock.pinAvailable(), true);
-  await p.lock.unlockWithPin('4711');
+  await p.lock.unlockWithPin('471182');
   assert.equal(p.vault.unlocked, true);
 
   // 'never': no restart rule
@@ -331,11 +332,11 @@ test('PIN and biometric can only be set up while the vault is open', async () =>
   const acc = makeAccount();
   const d = device();
   const { lock } = await page(d, acc);
-  await assert.rejects(lock.enablePin('4711'), { code: 'vault.locked' });
+  await assert.rejects(lock.enablePin('471182'), { code: 'vault.locked' });
   await assert.rejects(lock.enableBiometric(), { code: 'vault.locked' });
   await unlockPw(lock, acc);
   lock.lockNow();
-  await assert.rejects(lock.enablePin('4711'), { code: 'vault.locked' });
+  await assert.rejects(lock.enablePin('471182'), { code: 'vault.locked' });
 });
 
 test('entries of another account are wiped (session, PIN, biometric)', async () => {
@@ -343,7 +344,7 @@ test('entries of another account are wiped (session, PIN, biometric)', async () 
   const d = device();
   const { lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   await lock.enableBiometric();
   assert.notEqual(d.localStorage.getItem(KEY_SESSION), null);
 
@@ -362,7 +363,7 @@ test('entries of another account are wiped (session, PIN, biometric)', async () 
 test('a lock without an account refuses everything', async () => {
   const lock = new VaultLock(new Vault(), device());
   await assert.rejects(lock.resume(), { code: 'vault.account_missing' });
-  await assert.rejects(lock.unlockWithPin('4711'), { code: 'vault.account_missing' });
+  await assert.rejects(lock.unlockWithPin('471182'), { code: 'vault.account_missing' });
 });
 
 test('nothing in any storage contains the raw key (base64, url-safe base64, hex)', async () => {
@@ -370,7 +371,7 @@ test('nothing in any storage contains the raw key (base64, url-safe base64, hex)
   const d = device();
   const { lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   await lock.enableBiometric();
   await lock.setLockTime(60);
   const raw = Buffer.concat([acc.userEnc, acc.userMac]);
@@ -392,7 +393,7 @@ test('forgetDevice deletes the device key and everything wrapped with it', async
   const d = device();
   const { vault, lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   await lock.forgetDevice();
   assert.equal(vault.unlocked, false);
   assert.equal(d.keyStore.m.size, 0);
@@ -435,7 +436,7 @@ test('entries are bound to the server too: the same e-mail at another origin wip
   const d = device();
   const { lock } = await page(d, acc);
   await unlockPw(lock, acc);
-  await lock.enablePin('4711');
+  await lock.enablePin('471182');
   await lock.enableBiometric();
   lock.rememberKdf({ kdf: 0, iterations: 100000 });
   const keys = [KEY_SESSION, KEY_PIN, KEY_BIO, KEY_KDF];
@@ -462,4 +463,30 @@ test('entries are bound to the server too: the same e-mail at another origin wip
   const p2 = await page(d2, acc);
   assert.equal(d2.localStorage.getItem(KEY_SESSION), null);
   assert.equal(await p2.lock.resume(), false);
+});
+
+test('a PIN of 4 or 5 digits set before the minimum of 6 keeps working until it is changed', async () => {
+  const acc = makeAccount();
+  const d = device();
+  let { lock } = await page(d, acc);
+  await unlockPw(lock, acc);
+  // an entry as the older version wrote it: the PIN key (PBKDF2, 1000 rounds in the tests) wraps the device-wrapped account key
+  const inner = await new DeviceKey(d).wrap(Buffer.concat([acc.userEnc, acc.userMac]));
+  const salt = randomBytes(16), iv = randomBytes(12);
+  const key = pbkdf2Sync(Buffer.from('4711'), salt, 1000, 32, 'sha256');
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(Buffer.from(inner)), c.final(), c.getAuthTag()]);
+  d.localStorage.setItem(KEY_PIN, JSON.stringify({ v: 1, acct: JSON.parse(d.localStorage.getItem(KEY_SESSION)).acct, salt: salt.toString('base64'), wrapped: Buffer.concat([iv, ct]).toString('base64'), tries: 0 }));
+  lock.lockNow();
+  let p = await page(d, acc);
+  d.sessionStorage.setItem(KEY_STARTED, '1');
+  await p.lock.unlockWithPin('4711');
+  assert.equal(p.vault.unlocked, true);
+  // changing it needs 6 digits
+  await assert.rejects(p.lock.enablePin('4711'), { code: 'vault.pin_invalid' });
+  await p.lock.enablePin('471182');
+  p.lock.lockNow();
+  p = await page(d, acc);
+  await p.lock.unlockWithPin('471182');
+  assert.equal(p.vault.unlocked, true);
 });

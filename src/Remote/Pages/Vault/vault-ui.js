@@ -230,7 +230,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     else pad.append(el('span'));
     key('0', '', () => press('0'));
     const back = key('', '', () => press('back'), vt('p_delete')); back.append(icon('backspace'));
-    const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'button'; go.disabled = state.busy || pinBuf.length < 4;
+    const go = el('button', 'vt-btn vt-primary', state.busy ? vt('unlocking') : vt('unlock')); go.type = 'button'; go.disabled = state.busy || pinBuf.length < 4;      // 4: PINs set before 6 digits were required still work
     go.addEventListener('click', () => submitPin());
     box.append(dots, err, pad, go, link(vt('use_master'), () => { state.mode = 'master'; state.error = ''; pinBuf = ''; rerender(); pop.querySelector('input')?.focus(); }));
     pop.onkeydown = (e) => {                                                   // a keyboard with the sheet: digits, backspace, enter
