@@ -4,7 +4,7 @@
  * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
  * ===================================================================== */
 import { t, tk } from './i18n.js';
-import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid } from './session-core.js';
+import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
@@ -55,11 +55,25 @@ function RemoteSession(rootEl) {
   if (coarse) frame.button(t('rs.js.touch'), () => touch.openSettings(), { icon: 'hand' });
   frame.button(t('rs.js.clipboard'), toggleClipboard, { icon: 'clipboard' });
   frame.button(t('rs.js.resolution'), toggleResolution, { icon: 'monitor' });
+  if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
   frame.button(t('rs.js.quality') + ': ' + qualityOf(quality).label, (e) => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); e.currentTarget.textContent = t('rs.js.quality') + ': ' + qualityOf(quality).label; });
   soundBtn = frame.button(t('rs.js.sound'), toggleSound, { icon: 'volume', pressed: false });
   frame.button(t('rs.js.status'), (e) => { const on = frame.status.hidden; status.show(on); e.currentTarget.setAttribute('aria-pressed', String(on)); }, { pressed: false });
   if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); }, { icon: 'maximize' });
   frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
+
+  /* ---------- the vault (Vaultwarden): the button, the popover, typing a password into this session without dead keys ---------- */
+  function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
+  async function mountTheVault(button) {
+    const d = rootEl.dataset;
+    const { mountVault } = await import('./vault-ui.js');
+    mountVault({
+      root: rootEl, button,
+      config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: spec.kind, user: spec.user, itemId: d.vaultItem || '', name: spec.name },
+      target: { connected: () => !!client && client.connected, type: async (text) => !!client && client.connected && (await client.typeText(text)), focus: () => frame.stage.focus() },
+      remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
+    });
+  }
 
   /* ---------- keys, clipboard, resolution, sound ---------- */
   function chord(text) {

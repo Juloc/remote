@@ -101,3 +101,89 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs-xfer[hidden] { display: none; }
 .rs-xfer-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-list { margin: 0 0 var(--s3); padding-left: var(--s4); font-size: var(--text-s); word-break: break-all; }
+
+/* ---- the vault in the session pages (vault-ui.js) and the settings of this device (vault-device.js): only tokens of the base, no colour values; spacing in the steps of the base ---- */
+.vt-button { display: inline-flex; align-items: center; gap: var(--s1); }
+.vt-button .icon { width: 16px; height: 16px; }
+.vt-button.open { background: var(--accent); color: var(--on-accent); }
+.vt-badge { min-width: 18px; height: 18px; padding: 0 var(--s1); border-radius: var(--r-full); background: var(--screen-ink); color: var(--screen-bg); font-size: var(--text-label); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.vt-badge[hidden] { display: none; }
+.vt-pop { position: absolute; z-index: 30; width: min(360px, calc(100% - var(--s4))); display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2); overflow: hidden; background: var(--lifted); color: var(--text); border-radius: var(--r-m); box-shadow: var(--shadow-float); font-size: var(--text-s); }
+.vt-pop button, .vt-pop input { font: inherit; }
+.vt-form { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); }
+.vt-title { margin: 0; font-size: var(--text-m); font-weight: 600; }
+.vt-sub, .vt-hint { margin: 0; color: var(--text-2); font-size: var(--text-s); overflow-wrap: anywhere; }
+.vt-hint.wide { flex-basis: 100%; font-size: var(--text-xs); }
+.vt-field { display: flex; flex-direction: column; gap: var(--s1); font-weight: 500; }
+.vt-field input, .vt-search input, .vt-dialog input[type="password"] { height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-field); background: var(--field); color: var(--text); font-weight: 400; outline: 0; min-width: 0; }
+.vt-field input:focus-visible, .vt-search input:focus-visible, .vt-dialog input:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.vt-err { margin: 0; color: var(--danger); font-size: var(--text-s); }
+.vt-err:empty { display: none; }
+.vt-btn { height: var(--control-h); padding: 0 var(--s4); border: 0; border-radius: var(--r-btn); background: var(--surface-2); color: var(--text); font-weight: 500; cursor: pointer; }
+.vt-btn:hover { background: var(--surface-3); }
+.vt-btn.vt-primary { background: var(--accent); color: var(--on-accent); }
+.vt-btn:disabled { opacity: .6; cursor: default; }
+.vt-link { border: 0; background: none; color: var(--text); text-align: center; text-decoration: underline; cursor: pointer; padding: var(--s1); }
+.vt-search { display: flex; align-items: center; gap: var(--s2); padding-inline: var(--s3); height: 36px; border-radius: var(--r-field); background: var(--field); color: var(--text-2); }
+.vt-search input { flex: 1; height: 100%; padding: 0; background: none; box-shadow: none !important; }
+.vt-label { padding: var(--s2) var(--s3) 0; color: var(--text-2); font-size: var(--text-xs); }
+.vt-rows { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.vt-empty { margin: 0; padding: var(--s3); color: var(--text-2); }
+.vt-row { display: flex; align-items: center; gap: var(--s1); flex: none; height: 48px; padding: 0 var(--s1) 0 var(--s3); border-radius: var(--r-s); }
+.vt-row.slim { height: 40px; padding-left: var(--s2); }
+.vt-row:hover, .vt-row:focus-within, .vt-row.remembered { background: var(--surface-1); }
+.vt-row-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: var(--s3); border: 0; background: none; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.vt-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vt-row.slim .vt-row-text { flex-direction: row; align-items: baseline; gap: var(--s2); }
+.vt-name { font-weight: 600; font-size: var(--text-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-row.slim .vt-name { flex: none; max-width: 60%; }
+.vt-user { color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-tile { flex: none; width: 28px; height: 28px; border-radius: calc(7px * var(--r-k)); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-3); color: var(--text); font-weight: 600; font-size: var(--text-s); }
+.vt-row.slim .vt-tile { width: 24px; height: 24px; font-size: var(--text-xs); }
+.vt-tile.dark { background: var(--text); color: var(--bg); }
+.vt-ib { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: calc(8px * var(--r-k)); background: none; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.vt-ib:hover, .vt-ib:focus-visible { background: var(--surface-2); color: var(--text); }
+.vt-ib .icon { width: 18px; height: 18px; }
+.vt-ib.off { opacity: .45; cursor: default; }
+.vt-row.slim .vt-ib { width: 28px; height: 28px; visibility: hidden; }
+.vt-row.slim:hover .vt-ib, .vt-row.slim:focus-within .vt-ib { visibility: visible; }
+.vt-chips { display: flex; gap: var(--s2); padding: 0 var(--s1); flex-wrap: wrap; }
+.vt-chip { height: 28px; padding: 0 var(--s3); border: 0; border-radius: var(--r-full); background: var(--surface-2); color: var(--text); font-size: var(--text-xs); cursor: pointer; }
+.vt-chip.on { background: var(--text); color: var(--bg); }
+.vt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) 0 var(--s3); }
+.vt-foot .vt-lockin { margin-left: auto; color: var(--text-2); font-size: var(--text-xs); }
+.vt-linkb { display: inline-flex; align-items: center; gap: var(--s1); padding: 0; border: 0; background: none; color: var(--text); font-weight: 500; cursor: pointer; }
+.vt-linkb .icon { width: 16px; height: 16px; }
+.vt-head { display: flex; align-items: center; gap: var(--s2); }
+.vt-headname { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-fields { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; border-radius: var(--r-s); }
+.vt-field-row { display: flex; align-items: center; gap: var(--s1); min-height: 44px; padding: var(--s1) var(--s1) var(--s1) var(--s3); }
+.vt-field-row:nth-child(even) { background: var(--surface-1); }
+.vt-field-body { flex: 1; min-width: 0; }
+.vt-field-label { color: var(--text-2); font-size: var(--text-label); }
+.vt-field-value { overflow-wrap: anywhere; }
+.vt-field-value.mono { font-family: var(--font-mono); font-size: var(--text-s); }
+.vt-notes { padding: var(--s1) var(--s3); }
+.vt-notes-text { white-space: pre-line; overflow-wrap: anywhere; }
+.vt-remember { padding: var(--s1) var(--s3) var(--s2); }
+.vt-menu { z-index: 50; }
+.menu-item.off { opacity: .5; cursor: default; }
+.vt-toasts { position: absolute; left: 0; right: 0; bottom: var(--s6); z-index: 40; display: flex; justify-content: center; padding-inline: var(--s3); pointer-events: none; }
+.vt-toast { width: auto; max-width: 100%; gap: var(--s3); }
+.vt-toast-line { font-weight: 500; }
+.vt-toast-sub { font-size: var(--text-xs); opacity: .75; }
+.vt-toast-code { font-family: var(--font-mono); font-size: var(--text-l); letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.vt-toast .vt-ib { color: inherit; }
+.vt-toast .vt-ib:hover, .vt-toast .vt-ib:focus-visible { background: color-mix(in oklab, var(--bg) 16%, transparent); color: inherit; }
+/* the card of this device on /settings: it needs script, so without it only the sentence says so */
+.vt-device[hidden], .vt-needs-script[hidden] { display: none; }
+.vt-device { display: flex; flex-direction: column; gap: var(--s4); }
+.vt-device-row { display: flex; flex-direction: column; gap: var(--s2); }
+.vt-device .field-label { font-weight: 500; }
+.vt-state { margin: 0; color: var(--text-2); }
+.vt-dialog { width: min(96vw, 24rem); padding: var(--s4); border: 0; border-radius: var(--r-card); background: var(--lifted); color: var(--text); }
+.vt-dialog::backdrop { background: var(--scrim); }
+.vt-dialog form { display: flex; flex-direction: column; gap: var(--s3); }
+.vt-dialog h2 { margin: 0; font-size: var(--text-m); }
+.vt-actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 640px) { .vt-pop { right: var(--s2) !important; } }

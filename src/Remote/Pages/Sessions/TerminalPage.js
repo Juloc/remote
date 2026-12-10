@@ -4,7 +4,7 @@
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
 import { t } from './i18n.js';
-import { el, readSpec, buildFrame, loginForm, newSid } from './session-core.js';
+import { el, readSpec, buildFrame, loginForm, newSid, door } from './session-core.js';
 import { TerminalView } from './terminal.js';
 import { TerminalBar } from './terminal-input.js';
 import { readDeviceText } from './clipperm.js';
@@ -26,8 +26,22 @@ function TerminalSession(rootEl) {
   frame.button(t('rs.js.search'), () => { if (view) view.openSearch(); }, { icon: 'search' });
   frame.button('A−', () => { if (view) view.zoom(-1); });
   frame.button('A+', () => { if (view) view.zoom(1); });
+  if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
   if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); }, { icon: 'maximize' });
   frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
+
+  /** The vault (Vaultwarden): the button and the popover; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
+  function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
+  async function mountTheVault(button) {
+    const d = rootEl.dataset;
+    const { mountVault } = await import('./vault-ui.js');
+    mountVault({
+      root: rootEl, button,
+      config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
+      target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; }, focus: () => { if (view) view.focus(); } },
+      remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
+    });
+  }
 
   const say = (text) => { info.textContent = text || ''; };
   const uploader = createUploader({ get view() { return view; }, say });

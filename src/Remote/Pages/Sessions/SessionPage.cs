@@ -30,6 +30,7 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
         page.TitleOf(_row.Connection.Name).Back("/connections");
         page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault()));
         page.Add(new SessionTexts());
+        if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
 }
 
@@ -56,6 +57,7 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
         page.TitleOf(_row.Connection.Name).Back("/connections");
         page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault()));
         page.Add(new SessionTexts());
+        if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
 }
 
