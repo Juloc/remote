@@ -14,6 +14,7 @@ import { copyToDevice } from './clipperm.js';
 import { mountStrip } from './vault-phone.js';
 import { MEDIA_QUERY, isPhone, pinAfter } from './vault-phone-logic.js';
 import { typedText } from './vault-type.js';
+import { createClipboardGuard } from './vault-clip.js';
 import { validateEdit, isDirty, FIELD_TEXT, FIELD_HIDDEN } from './vault-edit.js';
 
 const MAX_ROWS = 300;
@@ -695,8 +696,11 @@ export function mountVault({ root, button, config, target, remember, session, st
   // ---------- doing something with an item ----------
   async function guard() { if (s.touch()) return true; state.view = 'locked'; if (state.open) rerender(); return false; }
 
+  /** Everything copied from the vault is taken off the clipboard again after 60 s, at once on lock and when the page goes (vault-clip.js, decision 11 e). */
+  const clip = createClipboardGuard({ write: (text) => copyToDevice(text) });
   async function copyText(text) {
     const r = await copyToDevice(text);
+    if (r?.ok) clip.wrote(text);
     return !!r?.ok;
   }
   async function copyField(value, missing) {
@@ -787,6 +791,7 @@ export function mountVault({ root, button, config, target, remember, session, st
 
   // ---------- the session of the vault ----------
   s.on((kind) => {
+    if (kind === 'locked') clip.clear();
     if (kind === 'locked') { state.view = 'locked'; state.item = null; state.edit = null; state.step = 'login'; state.mode = s.pinAvailable() ? 'pin' : 'master'; state.error = ''; pinBuf = ''; closeMenu(); if (state.open) rerender(); }
     if (kind === 'unlocked' && state.open && state.view === 'locked' && !state.busy) unlockedNow();
     if (kind === 'items' && state.open && state.view !== 'locked' && state.view !== 'detail' && state.view !== 'edit') rerender();
@@ -801,7 +806,8 @@ export function mountVault({ root, button, config, target, remember, session, st
   }).catch(() => { state.ready = true; });
   restartTick();
   syncStrip();
-  addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } });
+  addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } clip.clear(); });
+  addEventListener('focus', () => { clip.retry(); });
   addEventListener('storage', (e) => s.storageChanged(e));      // another tab locked (or cleared the session or the PIN): lock here too
 
   /** The terminal saw a question for a password: on a phone the row of pills comes up by itself. */
