@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
+Last update: vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## What exists
 
@@ -66,3 +66,9 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Looked at running (TEST-02): `tests/Remote.Tests/Dev/VaultShotHost.cs` (app on a port, DEV ONLY), `tests/frontend/vault/dev-server.mjs` (fake Vaultwarden, https) and `shots.mjs` (Playwright, 1440x900 light plus 375 px): pictures in `design/bilder/remote-vault/`. The session page there has no picture (no RDP host), so the success toast was shot with the page's "connected" answer faked; the typed text `p^4´`~äÖß€` arrived intact at the target.
 - Not verified: a real Vaultwarden (CORS, 2FA providers, organisations), a real RDP/VNC/SSH host (and xrdp with Unicode events), WebAuthn PRF, IndexedDB across tabs, the pages without script, dark mode, Docker and the walkthrough (`base/tools/check.sh` was not run).
 - Open: setting a PIN or fingerprint is possible only while the vault is open on this device; editing items; automatic clipboard clearing; a "keyboard" icon in the base kit (drawn here, to be asked from the base).
+
+## Vault step 4 (the phone)
+- On a phone (<= 600 px or a coarse pointer) the vault is one row of 32 px pills over the picture, on the soft keyboard (`visualViewport`) or on the lower edge of the picture; tap = type password and copy the 2FA code, long press = menu (type user, copy user, copy password, copy 2FA, view, edit disabled); search pill, view and unlock (PIN pad, fingerprint key, master password) are bottom sheets; the row folds away and comes back from the "Vault" button. Terminal: the row comes up by itself at a password question (`looksLikePasswordPrompt`, tests) and goes after typing. Decision 12.
+- Files: `Pages/Vault/vault-phone.js` (the row), `vault-phone-logic.js` (pure: phone test, row position, prompt detection, PIN digits), the sheets and the pad in `vault-ui.js`, `TerminalView.cursorLine` + `onOutput`, CSS and texts `vt.p_*`. Also fixed: the switch row of the PC detail (A5), the terminal key bar that the `.rs-stage > div` rule stretched over the whole stage on touch, the missing `err.connections.vault_item` texts.
+- Tests: node 86 (8 new: `phone.test.mjs`), whole C# project 1804 passed, 102 skipped, 0 failed; `check-app.sh --head` clean. Pictures: `tests/frontend/vault/shots-phone.mjs` (Pixel 7, dark), `design/bilder/remote-vault/h-*.png`.
+- Not verified: a real soft keyboard (the visual viewport is faked and the keyboard drawn in the pictures), a real touch long press and haptics, iOS (visualViewport and keyboard behaviour), the terminal text in a picture (xterm paints nothing in headless Chromium here; the buffer holds it and the detection ran), a real password prompt from a real host, a tablet with a coarse pointer, the pages without script, light mode on the phone, Docker, `base/tools/check.sh` (needs Docker and a stable base tag).
