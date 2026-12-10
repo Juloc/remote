@@ -1,6 +1,6 @@
 # State (hand-over)
 
-Last update: vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
+Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## What exists
 
@@ -65,7 +65,7 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Tests: `node --test "tests/frontend/**/*.test.mjs"` (78), `Engine/Stream/TypedTextTests`, `Connections/ConnectionBookTests` (vault item), `Vault/VaultItemTests` (two people). Full C# run: 1804 passed, 102 skipped (no libopenh264), 0 failed.
 - Looked at running (TEST-02): `tests/Remote.Tests/Dev/VaultShotHost.cs` (app on a port, DEV ONLY), `tests/frontend/vault/dev-server.mjs` (fake Vaultwarden, https) and `shots.mjs` (Playwright, 1440x900 light plus 375 px): pictures in `design/bilder/remote-vault/`. The session page there has no picture (no RDP host), so the success toast was shot with the page's "connected" answer faked; the typed text `p^4´`~äÖß€` arrived intact at the target.
 - Not verified: a real Vaultwarden (CORS, 2FA providers, organisations), a real RDP/VNC/SSH host (and xrdp with Unicode events), WebAuthn PRF, IndexedDB across tabs, the pages without script, dark mode, Docker and the walkthrough (`base/tools/check.sh` was not run).
-- Open: setting a PIN or fingerprint is possible only while the vault is open on this device; automatic clipboard clearing; a "keyboard" icon in the base kit (drawn here, to be asked from the base).
+- Open: setting a PIN or fingerprint is possible only while the vault is open on this device; a "keyboard" icon in the base kit (drawn here, to be asked from the base).
 
 ## Vault step 4 (the phone)
 - On a phone (<= 600 px or a coarse pointer) the vault is one row of 32 px pills over the picture, on the soft keyboard (`visualViewport`) or on the lower edge of the picture; tap = type password and copy the 2FA code, long press = menu (type user, copy user, copy password, copy 2FA, view, edit disabled); search pill, view and unlock (PIN pad, fingerprint key, master password) are bottom sheets; the row folds away and comes back from the "Vault" button. Terminal: the row comes up by itself at a password question (`looksLikePasswordPrompt`, tests) and goes after typing. Decision 12.
@@ -79,3 +79,23 @@ The person signs in through JulOS (`users.hub_sub` is the `sub`), then connects 
 - Tests: node 102 (16 new in `edit.test.mjs`: keeps unknown properties, node:crypto reads every new EncString, item key, history, conflict, self-check refusal with no request, cache after save, status mapping); fake Vaultwarden has `PUT /api/ciphers/{id}` with the revision check; whole C# project 1804 passed, 102 skipped; `check-app.sh --head` clean. Pictures: `tests/frontend/vault/shots-edit.mjs`, `design/bilder/remote-vault/e-*.png`.
 - Not verified: a real Vaultwarden (the PUT, its CORS for PUT, the real error text), the official clients reading an entry saved here (especially `uriChecksum: null` on a changed address), master-password reprompt entries (not asked for), a real soft keyboard and touch, light mode on the phone, the pages without script, Docker and `base/tools/check.sh`.
 - Open: new entries, delete, folders, password generator (not asked for); no history entry for changed hidden fields; an idle lock during a form drops the unsaved changes.
+
+## Security review of the vault (Opus review, 10 Dec) and what was done
+Fixed, one commit each (decisions 9, 11 and 13 changed where noted):
+1. Locking in one tab now locks every tab: a tab that wrote or resumed a session treats a missing or expired entry as locked (touch, the timer, the `storage` event for the session and PIN entry, `storage.clear()`).
+2. KDF floors (PBKDF2 >= 100000, Argon2id >= 2 rounds, 16 to 1024 MiB, 1 to 16 lanes) and the values of the last unlock are kept (`remote.vault.kdf`, numbers only); a weaker answer of the server is `vault.kdf_weaker` and nothing is derived or sent. "Dieses Gerät vergessen" resets it, which is the way to accept a deliberate downgrade.
+3. Every device entry is bound to server origin + e-mail (SHA-256 of origin, newline, e-mail). **After this update the old entries (e-mail only) are invalid: each person unlocks once with the master password; PIN and fingerprint have to be set up again.** The IndexedDB cache of another origin is dropped when it is next read, not at once.
+4. Typing: one check for RDP, VNC and SSH (`typedText`): control characters (newline, return, escape, tab) or more than 512 characters means nothing is typed (`vault.type_invalid`), never a part.
+5. Clipboard: cleared 60 s after a copy, on lock and on leaving the page (`vault-clip.js`, decision 11 e).
+6. A new PIN has 6 to 8 digits; older 4 and 5 digit PINs keep working until changed.
+7. Address regexes are compiled once and patterns with nested repetition are refused (a 30 character host took 5.6 s with `^(a+)+$`).
+8. Master password field: `autocomplete="off"`, name and id `vt-master`, `data-1p-ignore`, `data-lpignore`. Chrome may still offer to save the password for Remote: not verifiable here (no real Chrome profile).
+9. The 2FA code of the toast is no longer in a data attribute.
+Tests: `node --test "tests/frontend/**/*.test.mjs"` 122, each fix with a test that failed before. Not run: the C# tests (no C# touched except the texts), the interface in a browser after these changes (the pictures of `shots*.mjs` use the new field name but were not re-taken).
+
+Open, NOT fixed here:
+- `'wasm-unsafe-eval'` is on every page of the app (decision 10): needs a per-page `AllowWasm` in the base (CODE-07, not changed here).
+- Domain matching uses the last two labels (three for `co.uk` and alike), no public suffix list (a list would be a package or a vendored file; `match.js` says so).
+- Password-prompt detection in the terminal can be spoofed by the host's output. It only raises the pills; typing still needs a tap.
+- The restart rule ("master password first after a browser restart") relies on `sessionStorage`; a browser's session restore may keep it.
+- A script on the page can still use the device key while the vault is open (decision 9); PIN, session and the wrapped entries are no barrier against that.
