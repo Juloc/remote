@@ -234,4 +234,61 @@ public class ConnectionBookTests
     {
         Assert.Equal(["vault", "hosts", "agent"], RemoteHost.Options.HubScopes);
     }
+
+    private const string ItemId = "0f8b6d2e-5c1a-4e7b-9a3d-123456789abc";
+
+    [Fact]
+    public async Task A_remembered_vault_item_is_one_added_field_and_an_entry_without_it_stays_valid()
+    {
+        var saved = await Save(Rdp());
+        var key = $"conn.{saved.Id:D}";
+        Assert.Null(_doors.Vault[key].Value["vaultItem"]);                       // nothing written until one is chosen
+        Assert.Null((await _book.ReadAsync(A, saved.Id, default)).Value.Connection.VaultItem);
+
+        Assert.True((await _book.RememberVaultItemAsync(A, saved.Id, ItemId.ToUpperInvariant(), default)).Ok);
+        Assert.Equal(1, _doors.Vault[key].Value["v"]!.GetValue<int>());           // the schema version is unchanged
+        Assert.Equal(ItemId, _doors.Vault[key].Value["vaultItem"]!.GetValue<string>());
+        Assert.Equal(ItemId, (await _book.ReadAsync(A, saved.Id, default)).Value.Connection.VaultItem);
+        Assert.Equal("hunter2-made-up", (await _book.OpenAsync(A, saved.Id, default)).Value.Secret.Password);   // the rest is untouched
+
+        Assert.True((await _book.RememberVaultItemAsync(A, saved.Id, null, default)).Ok);                       // forgetting removes the field
+        Assert.Null(_doors.Vault[key].Value["vaultItem"]);
+    }
+
+    [Theory]
+    [InlineData("not-a-uuid")]
+    [InlineData("0f8b6d2e5c1a4e7b9a3d123456789abc<script>")]
+    [InlineData("../../etc")]
+    public async Task Only_a_uuid_is_kept_as_the_item(string item)
+    {
+        var saved = await Save(Rdp());
+        var result = await _book.RememberVaultItemAsync(A, saved.Id, item, default);
+        Assert.False(result.Ok);
+        Assert.Equal("connections.vault_item", result.Error!.Code);
+        Assert.Null(_doors.Vault[$"conn.{saved.Id:D}"].Value["vaultItem"]);
+    }
+
+    [Fact]
+    public async Task The_item_stays_through_a_save_of_the_form_and_goes_with_a_changed_target()
+    {
+        var saved = await Save(Rdp());
+        await _book.RememberVaultItemAsync(A, saved.Id, ItemId, default);
+        var version = (await _book.ReadAsync(A, saved.Id, default)).Value.Version;
+
+        var renamed = await _book.SaveAsync(A, Rdp("Renamed") with { Id = saved.Id, Version = version, Password = null }, default);
+        Assert.True(renamed.Ok, renamed.Error?.Code);
+        Assert.Equal(ItemId, (await _book.ReadAsync(A, saved.Id, default)).Value.Connection.VaultItem);
+
+        var moved = await _book.SaveAsync(A, Rdp("Renamed") with { Id = saved.Id, Version = renamed.Value.Version, Address = "192.0.2.99", Password = null }, default);
+        Assert.True(moved.Ok, moved.Error?.Code);
+        Assert.Null((await _book.ReadAsync(A, saved.Id, default)).Value.Connection.VaultItem);
+    }
+
+    [Fact]
+    public async Task A_connection_that_is_not_there_is_not_found_and_nothing_is_written()
+    {
+        var result = await _book.RememberVaultItemAsync(A, Guid.NewGuid(), ItemId, default);
+        Assert.False(result.Ok);
+        Assert.DoesNotContain(_doors.Calls, c => c.StartsWith("put", StringComparison.Ordinal));
+    }
 }

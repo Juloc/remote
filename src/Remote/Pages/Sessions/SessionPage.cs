@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Ui;
 using Remote.Connections;
+using Remote.Vault;
 
 namespace Remote.Sessions;
 
@@ -11,7 +12,7 @@ namespace Remote.Sessions;
 /// </summary>
 [Page("/session/{id:guid}", RemotePermissions.Use, Workspace = Workspace.Remote)]
 [Budget(Calls = 1, Trips = 1, Ms = 400)]       // PERF-02: the connection comes from the vault of JulOS over the network
-public sealed class SessionPage(ReadConnection read) : Page
+public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
 
@@ -27,7 +28,7 @@ public sealed class SessionPage(ReadConnection read) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row.Connection, Workspace.Remote));
+        page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault()));
         page.Add(new SessionTexts());
     }
 }
@@ -37,7 +38,7 @@ public sealed class SessionPage(ReadConnection read) : Page
 /// </summary>
 [Page("/session/{id:guid}/terminal", RemotePermissions.Use, Workspace = Workspace.Terminal)]
 [Budget(Calls = 1, Trips = 1, Ms = 400)]       // PERF-02: the connection comes from the vault of JulOS over the network
-public sealed class TerminalPage(ReadConnection read) : Page
+public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
 
@@ -53,7 +54,7 @@ public sealed class TerminalPage(ReadConnection read) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row.Connection, Workspace.Terminal));
+        page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault()));
         page.Add(new SessionTexts());
     }
 }
@@ -61,14 +62,23 @@ public sealed class TerminalPage(ReadConnection read) : Page
 /// <summary>The element the script takes over: its first state (what shows without script) and the few facts the script begins with, as data attributes (SEC-02: no inline script, no inline style).</summary>
 internal static class SessionFrame
 {
-    public static IComponent For(Connection c, Workspace workspace)
+    /// <summary>
+    /// With a vault address (the installation's setting, decision 10) the page also carries what the vault's popover begins with: the vault's origin, the host and port the items are matched against and the item the person chose for this connection (an id only).
+    /// The host is a name or address the person typed or JulOS lists, no secret; without a vault address none of it is written.
+    /// </summary>
+    public static IComponent For(ConnectionRow row, Workspace workspace, string? vault)
     {
+        var c = row.Connection;
         // a login is typed on the page when the connection asks each time or holds none (a VNC server may have no password at all, so it asks only when told to)
         var typed = c.AskEachTime || (!c.HasSecret && c.Kind != ConnectionKinds.Vnc);
-        return new El(Tag.Div, new WorkspaceStart(workspace, links: [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
+        var frame = new El(Tag.Div, new WorkspaceStart(workspace, links: [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
             .Class("rs-session")
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
             .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("program"), c.Program);
+        if (string.IsNullOrEmpty(vault)) return frame;
+        var host = c.Address.Length > 0 ? c.Address : row.MachineHost ?? row.MachineName ?? "";
+        return frame.Set(Attr.Data("vault"), vault).Set(Attr.Data("host"), host).Set(Attr.Data("port"), c.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Set(Attr.Data("vault-item"), c.VaultItem ?? "");
     }
 }

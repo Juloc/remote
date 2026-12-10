@@ -94,42 +94,54 @@ public sealed partial class RdpClient
 
         if (_serverFastPathInput)
         {
-            // Fast-path: one byte with the number of events, the length, then the event.
-            var size = code switch
-            {
-                EventScancode => 2,
-                EventSync => 1,
-                EventUnicode => 3,
-                _ => 7,
-            };
-            var message = new WireWriter(2 + size);
-            message.U8(1 << 2).U8(2 + size).U8((code << 5) | flags);
-            switch (code)
-            {
-                case EventScancode:
-                    message.U8(a);
-                    break;
-                case EventUnicode:
-                    message.U16(a);
-                    break;
-                case EventMouse or EventMouseExtra:
-                    message.U16(a).U16(x).U16(y);
-                    break;
-            }
-
+            var message = FastPathInput(code, flags, a, x, y);
             if (move)
             {
-                SendMove(message.ToArray());
+                SendMove(message);
             }
             else
             {
-                Send(message.ToArray());
+                Send(message);
             }
 
             return;
         }
 
-        // The classic form, for a server that does not take fast-path input: a time stamp, the kind, six bytes.
+        SendData(0x1C, SlowPathInput(code, flags, a, x, y), move);
+    }
+
+    // Fast-path: one byte with the number of events, the length, then the event. A typed character is a Unicode event (a is the UTF-16 unit, flags 0 down, 1 up): it carries the
+    // character itself and no key, so a dead key of the server's layout (^ ´ `) never waits for the next letter.
+    internal static byte[] FastPathInput(int code, int flags, int a, int x, int y)
+    {
+        var size = code switch
+        {
+            EventScancode => 2,
+            EventSync => 1,
+            EventUnicode => 3,
+            _ => 7,
+        };
+        var message = new WireWriter(2 + size);
+        message.U8(1 << 2).U8(2 + size).U8((code << 5) | flags);
+        switch (code)
+        {
+            case EventScancode:
+                message.U8(a);
+                break;
+            case EventUnicode:
+                message.U16(a);
+                break;
+            case EventMouse or EventMouseExtra:
+                message.U16(a).U16(x).U16(y);
+                break;
+        }
+
+        return message.ToArray();
+    }
+
+    // The classic form, for a server that does not take fast-path input: a time stamp, the kind, six bytes.
+    internal static byte[] SlowPathInput(int code, int flags, int a, int x, int y)
+    {
         var input = new WireWriter(16);
         input.U16(1).U16(0).U32(0);
         switch (code)
@@ -148,6 +160,9 @@ public sealed partial class RdpClient
                 break;
         }
 
-        SendData(0x1C, input.Span, move);
+        return input.ToArray();
     }
+
+    internal static byte[] UnicodeEvent(char unit, bool up, bool fastPath) =>
+        fastPath ? FastPathInput(EventUnicode, up ? 0x01 : 0, unit, 0, 0) : SlowPathInput(EventUnicode, up ? 0x01 : 0, unit, 0, 0);
 }

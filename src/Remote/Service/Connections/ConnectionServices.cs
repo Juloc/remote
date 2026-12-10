@@ -110,3 +110,34 @@ public sealed class RememberCertificate(IJulOsLink link, ConnectionBook book) : 
         return access.Ok ? await book.RememberTrustAsync(access.Value, c.In.Id, TrustKind.Certificate, c.In.Fingerprint, c.Ct) : access.Error!;
     }
 }
+
+/// <summary>Which item of the person's vault belongs to a connection: the connection and the item's id (null or empty: none).</summary>
+public sealed record VaultItemInput(Guid Connection, string? Item = null)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Connection == Guid.Empty) v.Fail("connection", Validator.Required);
+        if (!string.IsNullOrEmpty(Item) && ConnectionRules.VaultItemId(Item) is null) v.Fail("item", Validator.NotValid);
+        return v.Error;
+    }
+}
+
+/// <summary>
+/// The person chose an item of their vault for a connection ("remember for this connection"): the id is kept in the vault entry of the connection, so the next session offers that item first (decision 11). Called by the script of a session page, so it is an endpoint;
+/// it holds only an id, never a secret, and the server never sees the item. The connection is read from the person's own vault in JulOS, so another person's connection is not found.
+/// </summary>
+[ServiceEndpoint("POST", "/api/remote/vault-item", MaxBody = 1024)]
+[NoTool("it changes what a login of the person points to (TOOL-04)")]
+public sealed class RememberVaultItem(IJulOsLink link, ConnectionBook book) : Service<VaultItemInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override Error? Validate(VaultItemInput input) => input.Check();
+
+    protected override async ValueTask<Result<None>> Run(Call<VaultItemInput> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        return access.Ok ? await book.RememberVaultItemAsync(access.Value, c.In.Connection, c.In.Item, c.Ct) : access.Error!;
+    }
+}

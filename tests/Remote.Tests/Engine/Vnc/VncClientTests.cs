@@ -517,6 +517,20 @@ public sealed class VncClientTests
         cts.Cancel();
     }
 
+    [Fact]
+    public async Task A_typed_password_goes_as_keysyms_of_its_characters_down_then_up_with_no_dead_key()
+    {
+        using var server = new FakeVncServer();
+        var (client, _, _, cts) = await StartAsync(server);
+        await using var guard = client;
+        const string text = "^4´`~äÖß€";
+        foreach (var c in text) client.Unicode(c);
+        await server.WaitForAsync(m => m[0] == 4 && m[1] == 0 && BinaryPrimitives.ReadUInt32BigEndian(m.AsSpan(4)) == 0x010020ACu);
+        var keys = server.Messages.Where(m => m[0] == 4).Select(m => ((int)m[1], BinaryPrimitives.ReadUInt32BigEndian(m.AsSpan(4)))).ToArray();
+        Assert.Equal(new uint[] { 0x5E, 0x34, 0xB4, 0x60, 0x7E, 0xE4, 0xD6, 0xDF, 0x010020AC }.SelectMany(k => new[] { (1, k), (0, k) }).ToArray(), keys);
+        cts.Cancel();
+    }
+
     // ---- clipboard ----
 
     [Fact]

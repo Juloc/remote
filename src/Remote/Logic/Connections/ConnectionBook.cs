@@ -64,7 +64,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             var hosts = await doors.ListHostsAsync(access, ct);
             if (hosts.Ok) host = hosts.Value!.FirstOrDefault(h => h.Id == hostId);
         }
-        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online);
+        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null);
     }
 
     /// <summary>One connection with its secrets, for the server's own use (a session). Never for a page.</summary>
@@ -120,7 +120,8 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         var next = value with { Id = id };
         var secret = Merge(before.Secret, typed, input.ForgetSecret || input.AskEachTime || !before.Connection.SameTarget(next));
         var trusted = before.Connection.SamePlace(next) ? before.Connection : null;
-        next = next with { HostKey = trusted?.HostKey, CertFingerprint = trusted?.CertFingerprint };
+        // the item the person chose in the vault belongs to the target (decision 11): kept while the target is the same, dropped with a changed one like the stored secret
+        next = next with { HostKey = trusted?.HostKey, CertFingerprint = trusted?.CertFingerprint, VaultItem = before.Connection.SameTarget(next) ? before.Connection.VaultItem : null };
         var saved = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(next, secret)), version, ct);
         return saved.Ok ? new SavedConnection(id, saved.Value) : DoorErrors.Of(saved);
     }
@@ -160,6 +161,27 @@ public sealed class ConnectionBook(IJulOsDoors doors)
                 return Error.Invalid("connections.trust_kind", "This kind of connection has no such trust.");
             var c = kind == TrustKind.HostKey ? stored.Connection with { HostKey = fingerprint } : stored.Connection with { CertFingerprint = fingerprint };
             var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(c, stored.Secret)), version, ct);
+            if (put.Ok) return new None();
+            if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
+        }
+        return DoorErrors.Of(DoorFailure.Conflict);
+    }
+
+    /// <summary>
+    /// Remembers which item of the person's Vaultwarden belongs to a connection (null or empty forgets it). Only that field changes, read again and written with the version just read, as <see cref="RememberTrustAsync"/> does. The id is only a pointer; it is
+    /// checked to be a UUID, and the server never reads the item itself (decision 8).
+    /// </summary>
+    public async ValueTask<Result<None>> RememberVaultItemAsync(JulOsAccess access, Guid id, string? item, CancellationToken ct)
+    {
+        var clean = string.IsNullOrEmpty(item) ? null : ConnectionRules.VaultItemId(item);
+        if (!string.IsNullOrEmpty(item) && clean is null) return Error.Invalid("connections.vault_item", "The item is not valid.");
+        for (var attempt = 0; attempt < TrustTries; attempt++)
+        {
+            var got = await GetAsync(access, id, ct);
+            if (!got.Ok) return got.Error!;
+            var (stored, version, _) = got.Value;
+            if (stored.Connection.VaultItem == clean) return new None();
+            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(stored.Connection with { VaultItem = clean }, stored.Secret)), version, ct);
             if (put.Ok) return new None();
             if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
         }
