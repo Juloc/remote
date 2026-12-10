@@ -13,6 +13,7 @@ import { icon, el } from './vault-icons.js';
 import { copyToDevice } from './clipperm.js';
 import { mountStrip } from './vault-phone.js';
 import { MEDIA_QUERY, isPhone, pinAfter } from './vault-phone-logic.js';
+import { typedText } from './vault-type.js';
 import { validateEdit, isDirty, FIELD_TEXT, FIELD_HIDDEN } from './vault-edit.js';
 
 const MAX_ROWS = 300;
@@ -714,7 +715,10 @@ export function mountVault({ root, button, config, target, remember, session, st
   /** Types into the session; false when it is not connected. The text is never kept here. */
   async function typeInto(text) {
     if (!target.connected()) { flash(vt('not_connected'), 'danger'); return false; }
-    const ok = await target.type(text);
+    const typed = typedText(text);                                  // the same check for RDP, VNC and SSH: a control character or too long means nothing is typed
+    if (typed === null) { flash(vt('err.type_invalid'), 'danger'); return false; }
+    let ok = false;
+    try { ok = await target.type(typed); } catch (e) { flash(vtError(e), 'danger'); return false; }
     if (!ok) flash(vt('not_connected'), 'danger');
     return ok;
   }

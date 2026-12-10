@@ -8,7 +8,9 @@
  *    das keine Tottaste kennt). Ein Zeichen ausserhalb der Grundebene sind zwei Einheiten, wie RDP es verlangt.
  *  - VNC: das Keysym des Zeichens (Nachricht 18): Latin-1 als es ist, alles andere 0x01000000 + Codepunkt (X11), Druck und Loslassen.
  *  - SSH: die UTF-8-Bytes des Textes (das macht TerminalView.sendText, nicht dieses Modul).
- * Steuerzeichen werden nicht getippt (kein Enter, kein Tab): ein Passwort hat keine, und ein Zeilenende im Eintrag soll nichts abschicken.
+ * Steuerzeichen werden nicht getippt (kein Enter, kein Tab, kein Escape): ein Passwort hat keine, und ein Zeilenende im Eintrag soll nichts
+ * abschicken. Darum prueft `typedText` den Text VOR dem Tippen, in jeder Art (auch SSH, wo die Bytes sonst ungefiltert in die Shell gingen):
+ * enthaelt er Steuerzeichen oder ist er zu lang, wird nichts getippt (`vault.type_invalid`), nie ein Teil davon.
  */
 
 export const OUT_UNICODE = 6;
@@ -26,6 +28,16 @@ export function keysymOf(cp) {
 export function typable(text) {
   const all = [...String(text ?? '')].filter((ch) => keysymOf(ch.codePointAt(0)) !== 0);
   return { chars: all.slice(0, MAX_TYPE_CHARS), cut: all.length > MAX_TYPE_CHARS };
+}
+
+/**
+ * Der Text genau so, wie er getippt wuerde, oder null, wenn dabei etwas wegfiele oder abgeschnitten wuerde (Steuerzeichen wie \n \r \x1b,
+ * einzelne Surrogate, mehr als MAX_TYPE_CHARS Zeichen). Nie ein Teil: wer null bekommt, tippt nichts und meldet `vault.type_invalid`.
+ */
+export function typedText(text) {
+  const s = String(text ?? '');
+  const { chars, cut } = typable(s);
+  return cut || chars.length !== [...s].length ? null : chars.join('');
 }
 
 /**

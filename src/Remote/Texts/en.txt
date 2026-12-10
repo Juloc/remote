@@ -694,6 +694,7 @@ vt.err.session_expired = The login at Vaultwarden has expired. Enter the master 
 vt.err.base_url = The address of the vault is not valid.
 vt.err.kdf_params = The key derivation of the account has values this browser does not accept.
 vt.err.kdf_weaker = The server asks for weaker keys than last time. Cancelled.
+vt.err.type_invalid = The text has control characters or is longer than 512 characters. Nothing was typed.
 vt.err.argon2_missing = Argon2 could not be loaded.
 vt.err.no_crypto = This browser cannot encrypt here (the page needs https).
 vt.err.no_storage = This browser cannot store anything on this device.
