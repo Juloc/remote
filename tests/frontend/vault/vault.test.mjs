@@ -98,3 +98,27 @@ test('an Argon2id account works end to end with the vendored library', async () 
   await v.load([{ id: 'a', type: 1, organizationId: null, name: encString('A', userEnc, userMac), login: { username: null, password: encString('pw', userEnc, userMac), totp: null, uris: [] } }]);
   assert.equal(v.items[0].login.password, 'pw');
 });
+
+test('onRawKey sees the 64 account key bytes before they are zeroed; unlockWithUserKey opens with them', async () => {
+  const acc = makeAccount();
+  const masterKey = await deriveMasterKey(acc.password, acc.email, { kdf: 0, iterations: acc.iterations });
+  let seen = null;
+  const vault = new Vault();
+  await vault.unlock(masterKey, acc.key, { onRawKey: (raw) => { seen = Uint8Array.from(raw); } });
+  assert.deepEqual(Buffer.from(seen), Buffer.concat([acc.userEnc, acc.userMac]));
+
+  const again = new Vault();
+  const raw = Uint8Array.from(seen);
+  await again.unlockWithUserKey(raw);
+  assert.equal(again.unlocked, true);
+  assert.ok(raw.every((b) => b === 0)); // the caller's bytes are zeroed
+  await again.load([cipherLogin(acc, { id: 'a', name: 'X', username: 'u', password: 'pw' })]);
+  assert.equal(again.items[0].login.password, 'pw');
+  await assert.rejects(new Vault().unlockWithUserKey(new Uint8Array(32)), { code: 'vault.key_invalid' });
+
+  // a wrong password never reaches the callback
+  let called = false;
+  const wrong = await deriveMasterKey('wrong (throwaway)', acc.email, { kdf: 0, iterations: acc.iterations });
+  await assert.rejects(new Vault().unlock(wrong, acc.key, { onRawKey: () => { called = true; } }), { code: 'vault.unlock_failed' });
+  assert.equal(called, false);
+});

@@ -29,8 +29,10 @@ export class Vault {
   /**
    * Oeffnet mit dem Master-Key (32 Byte aus kdf.js) und dem verschluesselten Kontoschluessel.
    * Ein falsches Passwort zeigt sich hier: das MAC stimmt nicht -> `vault.unlock_failed`.
+   * `onRawKey(raw)` (Schritt 2, lock.js) bekommt die 64 Rohbytes des Kontoschluessels, bevor sie genullt werden;
+   * der Aufrufer muss damit fertig sein, wenn das Promise der Funktion erfuellt ist (danach sind es Nullen).
    */
-  async unlock(masterKey, encryptedAccountKey) {
+  async unlock(masterKey, encryptedAccountKey, { onRawKey } = {}) {
     const stretched = await importSymKey(await stretchKey(masterKey, this.deps), this.deps, { zero: true });
     let raw;
     try {
@@ -41,6 +43,13 @@ export class Vault {
     }
     // Aeltere Konten haben einen 32-Byte-Schluessel (AES-CBC ohne MAC, Typ 0); das lesen wir nicht.
     if (raw.length !== 64) throw new VaultError('vault.key_invalid', `account key is ${raw.length} bytes`);
+    if (onRawKey) await onRawKey(raw);
+    this.userKey = await importSymKey(raw, this.deps, { zero: true });
+  }
+
+  /** Oeffnet mit dem schon entschluesselten Kontoschluessel (64 Byte, aus lock.js); `raw` wird dabei genullt. */
+  async unlockWithUserKey(raw) {
+    if (!(raw instanceof Uint8Array) || raw.length !== 64) throw new VaultError('vault.key_invalid', 'need 64 bytes');
     this.userKey = await importSymKey(raw, this.deps, { zero: true });
   }
 
