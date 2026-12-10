@@ -212,6 +212,12 @@ export class VaultLock {
     return true;
   }
 
+  /** Wann die Sitzung ablaeuft (ms der Uhr des Browsers), oder null: es gibt keine, oder sie laeuft nicht von selbst ab (Sperrzeit "browser" oder "never"). Fuer die Anzeige "sperrt in ...". */
+  expiresAt() {
+    const s = this.acct ? this.#sessionEntry() : null;
+    return s && typeof s.entry.until === 'number' ? s.entry.until : null;
+  }
+
   /** Sofort sperren: Sitzung loeschen, Schluessel und Eintraege im Speicher loslassen. PIN und Fingerabdruck bleiben. */
   lockNow() {
     this.#local.removeItem(KEY_SESSION);
