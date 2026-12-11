@@ -1,63 +1,99 @@
 /* =====================================================================
- * The key rows of the picture (RDP, VNC): groups of keys under the picture (keys, combos, functions) and one bar that is always there. A key is a combination ("ctrl+c"), a shortcut (a row of
- * combinations), a text snippet, a hold key (Ctrl, Alt, Shift, Win: tap once = the next key or click, twice = held, again = off; keys-sticky.js) or an action of the page. In edit mode a tap opens
- * the editor (change, delete, move) and the "+" adds a key. Moved from JulOS (app.js, "Tasten"); written as DOM nodes (SEC-05).
+ * The keys of the picture on a phone (RDP, VNC), version 2 (docs/PLAN-SESSION-UI.md): the bottom row that is always there (Esc, Strg, Tab, zoom out, zoom in, clipboard, the menu, the unfold, the device keyboard) and one grid of the useful keys that
+ * unfolds above it, with "Tasten bearbeiten" at its end. A key is a combination ("ctrl+c"), a shortcut (a row of combinations), a text snippet, a hold key (Ctrl, Alt, Shift, Win: tap once = the next key or click, twice = held, again = off;
+ * keys-sticky.js) or an action of the page. In edit mode a tap opens the editor (change, delete, move) and the "+" adds a key. Moved from JulOS (app.js, "Tasten"); written as DOM nodes (SEC-05).
  *
- * Where it is kept: in this browser (localStorage), per device. JulOS mirrored the rows to its server; here a phone and a desktop usually want different keys, and a text snippet is no place for a
- * secret in a vault (docs/DECISIONS.md, 6).
+ * Where it is kept: in this browser (localStorage), per device (docs/DECISIONS.md, 6). The layout is versioned: the first time version 2 finds a layout of version 1 it is migrated once, the person's own keys kept (migrateRows).
  * ===================================================================== */
 import { t } from './i18n.js';
 import { el } from './session-core.js';
+import { icon } from './sicons.js';
 import { StickyMods } from './keys-sticky.js';
 import { charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 
-const STORE = 'rs.keyrows.v1';
+const STORE = 'rs.keyrows.v2', OLD_STORE = 'rs.keyrows.v1', OPEN_STORE = 'rs.rows.expanded';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const item = (label, type, value) => ({ label, type, value });
 const act = (label, action) => item(label, 'action', action);
 
-/** Key labels that are names on a keyboard, so they are the same in every language. */
+/** Key labels that are names on a keyboard, so they are the same in every language (the words are looked up: LABEL_KEYS). */
 export const DEFAULT_ROWS = [
   { id: 'keys', items: [
     item('Alt', 'mod', 'alt'), item('Shift', 'mod', 'shift'), item('Win', 'mod', 'super'),
     item('←', 'chord', 'left'), item('↑', 'chord', 'up'), item('↓', 'chord', 'down'), item('→', 'chord', 'right'),
     item('↵', 'chord', 'enter'), item('⌫', 'chord', 'backspace'), item('Del', 'chord', 'delete'),
-    item('Home', 'chord', 'home'), item('End', 'chord', 'end'), item('PgUp', 'chord', 'pageup'), item('PgDn', 'chord', 'pagedown'), item('⇧Tab', 'chord', 'shift+tab')] },
-  { id: 'combos', items: [
-    item('Ctrl+C', 'chord', 'ctrl+c'), item('Ctrl+V', 'chord', 'ctrl+v'), item('Ctrl+X', 'chord', 'ctrl+x'), item('Ctrl+A', 'chord', 'ctrl+a'), item('Ctrl+Z', 'chord', 'ctrl+z'),
-    item('Ctrl+F', 'chord', 'ctrl+f'), item('Alt+Tab', 'chord', 'alt+tab'), item('Alt+F4', 'chord', 'alt+f4'), item('Ctrl+Alt+Del', 'chord', 'ctrl+alt+delete')] },
-  { id: 'funcs', items: [act('⌨', 'keyboard'), act('Paste text', 'pastetext'), act('Clipboard', 'clip'), act('Send file', 'sendfile'), act('Photo', 'photo')] },
-  { id: 'bar', fixed: true, items: [item('Esc', 'chord', 'esc'), item('Ctrl', 'mod', 'ctrl'), item('Tab', 'chord', 'tab'), act('⌨', 'keyboard'), act('⛶', 'fullscreen')] },
+    item('Home', 'chord', 'home'), item('End', 'chord', 'end'),
+    item('Ctrl+C', 'chord', 'ctrl+c'), item('Ctrl+V', 'chord', 'ctrl+v'), item('Ctrl+Z', 'chord', 'ctrl+z'), item('Alt+Tab', 'chord', 'alt+tab')] },
+  { id: 'bar', fixed: true, items: [
+    item('Esc', 'chord', 'esc'), item('Ctrl', 'mod', 'ctrl'), item('Tab', 'chord', 'tab'),
+    act('zoomout', 'zoomout'), act('zoomin', 'zoomin'), act('clip', 'clip'), act('menu', 'menu'), act('rows', 'rows'), act('keyboard', 'keyboard')] },
 ];
+/** The layout of version 1: what was a default there is not an own key. */
+const OLD_DEFAULT_IDS = new Set(['mod|alt', 'mod|shift', 'mod|super', 'chord|left', 'chord|up', 'chord|down', 'chord|right', 'chord|enter', 'chord|backspace', 'chord|delete', 'chord|home', 'chord|end', 'chord|pageup', 'chord|pagedown', 'chord|shift+tab',
+  'chord|ctrl+c', 'chord|ctrl+v', 'chord|ctrl+x', 'chord|ctrl+a', 'chord|ctrl+z', 'chord|ctrl+f', 'chord|alt+tab', 'chord|alt+f4', 'chord|ctrl+alt+delete',
+  'action|keyboard', 'action|pastetext', 'action|clip', 'action|sendfile', 'action|photo', 'action|fullscreen', 'chord|esc', 'mod|ctrl', 'chord|tab']);
+const identity = (k) => `${k.type}|${String(k.value).toLowerCase()}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const ownOf = (items) => items.filter((k) => !OLD_DEFAULT_IDS.has(identity(k)));
 
-/** A saved layout is only taken when its parts are the ones this script knows (the fixed bar and the three groups); anything else is the default. */
+/** A saved layout is only taken when its parts are the ones this script knows (the fixed bar and the grid); anything else is the default. */
 export function normalizeRows(saved) {
-  if (!Array.isArray(saved) || !saved.some((r) => r && r.fixed) || !['keys', 'combos', 'funcs'].every((id) => saved.some((r) => r && r.id === id))) return null;
+  if (!Array.isArray(saved) || !saved.some((r) => r && r.fixed) || !saved.some((r) => r && r.id === 'keys')) return null;
   const ok = (k) => k && typeof k.label === 'string' && typeof k.value === 'string' && ['chord', 'seq', 'text', 'mod', 'action'].includes(k.type);
   return saved.filter((r) => r && typeof r.id === 'string' && Array.isArray(r.items)).map((r) => ({ id: r.id, fixed: !!r.fixed, ...(typeof r.title === 'string' ? { title: r.title } : {}), items: r.items.filter(ok) }));
 }
+
+/**
+ * Version 1 had a fixed bar and three groups (keys, combos, functions); version 2 has the new bar and one grid. The new default plus the person's own keys: those of the groups go to the grid, those of the old bar are
+ * appended to the new bar. Anything the old defaults had is dropped (the new ones replace it). Returns null for something that is not a layout of version 1.
+ */
+export function migrateRows(saved) {
+  if (!Array.isArray(saved) || !saved.some((r) => r && r.fixed) || !['keys', 'combos', 'funcs'].every((id) => saved.some((r) => r && r.id === id))) return null;
+  const ok = (k) => k && typeof k.label === 'string' && typeof k.value === 'string' && ['chord', 'seq', 'text', 'mod', 'action'].includes(k.type);
+  const rows = clone(DEFAULT_ROWS);
+  for (const r of saved) {
+    if (!r || !Array.isArray(r.items)) continue;
+    const own = ownOf(r.items.filter(ok));
+    rows.find((x) => x.id === (r.fixed ? 'bar' : 'keys')).items.push(...own);
+  }
+  return rows;
+}
 export function loadRows(storage = localStorage) {
-  try { const r = normalizeRows(JSON.parse(storage.getItem(STORE))); if (r) return r; } catch { /* the default */ }
+  try {
+    const raw = storage.getItem(STORE);
+    if (raw) { const r = normalizeRows(JSON.parse(raw).rows); if (r) return r; }
+    else {
+      const old = storage.getItem(OLD_STORE);
+      const m = old ? migrateRows(JSON.parse(old)) : null;
+      if (m) { saveRows(m, storage); return m; }                         // once: from now on the new key is the layout
+    }
+  } catch { /* the default */ }
   return clone(DEFAULT_ROWS);
 }
-export function saveRows(rows, storage = localStorage) { try { storage.setItem(STORE, JSON.stringify(rows)); } catch { /* the rows stay for this page only */ } }
+export function saveRows(rows, storage = localStorage) { try { storage.setItem(STORE, JSON.stringify({ v: 2, rows })); } catch { /* the rows stay for this page only */ } }
+export const loadExpanded = (storage = localStorage) => { try { return storage.getItem(OPEN_STORE) === '1'; } catch { return false; } };
+const saveExpanded = (on, storage) => { try { storage.setItem(OPEN_STORE, on ? '1' : '0'); } catch { /* this page only */ } };
 
-const GROUP_TITLE = { keys: 'rs.js.keyrows.g_keys', combos: 'rs.js.keyrows.g_combos', funcs: 'rs.js.keyrows.g_funcs', bar: 'rs.js.keyrows.g_bar' };
+const GROUP_TITLE = { keys: 'rs.js.keyrows.g_keys', bar: 'rs.js.keyrows.g_bar' };
 /** The default labels that are words are shown in the language of the page (a label the person typed stays as it is). */
-const LABEL_KEYS = { 'Paste text': 'rs.js.keyrows.l_paste', Clipboard: 'rs.js.keyrows.l_clip', 'Send file': 'rs.js.keyrows.l_file', Photo: 'rs.js.keyrows.l_photo' };
+const LABEL_KEYS = { Ctrl: 'rs.js.keyrows.l_ctrl', 'Ctrl+C': 'rs.js.keyrows.l_ctrl_c', 'Ctrl+V': 'rs.js.keyrows.l_ctrl_v', 'Ctrl+Z': 'rs.js.keyrows.l_ctrl_z', Del: 'rs.js.keyrows.l_del', Home: 'rs.js.keyrows.l_home', End: 'rs.js.keyrows.l_end',
+  'Paste text': 'rs.js.keyrows.l_paste', Clipboard: 'rs.js.keyrows.l_clip', 'Send file': 'rs.js.keyrows.l_file', Photo: 'rs.js.keyrows.l_photo' };
 const labelOf = (def) => (Object.hasOwn(LABEL_KEYS, def.label) ? t(LABEL_KEYS[def.label]) : def.label);
+/** The actions of the bottom row that are drawn as an icon (the label is the name for a screen reader). */
+const ACTION_ICON = { zoomout: ['zoom-out', 'rs.js.zoom_out'], zoomin: ['zoom-in', 'rs.js.zoom_in'], clip: ['clip', 'rs.js.clipboard'], menu: ['more', 'rs.js.menu'], rows: ['up', 'rs.js.more_keys'], keyboard: ['keyboard', 'rs.js.device_keyboard'] };
 const rowTitle = (r) => (r.title !== undefined ? r.title : GROUP_TITLE[r.id] ? t(GROUP_TITLE[r.id]) : r.id);
 
-/** A small dialog with a question; resolves true on yes. */
+/** A small sheet with a question; resolves true on yes. */
 function ask(title, text, yes) {
   return new Promise((resolve) => {
-    const d = el('dialog', 'rs-sheet'); let answer = false;
-    const row = el('div', 'rs-actions');
-    const ok = el('button', 'rs-btn primary', yes), no = el('button', 'rs-btn', t('rs.js.keyrows.cancel'));
+    const d = el('dialog', 'sheet blocking rs-ask'); let answer = false;
+    const row = el('div', 'cacts');
+    const ok = el('button', 'btn go', yes), no = el('button', 'btn', t('rs.js.keyrows.cancel'));
     ok.type = no.type = 'button';
     ok.addEventListener('click', () => { answer = true; d.close(); }); no.addEventListener('click', () => d.close());
-    row.append(ok, no); d.append(el('h2', '', title), el('p', '', text), row);
+    row.append(ok, no);
+    const body = el('div', 'sheet-body'); body.append(el('p', 'sheet-title', title), el('p', '', text), row);
+    d.append(body);
     d.addEventListener('close', () => { d.remove(); resolve(answer); });
     document.body.append(d); d.showModal();
   });
@@ -65,16 +101,18 @@ function ask(title, text, yes) {
 
 export class KeyRows {
   /**
-   * @param {{kind: string, connId: string, down: (sym:number)=>void, up: (sym:number)=>void, actions: Record<string, ()=>void>, say: (text:string)=>void, storage?: Storage}} o
-   * down/up press and release a key of the remote machine; actions are the named things the page can do ("keyboard", "pastetext", "clip", "fullscreen").
+   * @param {{kind: string, connId: string, down: (sym:number)=>void, up: (sym:number)=>void, actions: Record<string, ()=>void>, say: (text:string)=>void, host?: HTMLElement, storage?: Storage}} o
+   * down/up press and release a key of the remote machine; actions are the named things the page can do ("keyboard", "clip", "menu", "zoomin", "zoomout", "rows", "pastetext", ...). host: where the editor's sheets go (the session element).
    */
   constructor(o) {
     this.o = o; this.storage = o.storage || localStorage;
     this.rows = loadRows(this.storage);
-    this.root = el('div', 'rs-keyrows');
+    this.barRoot = el('div', 'keysrow'); this.barRoot.setAttribute('role', 'toolbar');
+    this.gridRoot = el('div', 'rows'); this.gridRoot.setAttribute('role', 'group');
     this.sticky = new StickyMods({ down: (s) => this.alive() && o.down(s), up: (s) => this.alive() && o.up(s), changed: () => this.paint() });
     this.chain = Promise.resolve();
-    this.open = 'keys'; this.editing = false; this.typing = null; this.live = true;
+    this.expanded = loadExpanded(this.storage); this.editing = false; this.live = true;
+    this.onToggle = () => {};
     this.paint();
   }
 
@@ -83,6 +121,8 @@ export class KeyRows {
   /** After a reconnect or when the session goes: nothing may stay held on the remote machine. */
   releaseMods(force = false) { this.sticky.releaseAll(force); }
   enqueue(fn) { this.chain = this.chain.then(fn).catch(() => {}); return this.chain; }
+  /** The grid above the bottom row is open or folded (kept in this browser). */
+  setExpanded(on) { this.expanded = !!on; if (!on) this.editing = false; saveExpanded(this.expanded, this.storage); this.paint(); this.onToggle(this.expanded); }
 
   /* ---------- doing what a key says ---------- */
   chord(syms, gap = 12) {
@@ -127,58 +167,61 @@ export class KeyRows {
   /* ---------- drawing ---------- */
   save() { saveRows(this.rows, this.storage); }
   keyButton(def, r, i) {
-    const b = el('button', 'rs-key', labelOf(def)); b.type = 'button';
+    const known = def.type === 'action' ? ACTION_ICON[def.value.toLowerCase()] : null;
+    const b = el('button', 'btn', known ? '' : labelOf(def)); b.type = 'button';
+    if (known) {
+      const name = def.value.toLowerCase() === 'rows' && this.expanded ? 'down' : known[0];
+      b.append(icon(name)); b.setAttribute('aria-label', t(known[1]));
+      if (def.value.toLowerCase() === 'rows') { b.setAttribute('aria-pressed', String(this.expanded)); b.dataset.act = 'rows'; }
+      else b.dataset.act = def.value.toLowerCase();
+      if (def.value.toLowerCase() === 'menu' || def.value.toLowerCase() === 'clip') b.dataset.sheetToggle = '1';
+    }
     if (def.type === 'mod') { const s = this.sticky.get(def.value); if (s !== 'off') b.classList.add(s === 'lock' ? 'lock' : 'once'); b.setAttribute('aria-pressed', String(s !== 'off')); }
-    if (this.editing) b.classList.add('edit');
+    if (this.editing) b.classList.add('edit-mode');
     b.addEventListener('pointerdown', (e) => e.preventDefault());             // a tap on a key must not take the focus from the picture or the device keyboard
-    b.addEventListener('click', () => (this.editing ? this.edit(r, i) : this.run(def)));
+    b.addEventListener('click', () => (this.editing && r !== undefined ? this.edit(r, i) : this.run(def)));
     return b;
   }
   paint() {
     const kind = this.o.kind, connId = this.o.connId;
     const view = (r) => r.items.map((def, i) => ({ def, i })).filter((x) => this.editing || keyApplies(x.def, { kind, connId }));
-    const nodes = [];
-    const heads = el('div', 'rs-keyheads');
-    this.rows.forEach((r, ri) => {
-      if (r.fixed) return;
-      const h = el('button', 'rs-btn' + (this.open === r.id ? ' primary' : ''), rowTitle(r)); h.type = 'button'; h.setAttribute('aria-expanded', String(this.open === r.id));
-      h.addEventListener('click', () => { this.open = this.open === r.id ? '' : r.id; this.paint(); });
-      heads.append(h);
-    });
-    const edit = el('button', 'rs-btn' + (this.editing ? ' primary' : ''), this.editing ? t('rs.js.keyrows.done') : t('rs.js.keyrows.edit')); edit.type = 'button';
-    edit.setAttribute('aria-pressed', String(this.editing));
+    const bar = this.rows.findIndex((r) => r.fixed), keys = this.rows.findIndex((r) => r.id === 'keys');
+    // the bottom row: always there
+    const barNodes = view(this.rows[bar]).map(({ def, i }) => this.keyButton(def, this.editing ? bar : undefined, i));
+    this.barRoot.replaceChildren(...barNodes);
+    // the grid: only while unfolded
+    this.gridRoot.hidden = !this.expanded;
+    const grid = el('div', 'kgrid');
+    for (const r of this.rows.map((row, ri) => ({ row, ri })).filter((x) => !x.row.fixed)) {
+      for (const { def, i } of view(r.row)) grid.append(this.keyButton(def, r.ri, i));
+    }
+    if (this.editing) { const add = el('button', 'btn add', '+'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.keyrows.add')); add.addEventListener('click', () => this.edit(keys, -1)); grid.append(add); }
+    const edit = el('button', 'btn edit' + (this.editing ? ' go' : ''), ''); edit.type = 'button'; edit.setAttribute('aria-pressed', String(this.editing));
+    edit.append(icon(this.editing ? 'check' : 'edit'), document.createTextNode(this.editing ? t('rs.js.keyrows.done') : t('rs.js.keyrows.edit')));
     edit.addEventListener('click', () => { this.editing = !this.editing; this.paint(); });
-    heads.append(edit);
-    nodes.push(heads);
-    this.rows.forEach((r, ri) => {
-      if (!r.fixed && this.open !== r.id) return;
-      const line = el('div', 'rs-keyline' + (r.fixed ? ' bar' : ''));
-      line.setAttribute('role', 'group'); line.setAttribute('aria-label', rowTitle(r));
-      for (const { def, i } of view(r)) line.append(this.keyButton(def, ri, i));
-      if (this.editing) { const add = el('button', 'rs-key add', '+'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.keyrows.add')); add.addEventListener('click', () => this.edit(ri, -1)); line.append(add); }
-      nodes.push(line);
-    });
+    grid.append(edit);
+    const nodes = [grid];
     if (this.editing) {
-      const reset = el('button', 'rs-btn', t('rs.js.keyrows.reset')); reset.type = 'button';
+      const reset = el('button', 'btn', t('rs.js.keyrows.reset')); reset.type = 'button';
       reset.addEventListener('click', async () => { if (await ask(t('rs.js.keyrows.reset'), t('rs.js.keyrows.reset_text'), t('rs.js.keyrows.reset'))) { this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint(); } });
       nodes.push(reset);
     }
-    this.root.replaceChildren(...nodes);
+    this.gridRoot.replaceChildren(...nodes);
   }
 
   /* ---------- the editor of one key ---------- */
   edit(ri, i) {
     const row = this.rows[ri], def = i >= 0 ? row.items[i] : { label: '', type: 'chord', value: '' };
-    const d = el('dialog', 'rs-sheet'), form = el('div', 'rs-form');
-    const field = (label, node) => { const w = el('label', 'rs-field'); w.append(el('span', '', label), node); form.append(w); return node; };
+    const d = el('dialog', 'sheet blocking rs-edit'), form = el('div', 'rs-form');
+    const field = (label, node) => { const w = el('div', 'field'); const id = 'kf' + Math.random().toString(36).slice(2, 8); node.id = id; node.classList.add(node.tagName === 'SELECT' ? 'select' : 'input'); const lb = el('label', '', label); lb.htmlFor = id; w.append(lb, node); form.append(w); return node; };
     const label = field(t('rs.js.keyrows.f_label'), el('input')); label.maxLength = 24; label.value = def.label;
     const type = field(t('rs.js.keyrows.f_type'), el('select'));
     for (const k of ['chord', 'seq', 'text', 'mod', 'action']) { const o = el('option', '', t('rs.js.keyrows.type_' + k)); o.value = k; type.append(o); }
     type.value = def.type;
     const value = field(t('rs.js.keyrows.f_value'), el('input')); value.value = def.value; value.maxLength = 200; value.spellcheck = false; value.autocapitalize = 'off'; value.autocomplete = 'off';
-    const hint = el('p', 'rs-hint'); form.append(hint);
-    const tplWrap = el('label', 'rs-field'), tpl = el('select');
-    tplWrap.append(el('span', '', t('rs.js.keyrows.f_template')), tpl); form.append(tplWrap);
+    const hint = el('p', 'field-hint'); form.append(hint);
+    const tplWrap = el('div', 'field'), tpl = el('select', 'select');
+    tplWrap.append(el('label', '', t('rs.js.keyrows.f_template')), tpl); form.append(tplWrap);
     tpl.append(Object.assign(el('option', '', t('rs.js.keyrows.pick_template')), { value: '' }));
     for (const [os, title] of [['windows', 'Windows'], ['linux', 'Linux']]) {
       const g = el('optgroup'); g.label = title;
@@ -186,15 +229,15 @@ export class KeyRows {
       tpl.append(g);
     }
     tpl.addEventListener('change', () => { if (!tpl.value) return; value.value = tpl.value; if (!label.value.trim()) label.value = tpl.selectedOptions[0].textContent.slice(0, 16); tpl.value = ''; });
-    const bind = el('label', 'rs-check'), only = el('input'); only.type = 'checkbox'; only.checked = !!def.conn;
+    const bind = el('label', 'check'), only = el('input'); only.type = 'checkbox'; only.checked = !!def.conn;
     bind.append(only, el('span', '', t('rs.js.keyrows.only_here'))); form.append(bind);
-    const err = el('p', 'rs-err'); err.setAttribute('role', 'alert'); form.append(err);
+    const err = el('p', 'field-error'); err.setAttribute('role', 'alert'); form.append(err);
     const sync = () => { hint.textContent = t('rs.js.keyrows.hint_' + type.value, { actions: Object.keys(this.o.actions).join(', ') }); tplWrap.hidden = type.value !== 'seq'; };
     type.addEventListener('change', sync); sync();
 
-    const row2 = el('div', 'rs-actions');
-    const btn = (text, cls, fn) => { const b = el('button', 'rs-btn ' + cls, text); b.type = 'button'; b.addEventListener('click', fn); row2.append(b); return b; };
-    btn(t('rs.js.keyrows.save'), 'primary', async () => {
+    const row2 = el('div', 'cacts');
+    const btn = (text, cls, fn) => { const b = el('button', 'btn ' + cls, text); b.type = 'button'; b.addEventListener('click', fn); row2.append(b); return b; };
+    btn(t('rs.js.keyrows.save'), 'go', async () => {
       const v = validateKeyDef({ label: label.value, type: type.value, value: value.value, conn: only.checked ? this.o.connId : '' }, { actions: Object.keys(this.o.actions) });
       if (!v.ok) { err.textContent = v.error; return; }
       if (v.def.type === 'text' && looksLikeSecret(v.def.label, v.def.value) && !(await ask(t('rs.js.keyrows.secret_title'), t('rs.js.keyrows.secret_text'), t('rs.js.keyrows.save')))) return;
@@ -205,10 +248,10 @@ export class KeyRows {
       const move = (by) => { const j = i + by; if (j < 0 || j >= row.items.length) return; const [m] = row.items.splice(i, 1); row.items.splice(j, 0, m); this.save(); d.close(); this.paint(); };
       btn('←', '', () => move(-1)).setAttribute('aria-label', t('rs.js.keyrows.left'));
       btn('→', '', () => move(1)).setAttribute('aria-label', t('rs.js.keyrows.right'));
-      btn(t('rs.js.keyrows.delete'), 'danger', () => { row.items.splice(i, 1); this.save(); d.close(); this.paint(); });
+      btn(t('rs.js.keyrows.delete'), 'dgo', () => { row.items.splice(i, 1); this.save(); d.close(); this.paint(); });
     }
     btn(t('rs.js.keyrows.cancel'), '', () => d.close());
-    d.append(el('h2', '', i >= 0 ? t('rs.js.keyrows.edit_key') : t('rs.js.keyrows.new_key', { group: rowTitle(row) })), form, row2);
+    const sb = el('div', 'sheet-body'); sb.append(el('h2', 'sheet-title', i >= 0 ? t('rs.js.keyrows.edit_key') : t('rs.js.keyrows.new_key', { group: rowTitle(row) })), form, row2); d.append(sb);
     d.addEventListener('close', () => d.remove());
     document.body.append(d); d.showModal(); label.focus();
   }
