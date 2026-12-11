@@ -12,6 +12,7 @@ function make({ agent = false, connected = true, visible = true } = {}) {
   const ctl = { agent, connected, visible, calls: [], changes: 0, windows: [{ id: 1, title: 'a' }] };
   const bar = new WindowBar({
     call: async (op) => { ctl.calls.push(op); if (op === 'health') return { available: ctl.agent }; if (op === 'windows' && 'windowsReply' in ctl && ctl.windowsReply !== undefined) return ctl.windowsReply;
+      if (op === 'apps' && ctl.appsReply !== undefined) return ctl.appsReply;
       if (op === 'windows') return { available: true, body: { windows: ctl.windows, mode: 'apps', workarea: { x: 0, y: 0, w: 10, h: 10, mw: 10, mh: 20 } } }; return null; },
     connected: () => ctl.connected, visible: () => ctl.visible, onChange: () => ctl.changes++, timers: fake,
   });
@@ -64,4 +65,12 @@ test('1: an agent that goes offline clears the bar, stops the poll and starts th
   assert.equal(bar.state.available, true);               // it comes back when the agent returns
   ctl.windowsReply = null; ctl.agent = false; await bar.poll(); await new Promise((r) => setImmediate(r));
   assert.equal(bar.state.available, false);              // a null reply does the same
+});
+test('2: the app list is cached only after a good reply; a failed call is asked again', async () => {
+  const { bar, ctl } = make({ agent: true });
+  ctl.appsReply = null;
+  assert.deepEqual(await bar.loadApps(), []); assert.equal(bar.state.apps, null);
+  ctl.appsReply = { available: true, body: { apps: [{ id: 'a', name: 'A' }, { id: 5, name: 'bad' }] } };
+  assert.deepEqual((await bar.loadApps()).map((a) => a.id), ['a']);
+  ctl.calls.length = 0; await bar.loadApps(); assert.deepEqual(ctl.calls, []);          // cached now
 });

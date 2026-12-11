@@ -49,7 +49,8 @@ export class WindowBar {
   async loadApps() {
     if (this.state.apps) return this.state.apps;
     const r = await this.call('apps');
-    const list = r && r.body && Array.isArray(r.body.apps) ? r.body.apps : Array.isArray(r && r.body) ? r.body : [];
+    if (!r || !r.available || !r.body) return [];                       // failed or timed out: not cached, the next open asks again
+    const list = Array.isArray(r.body.apps) ? r.body.apps : Array.isArray(r.body) ? r.body : [];
     this.state.apps = list.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string');
     return this.state.apps;
   }
