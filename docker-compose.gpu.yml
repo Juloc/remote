@@ -1,0 +1,16 @@
+# GPU encoding (VAAPI) for the picture of a session, as a second file next to docker-compose.yml (the old JulOS ran it like this; docs/DECISIONS.md 15):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# First look on the Docker host: ls -l /dev/dri and stat -c '%g' /dev/dri/renderD128, and put the number into .env as RENDER_GID (for example 105).
+# REMOTE_ENCODER: auto, software or vaapi. REMOTE_CODEC: auto, h264 or h265. Without a GPU in the container the server encodes on the CPU (OpenH264).
+# The setting remote.rdp_gfx (Settings, "RDP graphics pipeline") lets the H.264 pictures of the RDP server through without a new encoding; it is off until the person turns it on.
+name: remote
+
+services:
+  app:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:?Put RENDER_GID into .env: stat -c %g /dev/dri/renderD128}"
+    environment:
+      REMOTE_ENCODER: "${REMOTE_ENCODER:-auto}"
+      REMOTE_CODEC: "${REMOTE_CODEC:-auto}"

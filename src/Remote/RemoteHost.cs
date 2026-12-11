@@ -96,7 +96,7 @@ public static class RemoteHost
         services.AddSingleton(sp => new SshTickets(sp.GetRequiredService<TimeProvider>()));
         services.AddHostedService<TicketSweepWorker>();
         services.AddSingleton(new SessionRegistry(SessionSettingRules.DefaultMaxSessions));
-        services.AddSingleton(sp => EncoderSelector.CreateDefault(EncoderSettings.Parse(null, null, message => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder").LogWarning("{Message}", message)), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder")));
+        services.AddSingleton(sp => EncoderSelector.CreateDefault(EncoderSettings.Parse(Environment.GetEnvironmentVariable("REMOTE_ENCODER"), Environment.GetEnvironmentVariable("REMOTE_CODEC"), message => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder").LogWarning("{Message}", message)), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder")));
         services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogger<ScreenRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), encoders: sp.GetRequiredService<EncoderSelector>(),
             keep: TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), time: sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<LiveTerminals>();
