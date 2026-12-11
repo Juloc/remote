@@ -37,7 +37,9 @@ export class WindowBar {
     if (!this.state.available || !this.isConnected() || !this.isVisible()) return;
     const gen = this.gen;
     const r = await this.call('windows');
-    if (gen !== this.gen || !r || !r.body) return;
+    if (gen !== this.gen) return;
+    if (!r || !r.available) { this.state.available = false; this.stop(); this.onChange(this.state); this.start(); return; }       // the agent went away: the bar goes, the probe asks again
+    if (!r.body) return;
     this.state.windows = (Array.isArray(r.body.windows) ? r.body.windows : []).filter((w) => w && Number.isSafeInteger(w.id) && w.id >= 0);
     this.state.mode = r.body.mode === 'apps' ? 'apps' : 'desktop';
     this.state.workarea = r.body.workarea || null;

@@ -11,7 +11,8 @@ function make({ agent = false, connected = true, visible = true } = {}) {
   };
   const ctl = { agent, connected, visible, calls: [], changes: 0, windows: [{ id: 1, title: 'a' }] };
   const bar = new WindowBar({
-    call: async (op) => { ctl.calls.push(op); if (op === 'health') return { available: ctl.agent }; if (op === 'windows') return { available: true, body: { windows: ctl.windows, mode: 'apps', workarea: { x: 0, y: 0, w: 10, h: 10, mw: 10, mh: 20 } } }; return null; },
+    call: async (op) => { ctl.calls.push(op); if (op === 'health') return { available: ctl.agent }; if (op === 'windows' && 'windowsReply' in ctl && ctl.windowsReply !== undefined) return ctl.windowsReply;
+      if (op === 'windows') return { available: true, body: { windows: ctl.windows, mode: 'apps', workarea: { x: 0, y: 0, w: 10, h: 10, mw: 10, mh: 20 } } }; return null; },
     connected: () => ctl.connected, visible: () => ctl.visible, onChange: () => ctl.changes++, timers: fake,
   });
   return { bar, ctl, timers };
@@ -48,4 +49,19 @@ test('stop cancels the timers and an answer that comes late changes nothing', as
   const late = bar.poll(); const n = ctl.changes;       // an answer is on its way ...
   bar.stop(); assert.ok(timers.i[0].dead);
   await late; assert.equal(ctl.changes, n); assert.deepEqual(bar.state.windows, []);
+});
+test('1: an agent that goes offline clears the bar, stops the poll and starts the probe again', async () => {
+  const { bar, ctl, timers } = make({ agent: true });
+  await bar.start();
+  assert.equal(bar.state.windows.length, 1);
+  const n = ctl.changes; ctl.calls.length = 0;
+  ctl.windowsReply = { available: false }; ctl.agent = false;
+  await bar.poll(); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(bar.state.windows, []); assert.equal(bar.state.available, false); assert.ok(ctl.changes > n);
+  assert.ok(timers.i.at(-1).dead);                       // the 2 s poll is stopped
+  assert.ok(ctl.calls.includes('health'));               // and the probe is asked again
+  ctl.windowsReply = undefined; ctl.agent = true; timers.t.at(-1).f(); await new Promise((r) => setImmediate(r));
+  assert.equal(bar.state.available, true);               // it comes back when the agent returns
+  ctl.windowsReply = null; ctl.agent = false; await bar.poll(); await new Promise((r) => setImmediate(r));
+  assert.equal(bar.state.available, false);              // a null reply does the same
 });

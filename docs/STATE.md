@@ -8,6 +8,7 @@ Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse th
 Steps: step 8 (GPU compose file, encoder env read), step 7 (window bar `winbar.js`, `remote-apps.js`, panel cut `taskbar-geom.js`), step 6 (agent door `POST /api/remote/agent`, `AgentDoor`, `AgentPaths`, tests in `AgentDoorTests`). Tests: `node --test tests/frontend/session`.
 
 Env of the engine: `REMOTE_ENCODER` (auto, software, vaapi), `REMOTE_CODEC` (auto, h264, h265) read at start; GPU: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` with `RENDER_GID` in `.env`. Not yet looked at against a real xrdp or agent: see the report of the build.
+- Review fix: window bar poll: an offline agent (or no reply) clears the bar, stops the 2 s poll and restarts the health probe.
 
 ## What exists
 
