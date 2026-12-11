@@ -57,3 +57,22 @@ public sealed record KeptIdInput(string? Id, bool Confirm = false)
 }
 
 public sealed record KeptTicket(string Ticket, string? Layout = null, string? Drive = null);
+
+/// <summary>
+/// What the page asks of the agent of the machine a connection belongs to (<c>POST /api/remote/agent</c>), by name and never by path: the server builds the path from a short list (<see cref="AgentPaths"/>).
+/// <see cref="Id"/> is the number of a window (activate, minimize, close), <see cref="App"/> the id of a program (launch), <see cref="Mode"/> "apps" or "desktop".
+/// </summary>
+public sealed record AgentCallBody(Guid Connection, string? Op = null, string? Id = null, bool? Maximize = null, string? App = null, string? Mode = null)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Connection == Guid.Empty) v.Fail("connection", Validator.Required);
+        if (Op is null || !AgentPaths.Ops.Contains(Op)) v.Fail("op", Validator.NotValid);
+        else if (AgentPaths.Build(this) is null) v.Fail(Op is "launch" ? "app" : Op is "mode" ? "mode" : "id", Validator.NotValid);
+        return v.Error;
+    }
+}
+
+/// <summary>The agent's answer for the page: <see cref="Available"/> false when the machine has no agent or it is not connected (the page hides the window bar); <see cref="Body"/> is the agent's JSON, cleaned.</summary>
+public sealed record AgentAnswer(bool Available, string? Body = null);

@@ -450,6 +450,8 @@ err.connections.trust_kind = This kind of connection has nothing to trust in thi
 err.agent.none = This machine has no agent.
 err.agent.offline = The agent of this machine is not connected right now.
 err.agent.timeout = The agent did not answer in time.
+err.agent.refused = The agent refused the request.
+err.agent.request = This request is not one the agent door knows.
 # the extra rights this app asks of JulOS on the connect page (BaseAppOptions.HubScopes)
 linkto.want.vault = Access to your vault (the connections and their logins)
 linkto.want.hosts = The list of your machines

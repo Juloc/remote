@@ -104,6 +104,7 @@ public static class RemoteHost
         services.AddSingleton<SessionSettings>();
         services.AddSingleton<TrustWriter>();
         services.AddSingleton<SessionPlanner>();
+        services.AddSingleton<AgentDoor>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
