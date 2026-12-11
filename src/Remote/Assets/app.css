@@ -18,6 +18,8 @@
 .rs-btn.wide { margin-left: auto; }
 .rs-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; outline: 0; background: var(--screen-desk); touch-action: none; }
 .rs-stage > div:not(.rs-overlay):not([class*="term-"]) { position: absolute; left: 0; top: 0; }
+.rs-view { transform-origin: 0 0; }
+.rs-view > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .rs-status { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); background: var(--screen-bar); }
 .rs-status[hidden] { display: none; }
 .rs-status .sv-perfc i { font-style: normal; opacity: .7; margin-right: .3em; }

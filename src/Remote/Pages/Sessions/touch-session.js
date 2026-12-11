@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import { mouseState } from './mouse.js';
 import { padStep } from './touch-pointer.js';
 import { TouchGestures, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
+import { viewTransform } from './fit.js';
 import { TouchUi, bindSurface } from './touch-ui.js';
 import { openTouchSettings } from './touch-settings.js';
 
@@ -18,7 +19,7 @@ export function loadTouch(storage = localStorage) {
 }
 
 /**
- * @param {{stage: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, storage?: Storage}} o
+ * @param {{stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, storage?: Storage}} o
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
@@ -37,9 +38,8 @@ export function attachTouch(o) {
     return { stage: { w: r.width, h: r.height }, content: { w: d ? d.getWidth() * s : 0, h: d ? d.getHeight() * s : 0 }, base };
   };
   function applyView() {
-    const e = elOf(); if (!e) return;
     if (view.z > 1) view = clampView(view, bounds());
-    e.style.transform = view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : '';
+    o.view.style.transform = viewTransform(base, view);
     g.setOptions({ zoomed: view.z > 1, viewZoomed: view.z > 1 });
   }
   function resetView() { view = { ...VIEW_ONE }; applyView(); }

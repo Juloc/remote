@@ -5,6 +5,7 @@
  * ===================================================================== */
 import { t, tk } from './i18n.js';
 import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { fitPicture, toRemote } from './fit.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
@@ -41,7 +42,7 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null, soundBtn = null;
-  const touch = attachTouch({ stage: frame.stage, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
+  const touch = attachTouch({ stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
   const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
   const coarse = matchMedia('(pointer: coarse)').matches;
 
@@ -176,14 +177,11 @@ function RemoteSession(rootEl) {
   function fit() {
     if (!display) return;
     const w = display.getWidth(), h = display.getHeight(); if (!w || !h) return;
-    const r = frame.stage.getBoundingClientRect();
-    scale = Math.min(r.width / w, r.height / h, 4);
+    // the layout size, not the box on the screen: a transform reports no size event and the box of a scaled stage would be too small
+    const f = fitPicture({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, pic: { w, h }, dpr: devicePixelRatio || 1, fixed: !!(fixed || spec.resolution) });
+    scale = f.scale;
     display.scale(scale);
-    const e = display.getElement();
-    e.style.transformOrigin = '0 0';
-    e.style.marginLeft = Math.max(0, Math.round((r.width - w * scale) / 2)) + 'px';
-    e.style.marginTop = Math.max(0, Math.round((r.height - h * scale) / 2)) + 'px';
-    touch.fitted(parseFloat(e.style.marginLeft) || 0, parseFloat(e.style.marginTop) || 0);
+    touch.fitted(f.x, f.y);
   }
   let sizeTimer = 0;
   function pushSize() {
@@ -230,11 +228,15 @@ function RemoteSession(rootEl) {
     const c = client = new StreamClient(wsUrl(), 'de', { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
     display = c.getDisplay();
     c.quality = quality; status.attach(c);
-    if (display.getElement().parentNode !== frame.stage) frame.stage.prepend(display.getElement());
+    if (display.getElement().parentNode !== frame.view) frame.view.append(display.getElement());
     display.onresize = () => fit();
     if (!mouse) {
       mouse = new MouseInput(frame.stage);
-      const send = (s) => { if (client && client.connected) client.sendMouseState({ ...s, x: s.x / scale, y: s.y / scale }); };
+      const send = (s) => {
+        if (!client || !client.connected || !display) return;
+        const sr = frame.stage.getBoundingClientRect(), p = toRemote(sr.left + s.x, sr.top + s.y, display.getElement().getBoundingClientRect(), { w: display.getWidth(), h: display.getHeight() });
+        client.sendMouseState({ ...s, x: p.x, y: p.y });
+      };
       mouse.onmousedown = (s) => { frame.stage.focus(); send(s); }; mouse.onmouseup = send; mouse.onmousemove = send;
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };

@@ -2,6 +2,9 @@
 
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
+## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
+Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box). Tests: `node --test tests/frontend/session`.
+
 ## What exists
 
 - **Engine (slice A):** RDP/VNC display and SSH terminal in `src/Remote/Integrations/Display`, `Ssh` (moved 1:1 from JulOS); its tests in `tests/Remote.Tests/Engine`.
