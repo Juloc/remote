@@ -90,6 +90,7 @@ export function attachTouch(o) {
   const surface = bindSurface(o.stage, g, (acts) => {
     for (const a of acts) {
       ui.show(a);
+      if (a.type === 'click' && a.how === 'tap' && o.onTap) o.onTap(a);       // before the queue: the keyboard must open inside the gesture that tapped
       if (a.type === 'zoom' || a.type === 'zoomEnd' || a.type === 'pan') { viewGesture(a); continue; }
       chain = chain.then(() => exec(a)).catch(() => {});       // in order: a click takes 45 ms and a drag must not start before it
     }

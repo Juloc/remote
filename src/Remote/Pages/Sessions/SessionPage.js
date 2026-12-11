@@ -5,6 +5,7 @@
  * ===================================================================== */
 import { t, tk } from './i18n.js';
 import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, defaultK } from './sizegate.js';
 import { StreamClient } from './stream.js';
@@ -44,9 +45,10 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null, soundBtn = null;
-  const touch = attachTouch({ stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, say: (text) => note(text) });
+  const touch = attachTouch({ stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
   const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
   const coarse = matchMedia('(pointer: coarse)').matches;
+  let cursor = { ibeam: false }, stopWatch = null;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
   const fine = () => { try { return matchMedia('(pointer: fine)').matches && matchMedia('(min-width: 1000px)').matches; } catch { return false; } };
@@ -140,6 +142,14 @@ function RemoteSession(rootEl) {
     if (r.reset) { kbInput.value = ''; kbSync.clear(); }
   });
   kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
+  /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
+  function textFieldTapped() {
+    if (!coarse) return;
+    if (stopWatch) stopWatch();
+    if (document.activeElement === kbInput) return;
+    if (cursor.ibeam) { kbInput.blur(); kbInput.focus(); return; }
+    stopWatch = watchForTextField({ isIbeam: () => cursor.ibeam, active: () => !!client && client.connected && document.activeElement !== kbInput, open: () => kbInput.focus() });
+  }
   function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); } }
 
   /* ---------- the key rows (keys, combos, hold keys, own keys; kept in this browser) ---------- */
@@ -238,6 +248,8 @@ function RemoteSession(rootEl) {
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
     const c = client = new StreamClient(wsUrl(), 'de', { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
     display = c.getDisplay();
+    display.showCursor(true);          // the pointer of the remote machine is drawn by the page: the browser's own one is hidden over the picture
+    display.oncursor = (canvas, hx, hy) => { cursor = cursorInfo(canvas, hx, hy); };
     display.onfirstframe = () => { if (client === c) { frameSeen = true; scheduleSize(0); } };
     c.quality = quality; status.attach(c);
     if (display.getElement().parentNode !== frame.view) frame.view.append(display.getElement());
