@@ -8,7 +8,7 @@
 export const PROBE_TRIES = 12, PROBE_MS = 5000, POLL_MS = 2000;
 
 export class WindowBar {
-  constructor({ call, connected, visible, onChange, timers = { setTimeout, clearTimeout, setInterval, clearInterval } }) {
+  constructor({ call, connected, visible, onChange, timers = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h), setInterval: (f, ms) => setInterval(f, ms), clearInterval: (h) => clearInterval(h) } }) {      // wrapped: the browser's own ones refuse to run as methods of another object
     Object.assign(this, { call, isConnected: connected, isVisible: visible, onChange, timers });
     this.state = { available: false, windows: [], mode: 'desktop', workarea: null, apps: null };
     this.gen = 0; this.probeTimer = null; this.pollTimer = null;

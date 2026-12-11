@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Base.Accounts;
 using Base.Service;
 using Microsoft.AspNetCore.Builder;
@@ -55,8 +56,31 @@ public sealed class VaultShotHost
             var book = app.Services.GetRequiredService<ConnectionBook>();
             var rdp = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Büro-PC", "rdp", Address: "192.0.2.10", User: "admin", Password: "made-up-secret-pw"), default)).Value.Id;
             var ssh = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.20", User: "root", Password: "made-up-secret-pw"), default)).Value.Id;
+            // REMOTE_DEV_RDP = "127.0.0.1:3390,user,password" (throwaway values of a local test target): one more connection that goes there, behind a made-up machine whose agent is a fake that
+            // answers the window list (REMOTE_DEV_WORKAREA names a file with {"x":..,"y":..,"w":..,"h":..,"mw":..,"mh":..}, read at every call, so a script can write the measured size into it)
+            Guid? desk = null;
+            if (Environment.GetEnvironmentVariable("REMOTE_DEV_RDP") is { Length: > 0 } rdpTarget)
+            {
+                var parts = rdpTarget.Split(',');
+                var hostId = Guid.Parse("00000000-0000-7000-8000-0000000000d1");
+                doors.Hosts = [new HostRow(hostId, "Test-Desktop", "127.0.0.1", "linux", new HostAgent(true, "0", "linux", "desktop", [], DateTimeOffset.UnixEpoch))];
+                var workarea = Environment.GetEnvironmentVariable("REMOTE_DEV_WORKAREA");
+                doors.AgentAnswers = req =>
+                {
+                    JsonNode? body = req.Path switch
+                    {
+                        "/v1/health" => JsonNode.Parse("{\"version\":\"0\",\"platform\":\"linux\"}"),
+                        "/v1/windows" => JsonNode.Parse("{\"mode\":\"desktop\",\"windows\":[{\"id\":101,\"title\":\"Terminal\",\"class\":\"Xfce4-terminal\",\"app\":\"Terminal\",\"active\":true,\"minimized\":false},{\"id\":102,\"title\":\"Files\",\"class\":\"Thunar\",\"app\":\"Files\",\"active\":false,\"minimized\":false},{\"id\":103,\"title\":\"Notes\",\"class\":\"Mousepad\",\"app\":\"Notes\",\"active\":false,\"minimized\":true},{\"id\":\"../../x\",\"title\":\"bad\"}]}"),
+                        "/v1/apps" => JsonNode.Parse("{\"apps\":[{\"id\":\"mousepad.desktop\",\"name\":\"Mousepad\"},{\"id\":\"thunar.desktop\",\"name\":\"Files\"}]}"),
+                        _ => null,
+                    };
+                    if (req.Path == "/v1/windows" && body is JsonObject o && workarea is { Length: > 0 } f && File.Exists(f)) o["workarea"] = JsonNode.Parse(File.ReadAllText(f));
+                    return new DoorResult<AgentReply>(new AgentReply(200, body));
+                };
+                desk = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Test-Desktop", "rdp", HostId: hostId, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
+            }
             app.Services.GetRequiredService<VaultAddress>().Apply(new Dictionary<string, string> { [VaultSettingRules.Address] = JsonSerializer.Serialize(vaultOrigin) });
-            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh }));
+            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk }));
             while (!File.Exists(stopFile!)) await Task.Delay(300);
         }
         finally

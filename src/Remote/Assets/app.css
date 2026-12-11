@@ -21,6 +21,7 @@
 .rs-menu-item:hover { background: var(--screen-key-hover); }
 .rs-menu-item[aria-checked="true"]::after { content: "\2713"; float: right; margin-left: var(--s3); }
 .rs-menu-item:disabled { opacity: .5; cursor: default; }
+.rs-session:not(.rs-phone) .rs-menu-item { min-height: 28px; }
 .rs-menu-head { padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); }
 .rs-menu-sep { border: 0; border-top: 1px solid var(--screen-key); margin: var(--s1) 0; }
 .rs-wins { display: flex; flex: 1 1 auto; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; align-items: center; }

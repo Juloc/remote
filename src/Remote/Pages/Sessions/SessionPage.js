@@ -253,7 +253,7 @@ function RemoteSession(rootEl) {
     },
   });
 
-  if (coarse) frame.dock.append(rows.root);          // a phone: the key rows stay docked under the picture (a fixed height: the picture is never resized by it)
+  if (coarse) { rows.open = ''; rows.paint(); frame.dock.append(rows.root); }          // a phone: the key rows stay docked under the picture (a fixed height: the picture is never resized by it)
 
   /* ---------- the keyboard of a computer ---------- */
   frame.stage.addEventListener('keydown', (e) => {
