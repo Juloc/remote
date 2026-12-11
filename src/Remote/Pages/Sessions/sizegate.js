@@ -52,3 +52,16 @@ export function saveK(storage, id, k) { try { storage.setItem(KEY + id, String(c
 export function remoteSize({ stage, dpr = 1, k = 1 }) {
   return { w: Math.max(400, Math.floor((stage.w * dpr * k) / 4) * 4), h: Math.max(300, Math.floor((stage.h * dpr * k) / 2) * 2) };
 }
+
+/* ---------- the zoom of the machine's display: it changes k, i.e. the resolution asked for (not the optical zoom of the view) ---------- */
+export const ZOOM_PERCENTS = [75, 100, 125, 150, 175, 200];
+/** 100 % is k = 1 (the machine's pixels 1:1 on the screen); 200 % is k = 0.5 (half the pixels, shown twice as large). */
+export const zoomPercent = (k) => Math.round(100 / k);
+export const kForPercent = (p) => clampK(100 / p);
+/** A pinch: spreading (ratio above 1) makes the content larger, so k smaller. k0 is k when the pinch began. */
+export const pinchK = (k0, ratio) => clampK(k0 / (ratio > 0 ? ratio : 1));
+
+const QKEY = 'rs.q.';
+/** The frame rate of a connection (the mode of perf.js), kept per connection in this browser; normalize makes anything unknown 'auto'. */
+export function loadQuality(storage, id, normalize) { try { return normalize(storage.getItem(QKEY + id)); } catch { return normalize(null); } }
+export function saveQuality(storage, id, q) { try { storage.setItem(QKEY + id, q); } catch { /* kept for this page only */ } }

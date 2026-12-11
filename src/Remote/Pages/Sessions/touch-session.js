@@ -8,6 +8,7 @@ import { mouseState } from './mouse.js';
 import { padStep } from './touch-pointer.js';
 import { TouchGestures, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
 import { viewTransform } from './fit.js';
+import { pinchK, zoomPercent } from './sizegate.js';
 import { TouchUi, bindSurface } from './touch-ui.js';
 import { openTouchSettings } from './touch-settings.js';
 
@@ -19,11 +20,11 @@ export function loadTouch(storage = localStorage) {
 }
 
 /**
- * @param {{stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, storage?: Storage}} o
+ * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, storage?: Storage}} o
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
-  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, pad = null, dragging = false, chain = Promise.resolve();
+  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, pinch = { k0: 0 }, pad = null, dragging = false, chain = Promise.resolve();
   const wheel = new WheelAccum(scrollStep(cfg.scrollSpeed));
   const g = new TouchGestures(cfg);
   try { g.setOptions({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* the default */ }
@@ -74,8 +75,14 @@ export function attachTouch(o) {
         for (let i = 0; i < Math.min(Math.abs(n.h), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, 0, n.h > 0 ? 120 : -120));
         break;
       }
-      case 'zoomReset': resetView(); o.say(t('touch.zoomReset')); break;
-      default: break;                           // pinch (the size of the machine), log: not part of this move
+      case 'pinch':             // the size of the machine (k): the pinch asks for another resolution, the end of it sets it
+        if (a.start || !pinch.k0) pinch.k0 = o.getK();
+        pinch.newK = pinchK(pinch.k0, a.ratio);
+        o.say(t('app.displayPct', { p: zoomPercent(pinch.newK) }));
+        break;
+      case 'pinchEnd': { const { k0, newK } = pinch; pinch = { k0: 0 }; if (k0 && newK && Math.abs(newK - k0) > 0.01) o.setK(newK); break; }
+      case 'zoomReset': if (view.z > 1) resetView(); else o.resetK(); o.say(t('touch.zoomReset')); break;
+      default: break;                           // log: not part of this move
     }
   }
   function viewGesture(a) {

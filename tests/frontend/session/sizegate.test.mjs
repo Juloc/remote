@@ -74,3 +74,18 @@ test('remote size: stage x dpr x k, multiples of 4 and 2, floor 400 x 300', () =
   assert.deepEqual(remoteSize({ stage: { w: 400, h: 800 }, dpr: 3, k: 0.8 }), { w: 960, h: 1920 });
   assert.deepEqual(remoteSize({ stage: { w: 100, h: 100 }, dpr: 1, k: 1 }), { w: 400, h: 300 });
 });
+
+import { zoomPercent, kForPercent, pinchK, ZOOM_PERCENTS, loadQuality, saveQuality } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+test('zoom: percent is 100 / k, the presets 75 to 200 % are inside the k range', () => {
+  assert.equal(zoomPercent(1), 100); assert.equal(zoomPercent(0.8), 125); assert.equal(zoomPercent(0.5), 200);
+  for (const p of ZOOM_PERCENTS) { const k = kForPercent(p); assert.ok(k >= 0.35 && k <= 1.8); assert.equal(zoomPercent(k), p); }
+});
+test('zoom: a pinch spread makes k smaller, clamped; a nonsense ratio changes nothing', () => {
+  assert.equal(pinchK(1, 2), 0.5); assert.equal(pinchK(1, 10), 0.35); assert.equal(pinchK(1, 0.1), 1.8); assert.equal(pinchK(0.8, 0), 0.8);
+});
+test('quality: kept per connection, unknown becomes auto', () => {
+  const s = mem(); const norm = (v) => (['auto', '60', '30'].includes(v) ? v : 'auto');
+  assert.equal(loadQuality(s, 'a', norm), 'auto');
+  saveQuality(s, 'a', '30'); saveQuality(s, 'b', 'bogus');
+  assert.equal(loadQuality(s, 'a', norm), '30'); assert.equal(loadQuality(s, 'b', norm), 'auto'); assert.equal(loadQuality(s, 'c', norm), 'auto');
+});

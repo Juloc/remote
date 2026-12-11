@@ -7,14 +7,14 @@ import { t, tk } from './i18n.js';
 import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, defaultK } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, ZOOM_PERCENTS, zoomPercent, kForPercent, loadQuality, saveQuality } from './sizegate.js';
 import { createMenus } from './menu.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
 import { StatusBar } from './statusbar.js';
 import { Resume } from './resume.js';
-import { nextQuality, qualityOf } from './perf.js';
+import { nextQuality, qualityOf, normalizeQuality } from './perf.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
@@ -47,7 +47,7 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null;
-  const touch = attachTouch({ stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
+  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
   const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
   const coarse = matchMedia('(pointer: coarse)').matches;
   let cursor = { ibeam: false }, stopWatch = null;
@@ -55,6 +55,7 @@ function RemoteSession(rootEl) {
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
   const fine = () => { try { return matchMedia('(pointer: fine)').matches && matchMedia('(min-width: 1000px)').matches; } catch { return false; } };
   k = loadK(localStorage, spec.id, defaultK({ fine: fine(), wide: fine() }));      // remote pixels per screen pixel, kept per connection
+  quality = loadQuality(localStorage, spec.id, normalizeQuality); status.setQuality(quality);
   // the size to ask for: the stage (layout size) x devicePixelRatio x k; a fixed resolution is exactly that, after every change of the window
   const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
@@ -76,10 +77,12 @@ function RemoteSession(rootEl) {
     ] },
     { label: t('rs.js.m_combos'), items: () => COMBOS.map((c) => ({ label: c, run: () => chord(c) })) },
     { label: t('rs.js.m_view'), items: () => [
+      { head: t('rs.js.zoom') },
+      ...ZOOM_PERCENTS.map((p) => ({ label: p + ' %', checked: zoomPercent(k) === p, run: () => setK(kForPercent(p)) })),
       { head: t('rs.js.resolution') },
       ...SIZES.map((s) => ({ label: s || t('rs.js.res_window'), checked: (fixed ? `${fixed.w}x${fixed.h}` : '') === s, run: () => { fixed = parseSize(s); fixedAsked = false; pushSize(true); fit(); } })),
       { sep: true },
-      { label: t('rs.js.quality') + ': ' + qualityOf(quality).label, run: () => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); } },
+      { label: t('rs.js.quality') + ': ' + qualityOf(quality).label, run: () => { quality = nextQuality(quality); saveQuality(localStorage, spec.id, quality); status.setQuality(quality); if (client) client.setQuality(quality); } },
       { label: t('rs.js.speed'), checked: status.on, run: () => status.show(!status.on) },
     ] },
     { label: t('rs.js.sound'), items: () => [{ label: t('rs.js.sound'), checked: !!(client && client.audio && client.audio.wanted), run: toggleSound }] },
@@ -213,6 +216,13 @@ function RemoteSession(rootEl) {
     scale = f.scale;
     display.scale(scale);
     touch.fitted(f.x, f.y);
+  }
+  /** The zoom of the machine's display: another k asks for another resolution (a fixed resolution has none), kept per connection. */
+  function setK(v) {
+    if (fixed || spec.resolution) return note(t('rs.js.zoom_fixed'));
+    k = clampK(v); saveK(localStorage, spec.id, k);
+    note(t('app.displayPct', { p: zoomPercent(k) }));
+    scheduleSize();
   }
   // When the size really goes out is decided by the SizeGate (sizegate.js): only a real difference, settled, at most once a second, with a brake, and nothing before the first frame.
   let sizeTimer = 0;
