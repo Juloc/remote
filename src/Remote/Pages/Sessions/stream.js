@@ -97,7 +97,7 @@ class StreamDisplay {
     this.element.append(this.canvas, this.overlay, this.cursorCanvas);
     this.width = 0; this.height = 0; this.scaleValue = 1; this.drawnOnce = false;
     this.cursorHot = { x: 0, y: 0 }; this.pointer = { x: 0, y: 0 }; this.cursorShown = false; this.softCursor = false;
-    this.onresize = null; this.oncursor = null;
+    this.onresize = null; this.oncursor = null; this.onfirstframe = null;
   }
   getElement() { return this.element; }
   getWidth() { return this.width; }
@@ -552,6 +552,7 @@ export class StreamClient {
         const sequence = frame.timestamp;
         if (frame.displayWidth !== g.width || frame.displayHeight !== g.height) g.resize(frame.displayWidth, frame.displayHeight);
         g.ctx.drawImage(frame, 0, 0);
+        if (!g.drawnOnce && g.onfirstframe) g.onfirstframe();
         g.drawnOnce = true;
         frame.close();
         this.drawn = true;

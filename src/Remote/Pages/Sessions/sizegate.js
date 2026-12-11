@@ -1,0 +1,54 @@
+/* =====================================================================
+ * When may the size of the remote machine change (SizeGate) and how big does it want to be (remoteSize, k). No browser in here: tests/frontend/session/sizegate.test.mjs, size.test.mjs.
+ * Moved from JulOS (layoutlog.js SizeGate; app.js 1310-1318, 652, 1457). Every change of the size rebuilds the picture of the machine, so a change is sent only when it is real (a tolerance of
+ * 8 x 16 device pixels), after the wanted size has stayed the same for settleMs (a keyboard animation, an address bar), at most once a second, and with an emergency brake against a loop
+ * (at most stormMax changes in stormWindow, then stormPause of quiet).
+ * ===================================================================== */
+
+export class SizeGate {
+  constructor({ tolW = 8, tolH = 16, minGap = 1000, stormMax = 6, stormWindow = 20000, stormPause = 4000, settleMs = 0 } = {}) {
+    Object.assign(this, { tolW, tolH, minGap, stormMax, stormWindow, stormPause, settleMs });
+    this.times = []; this.lastSendAt = -Infinity; this.pend = null;
+  }
+  #near(a, b) { return Math.abs(a.w - b.w) <= this.tolW && Math.abs(a.h - b.h) <= this.tolH; }
+  /** Reports the size wanted right now (at every change of the area); when it changes the settling starts again. */
+  observe(now, want) { if (!this.pend || !this.#near(want, this.pend)) this.pend = { w: want.w, h: want.h, since: now }; }
+  /** want and last are {w,h} in device pixels. Answer: {action:'send'} | {action:'skip',why} | {action:'wait',why,delay}. */
+  decide(now, want, last, { force = false, holdUntil = 0 } = {}) {
+    if (force) return { action: 'send' };
+    if (this.#near(want, last)) { this.pend = null; return { action: 'skip', why: 'tol' }; }
+    this.observe(now, want);
+    const stable = now - this.pend.since;
+    if (stable < this.settleMs) return { action: 'wait', why: 'settle', delay: this.settleMs - stable + 20 };
+    if (holdUntil > now) return { action: 'wait', why: 'hold', delay: holdUntil - now + 30 };
+    const since = now - this.lastSendAt;
+    if (since < this.minGap) return { action: 'wait', why: 'gap', delay: this.minGap - since + 20 };
+    this.times = this.times.filter((t) => now - t < this.stormWindow);
+    if (this.times.length >= this.stormMax) return { action: 'wait', why: 'storm', delay: this.stormPause, n: this.times.length };
+    return { action: 'send' };
+  }
+  sent(now) { this.times.push(now); this.lastSendAt = now; this.pend = null; }
+}
+
+/** The first seconds: the machine builds its first picture, and every size sent now restarts it. Until the first frame (or this long) nothing is sent. */
+export const FIRST_FRAME_WAIT_MS = 6000;
+export const waitsForFirstFrame = (now, connectedAt, frameSeen) => !frameSeen && now - connectedAt < FIRST_FRAME_WAIT_MS;
+
+export const K_MIN = 0.35, K_MAX = 1.8;
+export const clampK = (k) => Math.min(K_MAX, Math.max(K_MIN, Number.isFinite(k) ? k : 1));
+
+/** On a computer (fine pointer, wide screen) the machine stands 1:1 on the screen, a picture asked for at 80 % and pulled up is soft; on a phone 0.8 (content a little larger). */
+export const defaultK = ({ fine, wide }) => (fine && wide ? 1 : 0.8);
+
+const KEY = 'rs.k.';
+/** k of a connection (remote pixels per screen pixel, smaller = larger content), kept per connection in this browser; clamped whatever is stored. */
+export function loadK(storage, id, fallback) {
+  try { const v = parseFloat(storage.getItem(KEY + id)); if (Number.isFinite(v)) return clampK(v); } catch { /* none kept */ }
+  return clampK(fallback);
+}
+export function saveK(storage, id, k) { try { storage.setItem(KEY + id, String(clampK(k))); } catch { /* kept for this page only */ } }
+
+/** The size to ask the machine for: the stage (CSS pixels) x devicePixelRatio x k, in multiples of 4 wide and 2 high, never under 400 x 300. */
+export function remoteSize({ stage, dpr = 1, k = 1 }) {
+  return { w: Math.max(400, Math.floor((stage.w * dpr * k) / 4) * 4), h: Math.max(300, Math.floor((stage.h * dpr * k) / 2) * 2) };
+}

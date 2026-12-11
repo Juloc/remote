@@ -6,6 +6,7 @@
 import { t, tk } from './i18n.js';
 import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { fitPicture, toRemote } from './fit.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, defaultK } from './sizegate.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
@@ -39,6 +40,7 @@ function RemoteSession(rootEl) {
   const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
+  let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', clipEl = null, soundBtn = null;
@@ -47,7 +49,10 @@ function RemoteSession(rootEl) {
   const coarse = matchMedia('(pointer: coarse)').matches;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
-  const stageSize = () => { const r = frame.stage.getBoundingClientRect(); return { w: Math.max(400, Math.round(r.width)), h: Math.max(300, Math.round(r.height)) }; };
+  const fine = () => { try { return matchMedia('(pointer: fine)').matches && matchMedia('(min-width: 1000px)').matches; } catch { return false; } };
+  k = loadK(localStorage, spec.id, defaultK({ fine: fine(), wide: fine() }));      // remote pixels per screen pixel, kept per connection
+  // the size to ask for: the stage (layout size) x devicePixelRatio x k; a fixed resolution is exactly that, after every change of the window
+  const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
   /* ---------- toolbar ---------- */
@@ -110,7 +115,7 @@ function RemoteSession(rootEl) {
     const box = el('div', 'rs-keys');
     for (const s of SIZES) {
       const b = el('button', 'rs-btn' + ((fixed ? `${fixed.w}x${fixed.h}` : '') === s ? ' primary' : ''), s || t('rs.js.res_window')); b.type = 'button';
-      b.addEventListener('click', () => { fixed = parseSize(s); frame.closePanel(); pushSize(); fit(); });
+      b.addEventListener('click', () => { fixed = parseSize(s); fixedAsked = false; frame.closePanel(); pushSize(true); fit(); });
       box.append(b);
     }
     frame.openPanel(box);
@@ -183,17 +188,23 @@ function RemoteSession(rootEl) {
     display.scale(scale);
     touch.fitted(f.x, f.y);
   }
+  // When the size really goes out is decided by the SizeGate (sizegate.js): only a real difference, settled, at most once a second, with a brake, and nothing before the first frame.
   let sizeTimer = 0;
-  function pushSize() {
-    clearTimeout(sizeTimer);
-    sizeTimer = setTimeout(() => {
-      if (!client || !client.connected) return;
-      const s = fixed || (spec.resolution ? parseSize(spec.resolution) : null) || stageSize();
-      client.sendSize(s.w & ~3 & 0xffff, s.h & ~1 & 0xffff);
-    }, 250);
+  function scheduleSize(delay = 250) { if (client) gate.observe(Date.now(), stageSize()); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => pushSize(), delay); }
+  function pushSize(force = false) {
+    if (!client || !client.connected || document.hidden) return;
+    const now = Date.now();
+    if (waitsForFirstFrame(now, connectedAt, frameSeen)) return scheduleSize();
+    const want = stageSize(), pinned = fixed || parseSize(spec.resolution);
+    // a fixed resolution: a resumed session (or a target that did not take it) may still have the old size; ask once per connection, then never again
+    if (pinned && !fixedAsked && display && display.getWidth() && (display.getWidth() !== want.w || display.getHeight() !== want.h)) { fixedAsked = true; gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff); return; }
+    const d = gate.decide(now, want, lastSent, { force });
+    if (d.action === 'skip') return;
+    if (d.action === 'wait') return scheduleSize(d.delay);
+    gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff);
   }
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) pushSize(); }).observe(frame.stage);
-  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); status.setActive(!document.hidden); });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
+  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); status.setActive(!document.hidden); if (!document.hidden) scheduleSize(); });
   addEventListener('pagehide', () => { rows.releaseMods(); if (client) client.disconnect(true); });
 
   /* ---------- opening and keeping the session ---------- */
@@ -207,7 +218,7 @@ function RemoteSession(rootEl) {
     let ticket = null, query;
     if (resume.usable() && everConnected) query = 'resume=' + encodeURIComponent(resume.token);
     else {
-      const size = parseSize(spec.resolution) || stageSize();
+      const size = stageSize(); lastSent = size;
       const got = await postTicket({ connection: spec.id, sid, password: login.password || undefined, username: login.username, domain: login.domain, width: size.w, height: size.h, acceptCert: acceptCert || undefined });
       acceptCert = null;
       if (gen !== generation) return;
@@ -227,6 +238,7 @@ function RemoteSession(rootEl) {
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
     const c = client = new StreamClient(wsUrl(), 'de', { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
     display = c.getDisplay();
+    display.onfirstframe = () => { if (client === c) { frameSeen = true; scheduleSize(0); } };
     c.quality = quality; status.attach(c);
     if (display.getElement().parentNode !== frame.view) frame.view.append(display.getElement());
     display.onresize = () => fit();
@@ -244,7 +256,7 @@ function RemoteSession(rootEl) {
     c.onclipboard = (text) => { clipText = text; if (clipEl) clipEl.value = text; copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { everConnected = true; resume.connected(); frame.hideMessage(); fit(); pushSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); }
+      if (st === 3) { everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); frame.message(t('rs.js.reconnecting'), [], true);
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
