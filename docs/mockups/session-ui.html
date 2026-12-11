@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sitzung: Mockup</title>
+<!-- Mockup of docs/PLAN-SESSION-UI.md, built only from the base kit. Not the real app; all data is made up.
+     ?view=pc|phone  ?theme=light|dark  ?open=menu|rows-keys|rows-combos|rows-funcs|clip|winlist|pcmenu-view (also pcmenu-keys|combos|windows|sound) -->
+<link rel="stylesheet" href="../../base/src/Base.Ui/Kit/tokens.css">
+<link rel="stylesheet" href="../../base/src/Base.Ui/Kit/kit.css">
+<style>
+/* layout only: three bands, sizes from the plan; every colour is a kit variable */
+html, html body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+body { background: var(--bg); color: var(--text); }
+.rs { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.rs-top, .rs-bot { flex: none; background: var(--surface); position: relative; z-index: 5; }
+.rs-top { border-bottom: 1px solid var(--hair); }
+.rs-bot { border-top: 1px solid var(--hair); }
+.rs-stage { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; background: var(--surface-2); }
+.rs-stage svg.pic { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+[data-scheme="dark"] .dlabel { fill: var(--text) !important; }
+.sprite { position: absolute; width: 0; height: 0; }
+[hidden] { display: none !important; }
+body.v-pc #panel { display: none; }
+body.v-pc .only-phone, body.v-phone .only-pc { display: none !important; }
+
+/* info: dot, connection text, three bars with the number inside */
+.rinfo { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+i.sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); flex: none; }
+.rbars { display: flex; gap: 6px; }
+.ld { position: relative; width: 58px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--track); flex: none; }
+.ld i { position: absolute; inset: 0 auto 0 0; width: var(--v); background: color-mix(in oklab, var(--c) 55%, var(--surface)); }
+.ld b { position: relative; z-index: 1; display: block; line-height: 16px; text-align: center; font: 600 10px/16px var(--font); font-variant-numeric: tabular-nums; color: var(--text); letter-spacing: -0.02em; white-space: nowrap; }
+.ld.ok { --c: var(--ok); } .ld.warn { --c: var(--warn); } .ld.danger { --c: var(--danger); }
+
+/* computer: top row 34 px, taskbar 40 px chips */
+.rs-top.pcrow { height: 34px; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+.pcrow .btn { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12.5px; gap: 6px; border-radius: 8px; background: transparent; box-shadow: none; border-color: transparent; color: var(--text); }
+.pcrow .btn:hover, .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft); }
+.pcrow .btn .icon { width: 15px; height: 15px; }
+.pcrow .msg { flex: 1 1 auto; text-align: center; font-size: 12px; color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcrow .msg span { padding: 3px 10px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.menu-wrap { position: relative; display: inline-block; }
+.menu-wrap > .menu { position: absolute; top: calc(100% + 4px); left: 0; }
+.menu-wrap.up > .menu { top: auto; bottom: calc(100% + 6px); }
+.menu .menu-item { min-height: 32px; font-size: 13px; }
+.menu .menu-item .hint { margin-left: auto; color: var(--text-2); font-size: 12px; }
+.menu .menu-label { text-transform: none; }
+.fkeys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px 8px 8px; }
+.fkeys .btn { height: 28px; min-height: 28px; padding: 0; font-size: 12px; }
+.pcbot { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.wchip { height: 40px; min-height: 40px; gap: 8px; flex: none; }
+.wchip .icon { width: 18px; height: 18px; }
+.wchip.dim { opacity: 0.55; }
+.wchip .cnt { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font-size: 11px; line-height: 18px; text-align: center; background: var(--accent-soft); color: var(--on-accent-soft); }
+.wchip .pin { width: 13px; height: 13px; color: var(--text-3); }
+.chip.wchip.ghost-pin { border: 1px dashed var(--line-2); }
+.modechip { color: var(--accent-ink); }
+
+/* phone: info line 20 px, chip row 52 px, keys row 44 px */
+.phinfo { height: 20px; padding: 0 10px; justify-content: space-between; }
+.phchips { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; }
+.phchips::-webkit-scrollbar { display: none; }
+.keysrow { display: flex; align-items: center; gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; }
+.keysrow::-webkit-scrollbar { display: none; }
+.keysrow .btn { flex: 1 0 auto; min-width: 34px; height: 44px; min-height: 44px; padding: 0 6px; border-radius: 22px; font-size: 13px; }
+.keysrow .btn .icon { width: 20px; height: 20px; }
+.keysrow .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.rows { padding: 8px 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.rows .mini { min-width: 0; }
+.rows .mini > button { height: 26px; }
+.kgrid { display: flex; flex-wrap: wrap; gap: 6px; }
+.kgrid .btn { height: 36px; min-height: 36px; min-width: 36px; padding: 0 10px; border-radius: 12px; font-size: 13px; }
+.kgrid.funcs { display: grid; grid-template-columns: 1fr 1fr; }
+.kgrid.funcs .btn { height: 40px; justify-content: flex-start; }
+
+/* sheets: only while opened by the person; above the bottom band on the phone */
+.sheet { z-index: 30; }
+body.v-phone .sheet { inset: auto 0 var(--bb, 60px) 0; max-height: 64dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 1px solid var(--hair); }
+body.v-pc .sheet { inset: 38px auto auto 372px; width: 400px; max-height: 70dvh; border-radius: var(--r-l); }
+.sheet-body { padding-bottom: var(--s4); }
+.sg { margin-top: var(--s2); }
+.sheet-title { font-size: 18px; }
+.sg .mini > button { padding: 0 8px; font-size: 12px; }
+.sg .rn { flex: none; font-size: 14px; }
+.sg .btn { font-size: 14px; }
+.sg .btn:not(.mrow) { min-height: 40px; height: 40px; }
+.sg:first-child { margin-top: 0; }
+.sg .plabel { margin: 0 0 2px; padding-left: 2px; }
+.sg .lv { margin: 0; padding: 0 4px; min-height: 40px; }
+.sg .plabel { font-size: 11px; }
+.sheet-head { padding-top: var(--s3); }
+.sg .mini { min-width: 0; flex: none; }
+.sg .btn.mrow { width: 100%; height: 36px; min-height: 36px; justify-content: flex-start; background: transparent; border-color: transparent; box-shadow: none; padding: 0 4px; }
+.sheet .btn { gap: 8px; }
+.clipbox { padding: 12px; border-radius: var(--r-m); background: var(--surface-2); font-size: 13px; line-height: 1.4; margin-bottom: 8px; }
+.cacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.cacts .btn { flex: 1 1 auto; }
+.sheet .textarea { min-height: 52px; height: 52px; }
+.winrow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 4px; }
+.winrow .g { flex: 1 1 auto; min-width: 0; }
+.nomargin { margin: 0; }
+</style>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+<symbol id="more" viewBox="0 0 24 24"><circle fill="currentColor" stroke="none" cx="12" cy="5" r="1.4"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="1.4"/><circle fill="currentColor" stroke="none" cx="12" cy="19" r="1.4"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect fill="var(--icon-area,none)" x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+<symbol id="logout" viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M19 12H9"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><circle fill="var(--icon-area,none)" cx="8" cy="15" r="4"/><path d="m10.8 12.2 8-8M16 7l3 3"/></symbol>
+<symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+<symbol id="monitor" viewBox="0 0 24 24"><rect fill="var(--icon-area,none)" x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8M12 16.5V21"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path fill="var(--icon-area,none)" d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><rect fill="var(--icon-area,none)" x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle fill="var(--icon-area,none)" cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+<symbol id="bookmark" viewBox="0 0 24 24"><path fill="var(--icon-area,none)" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect fill="var(--icon-area,none)" x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle fill="currentColor" stroke="none" cx="4.5" cy="6" r="1.3"/><circle fill="currentColor" stroke="none" cx="4.5" cy="12" r="1.3"/><circle fill="currentColor" stroke="none" cx="4.5" cy="18" r="1.3"/></symbol>
+<!-- own small symbols the kit lacks (stopgaps: tell the base) -->
+<symbol id="keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></symbol>
+<symbol id="volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+<symbol id="clip" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5M8.5 11h7M8.5 15h5"/></symbol>
+<symbol id="zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
+<symbol id="zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></symbol>
+</svg>
+
+<div class="rs" id="rs">
+  <!-- TOP BAND -->
+  <header class="rs-top pcrow only-pc" id="pctop"></header>
+  <header class="rs-top only-phone" id="phtop">
+    <div class="rinfo phinfo" id="phinfo"></div>
+    <div class="phchips" id="phchips"></div>
+  </header>
+
+  <!-- PICTURE: nothing lasting lies over it -->
+  <main class="rs-stage" id="stage">
+    <svg class="pic" id="pic" aria-label="Entfernter Desktop (erfunden)" role="img" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1280 756">
+      <defs>
+        <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
+      </defs>
+      <rect width="1280" height="800" fill="url(#wall)" opacity="0.55"/>
+      <circle cx="1030" cy="210" r="260" style="fill:var(--surface)" opacity="0.12"/>
+      <circle cx="1130" cy="560" r="190" style="fill:var(--surface)" opacity="0.1"/>
+      <!-- desktop icons -->
+      <g style="fill:var(--surface)" opacity="0.85"><rect x="24" y="24" width="44" height="44" rx="10"/><rect x="24" y="104" width="44" height="44" rx="10"/><rect x="24" y="184" width="44" height="44" rx="10"/></g>
+      <g class="dlabel" style="fill:var(--surface)" font-family="sans-serif" font-size="12" text-anchor="middle" opacity="0.9"><text x="46" y="86">Dokumente</text><text x="46" y="166">Papierkorb</text><text x="46" y="246">Projekte</text></g>
+      <!-- window: Terminal (behind) -->
+      <g transform="translate(160 0)">
+        <rect x="610" y="150" width="480" height="360" rx="10" style="fill:var(--surface-3)"/>
+        <rect x="610" y="150" width="480" height="34" rx="10" style="fill:var(--surface-4)"/>
+        <rect x="610" y="170" width="480" height="14" style="fill:var(--surface-4)"/>
+        <text x="630" y="173" font-family="sans-serif" font-size="13" style="fill:var(--text)">Terminal</text>
+        <g style="fill:var(--text-3)"><circle cx="1040" cy="167" r="5"/><circle cx="1060" cy="167" r="5"/><circle cx="1080" cy="167" r="5"/></g>
+        <g font-family="monospace" font-size="14" style="fill:var(--text-2)"><text x="630" y="214">nutzer@arbeitsplatz:~$ ls</text><text x="630" y="238">Dokumente  Projekte  Musik</text><text x="630" y="262">nutzer@arbeitsplatz:~$ df -h /</text><text x="630" y="286">/dev/sda2   200G  162G   38G  81% /</text><text x="630" y="310">nutzer@arbeitsplatz:~$ _</text></g>
+      </g>
+      <!-- window: Firefox (front, active) -->
+      <g transform="translate(-40 0)">
+        <rect x="150" y="90" width="640" height="470" rx="10" style="fill:var(--surface)"/>
+        <rect x="150" y="90" width="640" height="34" rx="10" style="fill:var(--surface-2)"/>
+        <rect x="150" y="110" width="640" height="14" style="fill:var(--surface-2)"/>
+        <rect x="164" y="98" width="150" height="26" rx="8" style="fill:var(--surface)"/>
+        <text x="180" y="116" font-family="sans-serif" font-size="12" style="fill:var(--text)">Beispielseite</text>
+        <g style="fill:var(--text-3)"><circle cx="740" cy="107" r="5"/><circle cx="760" cy="107" r="5"/><circle cx="780" cy="107" r="5"/></g>
+        <rect x="164" y="134" width="612" height="28" rx="14" style="fill:var(--surface-2)"/>
+        <text x="184" y="153" font-family="sans-serif" font-size="12" style="fill:var(--text-2)">https://example.com/willkommen</text>
+        <rect x="174" y="190" width="300" height="26" rx="6" style="fill:var(--text)" opacity="0.8"/>
+        <g style="fill:var(--text-3)" opacity="0.7"><rect x="174" y="236" width="560" height="10" rx="5"/><rect x="174" y="258" width="520" height="10" rx="5"/><rect x="174" y="280" width="540" height="10" rx="5"/><rect x="174" y="302" width="400" height="10" rx="5"/></g>
+        <rect x="174" y="340" width="260" height="160" rx="12" style="fill:var(--accent-soft)"/>
+        <rect x="454" y="340" width="260" height="160" rx="12" style="fill:var(--surface-3)"/>
+      </g>
+      <!-- the machine's own panel (phone only: the computer cuts it out) -->
+      <g id="panel">
+        <rect x="0" y="756" width="1280" height="44" style="fill:var(--surface-4)"/>
+        <rect x="8" y="762" width="32" height="32" rx="8" style="fill:var(--accent)"/>
+        <g style="fill:var(--surface)" opacity="0.9"><rect x="52" y="764" width="120" height="28" rx="6"/><rect x="178" y="764" width="120" height="28" rx="6"/></g>
+        <text x="1230" y="783" font-family="sans-serif" font-size="14" text-anchor="end" style="fill:var(--text)">14:32</text>
+      </g>
+    </svg>
+  </main>
+
+  <!-- BOTTOM BAND -->
+  <footer class="rs-bot pcbot only-pc" id="pcbot"></footer>
+  <footer class="rs-bot only-phone" id="phbot">
+    <div class="rows" id="rows" hidden></div>
+    <div class="keysrow" id="keysrow"></div>
+  </footer>
+</div>
+
+<!-- sheets (the person opened them) -->
+<dialog class="sheet" id="sh-menu" aria-labelledby="sh-menu-t">
+  <h2 class="sr-only" id="sh-menu-t">Menü</h2>
+  <div class="sheet-body" id="menubody" style="padding-top:var(--s4)"></div>
+</dialog>
+<dialog class="sheet" id="sh-clip" aria-labelledby="sh-clip-t">
+  <div class="sheet-head"><h2 class="sheet-title" id="sh-clip-t">Zwischenablage</h2><button class="btn ghost icon-only" type="button" data-close aria-label="Schließen"><svg class="icon"><use href="#x"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="sg"><p class="plabel">Zuletzt auf dem Rechner kopiert</p>
+      <div class="clipbox">Rechnung_2026-12.pdf bis Freitag prüfen</div>
+      <button class="btn" type="button"><svg class="icon"><use href="#copy"/></svg>Auf dieses Gerät kopieren</button></div>
+    <div class="sg"><p class="plabel">Text an den Rechner</p>
+      <div class="field"><label class="sr-only" for="cliptext">Text</label><textarea class="textarea" id="cliptext" placeholder="Text eingeben">Treffen um 15 Uhr, Raum 2</textarea></div>
+      <div class="cacts"><button class="btn go" type="button"><svg class="icon"><use href="#upload"/></svg>An den Rechner senden</button><button class="btn" type="button"><svg class="icon"><use href="#keyboard"/></svg>Eintippen</button></div></div>
+    <div class="sg"><p class="plabel">Senden</p>
+      <div class="cacts"><button class="btn" type="button"><svg class="icon"><use href="#upload"/></svg>Foto senden</button><button class="btn" type="button"><svg class="icon"><use href="#folder"/></svg>Datei senden</button></div></div>
+  </div>
+</dialog>
+<dialog class="sheet" id="sh-win" aria-labelledby="sh-win-t">
+  <div class="sheet-head"><h2 class="sheet-title" id="sh-win-t">Fenster</h2><button class="btn ghost icon-only" type="button" data-close aria-label="Schließen"><svg class="icon"><use href="#x"/></svg></button></div>
+  <div class="sheet-body" id="winbody"></div>
+</dialog>
+
+<script src="../../base/src/Base.Ui/Kit/kit.js"></script>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const view = q.get('view') === 'phone' ? 'phone' : 'pc';
+  const theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  const open = q.get('open') || '';
+  const $ = (id) => document.getElementById(id);
+  document.documentElement.setAttribute('data-scheme', theme);   // as tokens.css expects (boot.js sets it in the real app)
+  document.body.className = "v-" + view;
+  if (view === 'phone') { const p = $('pic'); p.setAttribute('preserveAspectRatio', 'xMinYMid slice'); p.setAttribute('viewBox', '0 0 600 800'); }
+  const ic = (n) => '<svg class="icon" aria-hidden="true"><use href="#' + n + '"/></svg>';
+
+  // made-up data
+  const info = { fps: 60, ms: 35, mb: '2,1', cpu: 23, ram: 61, disk: 81 };
+  const lvl = (v) => v >= 90 ? 'danger' : v >= 75 ? 'warn' : 'ok';
+  const bar = (l, v) => '<div class="ld ' + lvl(v) + '" role="meter" aria-label="' + l + '" aria-valuenow="' + v + '" aria-valuemin="0" aria-valuemax="100"><i style="--v:' + v + '%"></i><b>' + l + ' ' + v + ' %</b></div>';
+  const bars = '<div class="rbars">' + bar('CPU', info.cpu) + bar('RAM', info.ram) + bar('Disk', info.disk) + '</div>';
+  $('phinfo').innerHTML = '<span class="rinfo"><i class="sdot"></i>' + info.ms + ' ms · ' + info.fps + ' fps</span>' + bars;
+
+  // menus of the computer
+  const I = (t, o = {}) => ({ t, ...o });
+  const menus = {
+    conn: [I('Neu verbinden', { i: 'refresh' }), I('Vollbild', { i: 'monitor' }), I('Passwort aus dem Tresor', { i: 'key' }), 's', I('Zurück zu den Verbindungen', { i: 'left' }), I('Trennen', { i: 'logout', d: 1 })],
+    keys: [I('Esc'), I('Tab'), I('Windows-Taste'), I('Strg+Alt+Entf'), 's', 'h:Halten', I('Strg', { h: 'aus' }), I('Alt', { h: 'einmal' }), I('Umschalt', { h: 'aus' }), I('Windows', { h: 'fest', c: 1 }), 's', 'f'],
+    combos: [I('Strg+C'), I('Strg+V'), I('Strg+X'), I('Strg+A'), I('Strg+Z'), I('Strg+F'), I('Alt+Tab'), 's', I('Neu', { i: 'plus' }), I('Bearbeiten', { i: 'edit' }), I('Zurücksetzen', { i: 'refresh' })],
+    view: [I('Vergrößern', { i: 'zoom-in' }), I('Verkleinern', { i: 'zoom-out' }), 's', I('75 %'), I('100 %'), I('125 %', { c: 1 }), I('150 %'), I('200 %'), 's', I('An Fenster anpassen', { i: 'monitor' }), 's', 'h:Bildgröße', I('Automatisch', { c: 1 }), I('1920 × 1080'), I('1280 × 720'), 's', 'h:Bildrate', I('Auto', { c: 1 }), I('60'), I('30'), I('Eco')],
+    windows: [I('Desktop-Modus', { c: 1 }), I('App-Modus'), 's', I('Programm starten', { i: 'plus' }), 's', 'h:Offene Fenster', I('Firefox', { i: 'globe' }), I('Terminal', { i: 'terminal' }), I('Terminal 2', { i: 'terminal' }), I('Files', { i: 'folder', h: 'minimiert' })],
+    sound: [I('Ton an', { i: 'volume', c: 1 }), 's', 'h:Lautstärke', I('100 %', { c: 1 }), I('75 %'), I('50 %'), I('25 %'), I('0 %')]
+  };
+  const renderMenu = (items) => items.map((x) => {
+    if (x === 's') return '<div class="menu-sep"></div>';
+    if (x === 'f') return '<div class="fkeys">' + Array.from({ length: 12 }, (_, k) => '<button class="btn sm" type="button">F' + (k + 1) + '</button>').join('') + '</div>';
+    if (typeof x === 'string') return '<div class="menu-label">' + x.slice(2) + '</div>';
+    return '<button class="menu-item' + (x.d ? ' danger' : '') + '" type="button" role="menuitem"' + (x.c ? ' aria-checked="true"' : '') + '>' + (x.i ? ic(x.i) : x.c ? ic('check') : '<span style="width:1.25em;flex:none"></span>') + '<span>' + x.t + '</span>' + (x.h ? '<span class="hint">' + x.h + '</span>' : '') + '</button>';
+  }).join('');
+  const topItems = [['keys', 'Tasten', 'keyboard'], ['combos', 'Kombis', 'list'], ['view', 'Ansicht', 'monitor'], ['windows', 'Fenster', 'terminal'], ['sound', 'Ton', 'volume']];
+  $('pctop').innerHTML =
+    '<span class="menu-wrap"><button class="btn" type="button" data-pm="conn" aria-expanded="false"><i class="sdot"></i><b>Workstation</b>' + ic('down') + '</button><div class="menu" role="menu" id="pm-conn" hidden>' + renderMenu(menus.conn) + '</div></span>' +
+    topItems.map(([k, l, i]) => '<span class="menu-wrap"><button class="btn" type="button" data-pm="' + k + '" aria-expanded="false">' + ic(i) + l + '</button><div class="menu" role="menu" id="pm-' + k + '" hidden>' + renderMenu(menus[k]) + '</div></span>').join('') +
+    '<button class="btn" type="button" data-clip aria-expanded="false">' + ic('clip') + 'Zwischenablage</button>' +
+    '<div class="msg"><span>Zoom 125 %</span></div>' +
+    '<div class="rinfo"><span>' + info.fps + ' fps · ' + info.ms + ' ms · ' + info.mb + ' MB/s</span>' + bars + '</div>';
+
+  // window chips: PC taskbar (40 px) and phone top band
+  const wins = [
+    { n: 'Firefox', i: 'globe', on: 1, c: 1 }, { n: 'Terminal', i: 'terminal', c: 2 },
+    { n: 'Files', i: 'folder', dim: 1, c: 1 }, { n: 'Mail', i: 'mail', pin: 1 }
+  ];
+  const chip = (w) => '<button class="chip wchip' + (w.on ? ' on' : '') + (w.dim ? ' dim' : '') + (w.pin && !w.c ? ' ghost-pin' : '') + '" type="button" data-wl>' + ic(w.i) + '<span>' + w.n + '</span>' + (w.c ? '<span class="cnt">' + w.c + '</span>' : '') + (w.pin ? ic('bookmark').replace('class="icon"', 'class="icon pin"') : '') + '</button>';
+  const addBtn = '<button class="btn icon-only wchip" type="button" aria-label="Programm starten" style="flex:none;width:40px;min-width:40px;padding:0">' + ic('plus') + '</button>';
+  $('pcbot').innerHTML = '<span class="menu-wrap up"><div class="menu" role="menu" id="pm-wl" hidden></div></span><span style="display:flex;gap:8px;align-items:center">' + wins.map(chip).join('') + addBtn + '</span>';
+  $('phchips').innerHTML = '<button class="chip wchip modechip" type="button">' + ic('monitor') + '<span>Desktop</span></button>' + wins.map(chip).join('') + addBtn;
+
+  // window list (long press = click on a chip)
+  const winlist = '<div class="sg nomargin">' +
+    [['globe', 'Firefox', 'Beispielseite'], ['terminal', 'Terminal', 'nutzer@arbeitsplatz'], ['terminal', 'Terminal', 'Projekte'], ['folder', 'Files', 'minimiert']].map(([i, n, s]) =>
+      '<div class="winrow">' + ic(i) + '<div class="g"><div class="rn">' + n + '</div><div class="rm">' + s + '</div></div><button class="btn ghost icon-only" type="button" aria-label="Fenster schließen">' + ic('x') + '</button></div>').join('') +
+    '<button class="btn wide" type="button" style="margin-top:8px">' + ic('plus') + 'Neues Fenster</button></div>';
+  $('winbody').innerHTML = winlist;
+  $('pm-wl').innerHTML = '<div class="menu-label">Fenster</div>' + ['Firefox', 'Terminal', 'Terminal 2', 'Files'].map((n) => '<button class="menu-item" type="button">' + ic(n === 'Files' ? 'folder' : n === 'Firefox' ? 'globe' : 'terminal') + '<span>' + n + '</span>' + ic('x').replace('class="icon"', 'class="icon" style="margin-left:auto"') + '</button>').join('') + '<div class="menu-sep"></div><button class="menu-item" type="button">' + ic('plus') + '<span>Neues Fenster</span></button>';
+
+  // phone: bottom keys row and the unfolded rows
+  const keys = [['Esc'], ['Strg'], ['Tab'], ['zoom-out', 'Verkleinern'], ['zoom-in', 'Vergrößern'], ['clip', 'Zwischenablage', 'clip'], ['more', 'Mehr', 'menu'], ['up', 'Reihen', 'rows'], ['keyboard', 'Tastatur']];
+  $('keysrow').innerHTML = keys.map(([a, b, act]) => a.length > 4 && !b ? '' : (b ? '<button class="btn" type="button" aria-label="' + b + '"' + (act ? ' data-act="' + act + '" aria-pressed="false"' : '') + '>' + ic(a) + '</button>' : '<button class="btn" type="button">' + a + '</button>')).join('');
+  const tabs = { keys: ['Alt', 'Shift', 'Win', '←', '↑', '↓', '→', 'Eingabe', 'Rück', 'Entf', 'Pos1', 'Ende', 'Bild ↑', 'Bild ↓'], combos: ['Strg+C', 'Strg+V', 'Strg+X', 'Strg+A', 'Strg+Z', 'Strg+F', 'Alt+Tab'] };
+  const funcs = [['clip', 'Text einfügen'], ['upload', 'Foto senden'], ['folder', 'Datei senden'], ['key', 'Passwort']];
+  let rowsOpen = false, tab = 'keys';
+  const renderRows = () => {
+    const el = $('rows');
+    el.hidden = !rowsOpen;
+    const seg = '<div class="mini" role="tablist">' + [['keys', 'Tasten'], ['combos', 'Kombis'], ['funcs', 'Funktionen']].map(([k, l]) => '<button type="button" data-tab="' + k + '" aria-pressed="' + (k === tab) + '">' + l + '</button>').join('') + '</div>';
+    const body = tab === 'funcs' ? '<div class="kgrid funcs">' + funcs.map(([i, l]) => '<button class="btn" type="button">' + ic(i) + l + '</button>').join('') + '</div>' : '<div class="kgrid">' + tabs[tab].map((l) => '<button class="btn" type="button">' + l + '</button>').join('') + '</div>';
+    el.innerHTML = seg + body;
+    for (const m of el.querySelectorAll('.mini')) { const t = m.querySelector('.thumb'); if (t) t.remove(); }
+    place(el.querySelector('.mini'));
+    const up = document.querySelector('[data-act="rows"]'); if (up) { up.setAttribute('aria-pressed', String(rowsOpen)); up.querySelector('use').setAttribute('href', rowsOpen ? '#down' : '#up'); }
+    setBb();
+  };
+  const place = (m) => { // same thumb as kit.js, which only runs once at load
+    if (!m) return; const bs = [...m.querySelectorAll(':scope > button')]; const t = document.createElement('span'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); m.prepend(t);
+    t.style.transform = 'translateX(' + Math.max(0, bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true')) * 100 + '%)';
+  };
+  const setBb = () => { document.documentElement.style.setProperty('--bb', ($('phbot').offsetHeight || 60) + 'px'); };
+
+  // ⋮ sheet: four headed groups
+  const seg = (arr, on) => '<div class="mini">' + arr.map((l, i) => '<button type="button" aria-pressed="' + (i === on) + '">' + l + '</button>').join('') + '</div>';
+  const rowItem = (i, l) => '<button class="btn mrow" type="button">' + ic(i) + l + '</button>';
+  $('menubody').innerHTML =
+    '<div class="sg"><p class="plabel">Verbindung</p>' + rowItem('refresh', 'Neu verbinden') + rowItem('monitor', 'Vollbild') + rowItem('left', 'Zurück zu den Verbindungen') + '<button class="btn mrow dgo ghost" type="button" style="color:var(--danger)">' + ic('logout') + 'Trennen</button></div>' +
+    '<div class="sg"><p class="plabel">Ansicht</p>' +
+      '<div class="lv"><div class="rn">Bildgröße</div>' + seg(['60', '80', '100', '130', '160'], 1) + '</div>' +
+      '<div class="lv"><div class="rn">Bildrate</div>' + seg(['Auto', '60', '30', 'Eco'], 0) + '</div>' +
+      '<div class="lv"><div class="rn">Ton</div><button class="sw" role="switch" aria-checked="true" aria-label="Ton"></button></div></div>' +
+    '<div class="sg"><p class="plabel">Eingabe</p>' +
+      '<div class="lv"><div class="rn">Touch-Modus</div>' + seg(['Tablet', 'Maus', 'Touchpad'], 0) + '</div>' + rowItem('edit', 'Tasten bearbeiten') + '</div>' +
+    '<div class="sg"><p class="plabel">Tresor</p>' + rowItem('key', 'Passwort aus dem Tresor') + '</div>';
+  for (const m of document.querySelectorAll('#menubody .mini')) place(m);
+  // kit.js placed nothing here because the markup came after it ran; the thumbs above do the same
+
+  // state handling
+  const sheets = ['sh-menu', 'sh-clip', 'sh-win'];
+  const closeAll = () => {
+    for (const s of sheets) $(s).removeAttribute('open');
+    for (const m of document.querySelectorAll('.menu[id^="pm-"]')) m.hidden = true;
+    for (const b of document.querySelectorAll('[aria-expanded]')) b.setAttribute('aria-expanded', 'false');
+  };
+  const openSheet = (id) => { closeAll(); $(id).setAttribute('open', ''); setBb(); };
+  const openPm = (k) => { closeAll(); const m = $('pm-' + k); if (m) { m.hidden = false; const b = document.querySelector('[data-pm="' + k + '"]'); if (b) b.setAttribute('aria-expanded', 'true'); } };
+  const openWl = () => view === 'pc' ? (closeAll(), $('pm-wl').hidden = false) : openSheet('sh-win');
+  document.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target : null; if (!t) return;
+    const tabBtn = t.closest('[data-tab]'); if (tabBtn) { tab = tabBtn.getAttribute('data-tab'); renderRows(); return; }
+    const pm = t.closest('[data-pm]'); if (pm) { const k = pm.getAttribute('data-pm'); const was = !$('pm-' + k).hidden; closeAll(); if (!was) openPm(k); return; }
+    const act = t.closest('[data-act]');
+    if (act) { const a = act.getAttribute('data-act'); if (a === 'rows') { closeAll(); rowsOpen = !rowsOpen; renderRows(); } else if (a === 'menu') openSheet('sh-menu'); else if (a === 'clip') openSheet('sh-clip'); return; }
+    if (t.closest('[data-clip]')) { const was = $('sh-clip').hasAttribute('open'); closeAll(); if (!was) { $('sh-clip').setAttribute('open', ''); t.closest('[data-clip]').setAttribute('aria-expanded', 'true'); } return; }
+    if (t.closest('[data-wl]')) { openWl(); return; }
+    if (t.closest('[data-close]')) { closeAll(); return; }
+    if (t.closest('.sheet, .menu')) return;
+    closeAll();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+  // long press 480 ms on a chip opens the window list too
+  let lp; document.addEventListener('pointerdown', (e) => { const c = e.target instanceof Element && e.target.closest('[data-wl]'); if (c) lp = setTimeout(openWl, 480); });
+  document.addEventListener('pointerup', () => clearTimeout(lp));
+
+  // opened state from the address
+  renderRows();
+  if (open === 'menu') view === 'phone' ? openSheet('sh-menu') : openPm('conn');
+  else if (open.startsWith('rows-')) { rowsOpen = true; tab = { keys: 'keys', combos: 'combos', funcs: 'funcs' }[open.slice(5)] || 'keys'; renderRows(); }
+  else if (open === 'clip') { openSheet('sh-clip'); const b = document.querySelector('[data-clip]'); if (b) b.setAttribute('aria-expanded', 'true'); }
+  else if (open === 'winlist') openWl();
+  else if (open.startsWith('pcmenu-')) openPm(open.slice(7));
+  window.addEventListener('resize', setBb); setBb();
+})();
+</script>
+</body>
+</html>
