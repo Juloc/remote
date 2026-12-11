@@ -59,6 +59,9 @@ export const ZOOM_PERCENTS = [75, 100, 125, 150, 175, 200];
 export const zoomPercent = (k) => Math.round(100 / k);
 export const kForPercent = (p) => clampK(100 / p);
 /** A pinch: spreading (ratio above 1) makes the content larger, so k smaller. k0 is k when the pinch began. */
+export const ZOOM_STEP = 1.12;
+/** One step of the zoom buttons: out = the picture gets smaller (more of the machine fits), in = bigger. k is remote pixels per screen pixel, so out is k x 1.12 and in is k / 1.12, kept between K_MIN and K_MAX. */
+export const stepK = (k, dir) => clampK(dir === 'out' ? k * ZOOM_STEP : k / ZOOM_STEP);
 export const pinchK = (k0, ratio) => clampK(k0 / (ratio > 0 ? ratio : 1));
 
 const QKEY = 'rs.q.';
