@@ -17,6 +17,7 @@ public sealed class AgentDoorTests
     [InlineData("health", null, "GET", "/v1/health")]
     [InlineData("windows", null, "GET", "/v1/windows")]
     [InlineData("apps", null, "GET", "/v1/apps")]
+    [InlineData("sysinfo", null, "GET", "/v1/host/sysinfo")]
     [InlineData("activate", "42", "POST", "/v1/windows/42/activate")]
     [InlineData("minimize", "7", "POST", "/v1/windows/7/minimize")]
     [InlineData("close", "999999999999", "POST", "/v1/windows/999999999999/close")]
@@ -136,5 +137,29 @@ public sealed class AgentDoorTests
         Assert.Equal(Host, fake.AgentCalls[0].Host);                  // the host id is the connection's own
         Assert.DoesNotContain("hosts", fake.Calls);                  // and no list of machines was asked
         Assert.False((await book.HostIdAsync(FakeDoors.Access, Guid.NewGuid(), default)).Ok);   // an id that is not the person's own is an error
+    }
+
+    [Fact]
+    public async Task Sysinfo_reaches_the_page_as_three_percentages_and_nothing_else()
+    {
+        var (door, fake) = Make();
+        fake.AgentAnswers = _ => new DoorResult<AgentReply>(new AgentReply(200, JsonNode.Parse("""
+            {"hostname":"secret-box","addresses":[{"ip":"192.0.2.9"}],"network":{"eth0":1},"load":[2.0,1,1],"cpuCount":4,
+             "memory":{"totalBytes":1000,"availableBytes":250},"disks":[{"mount":"/data","percent":95.0},{"mount":"/","percent":41.4}]}
+            """)));
+        var r = await door.CallAsync(FakeDoors.Access, Host, Body("sysinfo"), default);
+        Assert.True(r.Value!.Available);
+        Assert.Equal("""{"cpu":50,"ram":75,"disk":41}""", r.Value.Body);
+        Assert.Equal("/v1/host/sysinfo", fake.AgentCalls[0].Request.Path); Assert.Equal("GET", fake.AgentCalls[0].Request.Method);
+        Assert.DoesNotContain("secret", r.Value.Body); Assert.DoesNotContain("192.0.2", r.Value.Body);
+    }
+
+    [Fact]
+    public void Sysinfo_caps_cpu_takes_the_fullest_disk_without_root_and_skips_what_is_missing()
+    {
+        var o = SysInfo.Reduce(JsonNode.Parse("""{"load":[9],"cpuCount":2,"disks":[{"mount":"/a","percent":10},{"mount":"/b","percent":60}]}"""));
+        Assert.Equal("""{"cpu":100,"disk":60}""", o.ToJsonString());
+        Assert.Equal("{}", SysInfo.Reduce(JsonNode.Parse("""{"hostname":"x"}""")).ToJsonString());
+        Assert.Equal("{}", SysInfo.Reduce(null).ToJsonString());
     }
 }

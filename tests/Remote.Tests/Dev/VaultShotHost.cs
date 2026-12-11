@@ -71,6 +71,8 @@ public sealed class VaultShotHost
                     {
                         "/v1/health" => JsonNode.Parse("{\"version\":\"0\",\"platform\":\"linux\"}"),
                         "/v1/windows" => JsonNode.Parse("{\"mode\":\"desktop\",\"windows\":[{\"id\":101,\"title\":\"Terminal\",\"class\":\"Xfce4-terminal\",\"app\":\"Terminal\",\"active\":true,\"minimized\":false},{\"id\":102,\"title\":\"Files\",\"class\":\"Thunar\",\"app\":\"Files\",\"active\":false,\"minimized\":false},{\"id\":103,\"title\":\"Notes\",\"class\":\"Mousepad\",\"app\":\"Notes\",\"active\":false,\"minimized\":true},{\"id\":\"../../x\",\"title\":\"bad\"}]}"),
+                        // the raw answer of a real agent, with names and addresses: AgentDoor cuts it down to cpu 23, ram 61, disk 81 before it reaches the browser
+                        "/v1/host/sysinfo" => JsonNode.Parse("{\"hostname\":\"made-up-box\",\"load\":[0.92,0.8,0.7],\"cpuCount\":4,\"memory\":{\"totalBytes\":8000000000,\"availableBytes\":3120000000},\"disks\":[{\"mount\":\"/data\",\"percent\":95.0},{\"mount\":\"/\",\"percent\":81.2}],\"addresses\":[{\"ip\":\"192.0.2.33\"}]}"),
                         "/v1/apps" => JsonNode.Parse("{\"apps\":[{\"id\":\"mousepad.desktop\",\"name\":\"Mousepad\"},{\"id\":\"thunar.desktop\",\"name\":\"Files\"}]}"),
                         _ => null,
                     };

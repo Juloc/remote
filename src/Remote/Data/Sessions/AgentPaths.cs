@@ -5,11 +5,11 @@ namespace Remote.Sessions;
 
 /// <summary>
 /// The paths a page may ask of the agent of a machine, and nothing else (moved from JulOS 0.37, <c>AgentEndpoints.cs</c>): <c>/v1/health</c>, <c>/v1/windows</c>, <c>/v1/windows/{id}/{activate|minimize|close}</c>, <c>/v1/apps</c>,
-/// <c>/v1/apps/launch</c> and <c>/v1/mode</c>. A window id is a number of at most 12 digits (the page puts nothing else into a path), a program id has at most 200 characters, a mode is "apps" or "desktop".
+/// <c>/v1/apps/launch</c> and <c>/v1/mode</c>, and the machine load <c>/v1/host/sysinfo</c> (its answer is cut down to three percentages by <c>SysInfo</c>). A window id is a number of at most 12 digits (the page puts nothing else into a path), a program id has at most 200 characters, a mode is "apps" or "desktop".
 /// </summary>
 public static class AgentPaths
 {
-    public static readonly IReadOnlySet<string> Ops = new HashSet<string>(StringComparer.Ordinal) { "health", "windows", "apps", "activate", "minimize", "close", "launch", "mode" };
+    public static readonly IReadOnlySet<string> Ops = new HashSet<string>(StringComparer.Ordinal) { "health", "windows", "apps", "activate", "minimize", "close", "launch", "mode", "sysinfo" };
 
     /// <summary>The request for the agent, or null when the body asks for something that is not on the list.</summary>
     public static AgentRequest? Build(AgentCallBody b)
@@ -18,6 +18,7 @@ public static class AgentPaths
         {
             case "health": return new AgentRequest("GET", "/v1/health", null, 10);
             case "windows": return new AgentRequest("GET", "/v1/windows", null, 10);
+            case "sysinfo": return new AgentRequest("GET", "/v1/host/sysinfo", null, 10);
             case "apps": return new AgentRequest("GET", "/v1/apps", null, 20);
             case "activate" or "minimize" or "close":
                 if (!ValidWindowId(b.Id)) return null;
