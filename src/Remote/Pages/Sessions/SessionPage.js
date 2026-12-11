@@ -4,20 +4,26 @@
  * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
  * ===================================================================== */
 import { t, tk } from './i18n.js';
-import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, ZOOM_PERCENTS, zoomPercent, kForPercent, loadQuality, saveQuality } from './sizegate.js';
-import { createMenus } from './menu.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, loadQuality } from './sizegate.js';
 import { WindowBar } from './winbar.js';
 import { groupWindows, clickAction, iconSrc, panelFromWorkarea } from './remote-apps.js';
 import { normalizeTb, vmSize } from './taskbar-geom.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
-import { StatusBar } from './statusbar.js';
+import { createInfo } from './info-bar.js';
+import { connLevel, connText } from './info.js';
+import { SysPoll } from './sysinfo.js';
+import { buildComputerBars } from './pc-bars.js';
+import { buildPhoneBars } from './phone-bars.js';
+import { buildClipSheet } from './clip-sheet.js';
 import { Resume } from './resume.js';
-import { nextQuality, qualityOf, normalizeQuality } from './perf.js';
+import { normalizeQuality } from './perf.js';
+import { fmtNumber } from './i18n.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
@@ -31,156 +37,148 @@ const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
 const MODS = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
-const COMBOS = ['alt+tab', 'alt+f4', 'ctrl+shift+esc', 'win', 'win+d', 'win+e', 'win+r'];
-const SIZES = ['', '1280x720', '1600x900', '1920x1080'];
 
 const root = document.querySelector('.rs-session');
 if (root) RemoteSession(root);
 
 function RemoteSession(rootEl) {
   const spec = readSpec(rootEl);
-  const frame = buildFrame(rootEl);
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const frame = buildSessionFrame(rootEl, { phone: coarse });
   const sid = newSid();
   const resume = new Resume();
-  const status = new StatusBar(frame.status);
   const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
-  let cutTb = null, barOn = true, winSig = '', winPrev = [], winMenu = null;       // the machine's own panel cut out of the picture; the window bar shown
+  let cutTb = null, winPrev = [];       // the machine's own panel cut out of the picture (a computer); the order of the programs of the taskbar
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
-  let clipText = '', clipEl = null;
+  let clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
-  const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
-  const coarse = matchMedia('(pointer: coarse)').matches;
+  const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   let cursor = { ibeam: false }, stopWatch = null;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
   const fine = () => { try { return matchMedia('(pointer: fine)').matches && matchMedia('(min-width: 1000px)').matches; } catch { return false; } };
   k = loadK(localStorage, spec.id, defaultK({ fine: fine(), wide: fine() }));      // remote pixels per screen pixel, kept per connection
-  quality = loadQuality(localStorage, spec.id, normalizeQuality); status.setQuality(quality);
+  quality = loadQuality(localStorage, spec.id, normalizeQuality);
   // the size to ask for: the stage (layout size) x devicePixelRatio x k; a fixed resolution is exactly that, after every change of the window
   const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || vmSize(remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }), cutTb); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
-  /* ---------- the slim row of menus (a computer) or the one menu button (a phone) ---------- */
-  rootEl.classList.add('rs-full');
-  rootEl.classList.toggle('rs-phone', coarse);
-  const menus = createMenus(frame.bar, { onClose: () => frame.stage.focus() });
-  const groups = [
-    { label: t('rs.js.m_connection'), items: () => [
-      { label: t('rs.js.disconnect'), run: () => end() },
-      { label: t('rs.js.back'), run: () => { location.href = '/connections'; } },
-      ...(rootEl.requestFullscreen ? [{ label: t('rs.js.fullscreen'), checked: !!document.fullscreenElement, run: () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); } }] : []),
-    ] },
-    { label: t('rs.js.keys'), items: () => [
-      { label: t('rs.js.cad'), run: () => chord('ctrl+alt+delete') },
-      ...(coarse ? [] : [{ label: t('rs.js.keys'), run: toggleKeys }]),
-      { label: t('rs.js.device_keyboard'), run: () => kbInput.focus() },
-    ] },
-    { label: t('rs.js.m_combos'), items: () => COMBOS.map((c) => ({ label: c, run: () => chord(c) })) },
-    { label: t('rs.js.m_view'), items: () => [
-      { head: t('rs.js.zoom') },
-      ...ZOOM_PERCENTS.map((p) => ({ label: p + ' %', checked: zoomPercent(k) === p, run: () => setK(kForPercent(p)) })),
-      { head: t('rs.js.resolution') },
-      ...SIZES.map((s) => ({ label: s || t('rs.js.res_window'), checked: (fixed ? `${fixed.w}x${fixed.h}` : '') === s, run: () => { fixed = parseSize(s); fixedAsked = false; pushSize(true); fit(); } })),
-      { sep: true },
-      { label: t('rs.js.quality') + ': ' + qualityOf(quality).label, run: () => { quality = nextQuality(quality); saveQuality(localStorage, spec.id, quality); status.setQuality(quality); if (client) client.setQuality(quality); } },
-      { label: t('rs.js.speed'), checked: status.on, run: () => status.show(!status.on) },
-    ] },
-    { id: 'windows', label: t('rs.js.m_windows'), items: () => !wb.state.available ? [] : [
-      { label: t('rs.js.wb_show'), checked: barOn, run: () => { barOn = !barOn; winSig = ''; renderWindows(wb.state); syncPanelCut(wb.state); } },
-      { label: t('rs.js.wb_desktop'), checked: wb.state.mode !== 'apps', run: () => setMode('desktop') },
-      { label: t('rs.js.wb_apps'), checked: wb.state.mode === 'apps', run: () => setMode('apps') },
-    ] },
-    { label: t('rs.js.sound'), items: () => [{ label: t('rs.js.sound'), checked: !!(client && client.audio && client.audio.wanted), run: toggleSound }] },
-    { label: t('rs.js.m_more'), items: () => [
-      { label: t('rs.js.clipboard'), run: toggleClipboard },
-      { label: t('rs.js.l_file'), run: () => sender.pickFiles() },
-      { label: t('rs.js.l_photo'), run: () => sender.pickPhoto() },
-      ...(coarse ? [{ label: t('rs.js.touch'), run: () => touch.openSettings() }] : []),
-    ] },
-  ];
-  if (coarse) menus.addAll(t('rs.js.menu'), groups.filter((g) => g.label !== t('rs.js.sound')));
-  else for (const g of groups) { const b = menus.add(g.label, g.items); if (g.id === 'windows') { winMenu = b.parentElement; winMenu.hidden = true; } }
-  if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
+  /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
+  rootEl.classList.add('rs-full', 'rs2');
+  rootEl.classList.toggle('rs-phone', coarse); rootEl.classList.toggle('rs-pc', !coarse);
+  const info = createInfo({ phone: coarse });
+  const hasVault = !!rootEl.dataset.vault;
+  let openVault = null;                                     // set when the vault is mounted
+  const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
+  const soundOn = () => !!(client && client.audio && client.audio.wanted);
+  const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
+  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn } };
 
-  /* ---------- the window bar: the windows of the machine as chips (the agent of the machine tells them; without an agent nothing shows) ---------- */
-  const winsEl = el('div', 'rs-wins'); winsEl.hidden = true; frame.bar.append(winsEl);
+  /* the keys of a phone: the bottom row and the grid (key-rows.js). A computer has its keys panel in the top row; the rows still hold the hold keys' state. */
+  const rows = new KeyRows({
+    kind: 'desktop', connId: spec.id, say: (text) => note(text),
+    down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
+    actions: {
+      keyboard: () => { kbInput.focus(); },
+      pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
+      clip: () => toggleClip(),
+      menu: () => ui.toggleMenu(),
+      rows: () => rows.setExpanded(!rows.expanded),
+      zoomin: () => zoom.step('in'), zoomout: () => zoom.step('out'),
+      sendfile: () => sender.pickFiles(), photo: () => sender.pickPhoto(), fullscreen,
+    },
+  });
+
+  /* the windows of the machine (the agent of the machine tells them; without an agent nothing shows) */
   const agent = async (op, extra) => {
     const r = await door('POST', '/api/remote/agent', { connection: spec.id, op, ...extra });
     if (!r.ok || !r.data) return null;
     let body = null; try { body = r.data.body ? JSON.parse(r.data.body) : null; } catch { /* no body */ }
     return { available: !!r.data.available, body };
   };
-  const wb = new WindowBar({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onChange: (st) => { renderWindows(st); syncPanelCut(st); } });
+  const wb = new WindowBar({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onChange: (st) => { renderWindows(st); syncPanelCut(st); sysSync(st); } });
+  const sys = new SysPoll({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onData: (loads) => info.setLoad(loads) });
+  const sysSync = (st) => { if (st.available) sys.start(); else sys.stop(); };
   const winCall = async (op, extra) => { await agent(op, extra); setTimeout(() => wb.poll(), 400); };
   const setMode = (mode) => winCall('mode', { mode });
+  const maxOf = () => (wb.state.mode === 'apps' ? { maximize: true } : {});
+  const taskbar = {
+    loadApps: () => wb.loadApps(), launch: (app) => winCall('launch', { app }), setMode,
+    activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }),
+    /** A tap on an icon does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
+    click(g, anchor) {
+      const w = g.windows[0];
+      switch (clickAction(g)) {
+        case 'launch': if (g.appId) winCall('launch', { app: g.appId }); break;
+        case 'activate': winCall('activate', { id: String(w.id), ...maxOf() }); break;
+        case 'minimize': winCall('minimize', { id: String(w.id) }); break;
+        default:
+          if (coarse) ui.showWindows(g);
+          else ui.showList(anchor, anchor.querySelector('.tbtn'), g.windows.map((x) => ({ label: (x.title || g.name).slice(0, 60), checked: x.active, run: () => winCall('activate', { id: String(x.id), ...maxOf() }) })));
+      }
+    },
+  };
+  const ui = coarse
+    ? buildPhoneBars(frame, { ...common, rows, taskbar })
+    : buildComputerBars(frame, { ...common, name: spec.name, chord, zoom: { ...zoom, percent: () => zoomPercent(k) }, clip: { toggle: () => toggleClip() }, taskbar });
   function renderWindows(st) {
-    if (winMenu) winMenu.hidden = !st.available;
-    if (!st.available || !barOn) { menus.closeIn(winsEl); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; return; }
-    // rebuilt only when something changed: a rebuild every 2 s would throw the scroll position away and eat a tap that has begun
-    const sig = st.mode + '|' + (st.apps ? st.apps.length : -1) + '|' + st.windows.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, w.class, (w.icon || '').length].join(':')).join('|');
-    if (!winsEl.hidden && sig === winSig) return;
-    winSig = sig;
-    const keep = winsEl.scrollLeft;
-    menus.closeIn(winsEl);                                  // a list that hangs under a chip that is about to go would point at nothing
-    winsEl.hidden = false; winsEl.replaceChildren();
+    if (!st.available) return ui.renderWindows([], st);
     const groups = groupWindows(st.windows, st.apps, [], winPrev); winPrev = groups.map((g) => g.key);
-    for (const g of groups) {
-      const n = g.windows.length;
-      const c = el('button', 'rs-chip' + (g.active ? ' active' : '') + (n && g.windows.every((w) => w.minimized) ? ' min' : '')); c.type = 'button'; c.setAttribute('aria-label', String(g.name).slice(0, 40)); c.title = String(g.name).slice(0, 80);
-      const src = iconSrc(g.icon);
-      if (src) { const img = el('img'); img.alt = ''; img.src = src; c.append(img); }
-      c.append(el('span', '', String(g.name).slice(0, 40)));
-      if (n > 1) c.append(el('b', 'cnt', String(n)));
-      c.addEventListener('pointerdown', (e) => e.preventDefault());
-      c.addEventListener('click', () => groupClick(g, c));
-      winsEl.append(c);
-    }
-    const add = el('button', 'rs-chip add', '+'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.wb_add')); add.title = t('rs.js.wb_add');
-    add.addEventListener('pointerdown', (e) => e.preventDefault());
-    add.addEventListener('click', async () => {
-      const apps = await wb.loadApps(); renderWindows(wb.state);       // the list of programs is part of the signature: rebuild first (that closes a list), then open ours under the new button
-      const anchor = winsEl.querySelector('.rs-chip.add') || add;
-      const list = [...apps].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 80);
-      menus.popup(anchor, list.length ? list.map((a) => ({ label: a.name.slice(0, 60), run: () => winCall('launch', { app: a.id }) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
-    });
-    winsEl.append(add);
-    winsEl.scrollLeft = keep;
+    ui.renderWindows(groups, st);
   }
-  /** A tap on a chip does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
-  function groupClick(g, anchor) {
-    const w = g.windows[0], max = wb.state.mode === 'apps' ? { maximize: true } : {};
-    switch (clickAction(g)) {
-      case 'launch': if (g.appId) winCall('launch', { app: g.appId }); break;
-      case 'activate': winCall('activate', { id: String(w.id), ...max }); break;
-      case 'minimize': winCall('minimize', { id: String(w.id) }); break;
-      default: menus.popup(anchor, g.windows.map((x) => ({ label: (x.title || g.name).slice(0, 60), checked: x.active, run: () => winCall('activate', { id: String(x.id), ...max }) })));
-    }
-  }
-  /** The machine's own panel is replaced by the bar: cut it out of the picture by the work area the agent reports (the machine is then asked for the window plus the strip). */
+  /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
   function syncPanelCut(st) {
-    const next = barOn && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
+    const next = !coarse && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
     if (next && cutTb && next.side === cutTb.side && Math.abs(next.p - cutTb.p) <= 1) return;       // a pixel of rounding is no new cut
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize();
   }
-  const stopWindowBar = () => { wb.stop(); menus.closeIn(winsEl); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; if (winMenu) winMenu.hidden = true; };
+  const stopWindowBar = () => { wb.stop(); sys.stop(); ui.renderWindows([], { available: false }); };
 
-  /* ---------- the vault (Vaultwarden): the button, the popover, typing a password into this session without dead keys ---------- */
-  function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
+  /* the clipboard sheet (both) */
+  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  const clip = buildClipSheet({
+    t, sheet: clipSheet, say: (text) => note(text),
+    machineText: () => clipText, copyToDevice,
+    sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
+    typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
+    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(),
+  });
+  function toggleClip() {
+    if (clipSheet.isOpen()) return clipSheet.close();
+    clip.open();
+    if (!coarse && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
+  }
+
+  /* the vault (Vaultwarden): the anchor sits in the top band; "password from the vault" in the menu opens it, typing a password into this session without dead keys */
   async function mountTheVault(button) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
-    mountVault({
-      root: rootEl, button, stage: frame.stage, stripMode: 'always',
+    const v = mountVault({
+      root: rootEl, button, stage: frame.stage, stripMode: 'prompt',
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: spec.kind, user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!client && client.connected, type: async (text) => !!client && client.connected && (await client.typeText(text)), focus: () => frame.stage.focus() },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
+    openVault = () => button.click();
+    return v;
   }
+  if (hasVault) mountTheVault(ui.vaultAnchor);
+
+  /* the info: the dot and the connection text every second (the machine's load comes from the sysinfo poll) */
+  function updateInfo() {
+    const now = Date.now(), c = client;
+    const sample = c && c.perf ? c.perf.sample(performance.now()) : { fps: 0, kbps: 0, reaction: null };
+    const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
+    info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: coarse }));
+    info.tick(now);
+    if (ui.refresh) ui.refresh({ percent: zoomPercent(k), soundOn: soundOn(), soundOk: !client || !client.audio || client.audio.supported !== false });
+  }
+  setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
 
   /* ---------- keys, clipboard, resolution, sound ---------- */
   function chord(text) {
@@ -188,24 +186,6 @@ function RemoteSession(rootEl) {
     const syms = parseChord(text);
     syms.forEach((s) => client.sendKeyEvent(true, s));
     [...syms].reverse().forEach((s) => client.sendKeyEvent(false, s));
-  }
-  function toggleKeys() {
-    if (frame.panelOpen()) return frame.closePanel();
-    frame.openPanel(rows.root);
-  }
-  function toggleClipboard() {
-    if (frame.panelOpen()) return frame.closePanel();
-    const box = el('div', 'rs-clip');
-    clipEl = el('textarea', 'rs-clip-text'); clipEl.rows = 4; clipEl.value = clipText; clipEl.spellcheck = false; clipEl.setAttribute('aria-label', t('rs.js.clipboard'));
-    const row = el('div', 'rs-actions');
-    const send = el('button', 'rs-btn primary', t('rs.js.clip_send')); send.type = 'button';
-    send.addEventListener('click', () => { sendClip(clipEl.value); });
-    const read = el('button', 'rs-btn', t('rs.js.clip_paste')); read.type = 'button';
-    read.addEventListener('click', async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { clipEl.value = text; sendClip(text); } });
-    const copy = el('button', 'rs-btn', t('rs.js.clip_copy')); copy.type = 'button';
-    copy.addEventListener('click', async () => { note((await copyToDevice(clipEl.value)) ? t('rs.js.clip_copied') : t('rs.js.clip_copy_failed')); });
-    row.append(send, read, copy); box.append(clipEl, row);
-    frame.openPanel(box, () => { clipEl = null; });
   }
   function sendClip(text) {
     const r = client ? client.sendClipboardText(text) : 'offline';
@@ -217,8 +197,8 @@ function RemoteSession(rootEl) {
     if (!a.supported) return note(t('rs.js.no_audio'));
     if (a.wanted) { a.disable(); } else { await a.enable(); }
   }
-  let noteTimer = 0;
-  function note(text) { frame.status.hidden = false; frame.status.dataset.note = text; const n = el('span', 'rs-note', text); frame.status.prepend(n); clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.remove(); delete frame.status.dataset.note; if (!status.on) frame.status.hidden = true; }, 3500); }
+  /** A short note goes to the message line of the top band (nothing lies over the picture). */
+  function note(text, ms) { frame.msg.say(text, ms); }
 
   /* ---------- the keyboard of a phone: a field that holds no text, so the keys of the device reach the remote machine ---------- */
   const kbInput = el('input', 'rs-kbin'); kbInput.type = 'text'; kbInput.autocomplete = 'off'; kbInput.autocapitalize = 'off'; kbInput.spellcheck = false; kbInput.setAttribute('aria-label', t('rs.js.device_keyboard'));
@@ -241,21 +221,7 @@ function RemoteSession(rootEl) {
   }
   function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); } }
 
-  /* ---------- the key rows (keys, combos, hold keys, own keys; kept in this browser) ---------- */
-  const rows = new KeyRows({
-    kind: 'desktop', connId: spec.id, say: (text) => note(text),
-    down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
-    actions: {
-      keyboard: () => { frame.closePanel(); kbInput.focus(); },
-      pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
-      clip: () => { frame.closePanel(); toggleClipboard(); },
-      sendfile: () => { frame.closePanel(); sender.pickFiles(); },
-      photo: () => { frame.closePanel(); sender.pickPhoto(); },
-      fullscreen: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); },
-    },
-  });
-
-  if (coarse) { rows.open = ''; rows.paint(); frame.dock.append(rows.root); }          // a phone: the key rows stay docked under the picture (a fixed height: the picture is never resized by it)
+  rows.onToggle = () => frame.syncBand();
 
   /* ---------- the keyboard of a computer ---------- */
   frame.stage.addEventListener('keydown', (e) => {
@@ -293,7 +259,7 @@ function RemoteSession(rootEl) {
   function setK(v) {
     if (fixed || spec.resolution) return note(t('rs.js.zoom_fixed'));
     k = clampK(v); saveK(localStorage, spec.id, k);
-    note(t('app.displayPct', { p: zoomPercent(k) }));
+    note(t('app.displayPct', { p: zoomPercent(k) }), 1500);
     scheduleSize();
   }
   // When the size really goes out is decided by the SizeGate (sizegate.js): only a real difference, settled, at most once a second, with a brake, and nothing before the first frame.
@@ -312,7 +278,7 @@ function RemoteSession(rootEl) {
     gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff);
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
-  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); status.setActive(!document.hidden); if (!document.hidden) scheduleSize(); });
+  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); if (!document.hidden) scheduleSize(); });
   addEventListener('pagehide', () => { rows.releaseMods(); if (client) client.disconnect(true); });
 
   /* ---------- opening and keeping the session ---------- */
@@ -349,7 +315,7 @@ function RemoteSession(rootEl) {
     display.showCursor(true);          // the pointer of the remote machine is drawn by the page: the browser's own one is hidden over the picture
     display.oncursor = (canvas, hx, hy) => { cursor = cursorInfo(canvas, hx, hy); };
     display.onfirstframe = () => { if (client === c) { frameSeen = true; scheduleSize(0); } };
-    c.quality = quality; status.attach(c);
+    c.quality = quality;
     if (display.getElement().parentNode !== frame.view) frame.view.append(display.getElement());
     display.onresize = () => fit();
     if (!mouse) {
@@ -363,14 +329,14 @@ function RemoteSession(rootEl) {
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipText = text; if (clipEl) clipEl.value = text; copyToDevice(text).catch(() => {}); };
+    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); if (rootEl.dataset.machine === '1') wb.start(); }
+      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); if (rootEl.dataset.machine === '1') wb.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
-        rows.releaseMods(); resume.lost(); stopWindowBar(); frame.message(t('rs.js.reconnecting'), [], true);
+        rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
-        else frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
+        else { reconnecting = false; frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }
       }
     };
     c.onerror = (err) => onError(c, err);
@@ -404,10 +370,17 @@ function RemoteSession(rootEl) {
       onSubmit: (v) => { login = { password: v.password, username: v.username, domain: v.domain }; start(); }, onCancel: () => end() });
   }
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */
+  function reconnect() {
+    intentional = true; clearTimeout(retryTimer); generation++;
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
+    stopWindowBar(); rows.releaseMods(); resume.reset(); reconnecting = false; frame.msg.release('reconnect'); everConnected = false;
+    start();
+  }
   function end(text) {
     intentional = true; clearTimeout(retryTimer); generation++;
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
-    status.dispose(); stopWindowBar();
+    stopWindowBar(); reconnecting = false; frame.msg.release('reconnect');
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
   }
   start();
