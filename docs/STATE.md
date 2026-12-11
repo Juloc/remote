@@ -12,6 +12,12 @@ Env of the engine: `REMOTE_ENCODER` (auto, software, vaapi), `REMOTE_CODEC` (aut
 - Review fix: window bar app list is cached only after a successful reply (a failed call asks again on the next open of +).
 - Review fix: window bar poll: an offline agent (or no reply) clears the bar, stops the 2 s poll and restarts the health probe.
 
+## Session UI version 2 (branch old-feel, plan docs/PLAN-SESSION-UI.md, decision 16)
+- Done: agent op `sysinfo` (`AgentPaths`, `SysInfo.Reduce` in `AgentDoor.cs`); three bands (`session-frame.js`, message line in the top band); info (`info.js`, `info-bar.js`, `sysinfo.js`: dot, `fps · ms · MB/s`, bars 75/90, poll 3 s, 30 s rest); computer (`pc-bars.js`: connection menu, icon buttons, taskbar); phone (`phone-bars.js`, `key-rows.js` v2 with `migrateRows`); clipboard sheet (`clip-sheet.js`).
+- Old files now unused by the picture page: `menu.js`, `statusbar.js` (the terminal page does not use them either); the frame-rate and resolution menus are gone (stay on the connection's settings page).
+- Tests: node `tests/frontend/session/{info,sysinfo,key-rows}.test.mjs`; xUnit `AgentDoorTests` (sysinfo).
+- Looked at against the xrdp probe through `VaultShotHost` (its fake agent answers `/v1/host/sysinfo`); see the report of the build for what was not checked.
+
 ## What exists
 
 - **Engine (slice A):** RDP/VNC display and SSH terminal in `src/Remote/Integrations/Display`, `Ssh` (moved 1:1 from JulOS); its tests in `tests/Remote.Tests/Engine`.
