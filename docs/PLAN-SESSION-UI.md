@@ -4,6 +4,19 @@ The owner compared the session with the old JulOS 0.37 on 11 Dec: he likes its p
 
 Old sources (`julos/src/JulOS.Frontend/wwwroot`): phone `index.html` 126-185, `app.js` 273-322, 449-452, 511-528, 1451-1461, 1519-1628, 1863-1884, `style.css` 20, 69, 77, 122, 155-212, 370-380; desktop menus `desktop-remote.js` 15-164; status `bar-status.js` 14-81, `perf.js` 17-65, `desktop.css` 796-808.
 
+## Version 2 after the first mockup (owner, 11 Dec): simple and intuitive
+
+The owner found the first mockup still overloaded: too many menus, too much that nobody uses. He wants: on the computer a real **taskbar** at the bottom (and inside JulOS later integrated into the JulOS taskbar, see the dock note), on the phone **only icons** in the top row, and everything simple. This section wins over the sections below where they differ.
+
+- **Computer top row:** left the dot and the connection name (menu: Neu verbinden, Vollbild, Passwort aus dem Tresor, Trennen). Right of it only icon buttons with a tooltip: Tastatur (one small panel: Strg+Alt+Entf, Win, Esc, Tab, Alt+Tab, Strg+C, Strg+V, F1-F12 in one row), Zoom − / "100 %" / Zoom + (a click on the number = fit), Ton (on/off toggle), Zwischenablage. No menus Kombis, Ansicht, Fenster; resolution and frame rate are automatic (frame rate and a fixed resolution stay on the connection's settings page). Right end: the info.
+- **Computer bottom: a taskbar** like Windows 11 or the JulOS desk: centred program icons (32 px icon in a 48 px bar), a small line under a running program, a longer line under the active one, a number badge for several windows, hover shows the window titles, click as the old one (start, front, minimise, list), "+" opens the program list. Names only in the hover. Without an agent no bar.
+- **Phone top:** the info line, and under it the window chips as **icons only** (40 px round, active outlined, count badge, mode chip as icon); long-press shows the names and the windows.
+- **Phone bottom row:** Esc, Strg, Tab, Zoom −, Zoom +, Zwischenablage, ⋮, ^, Tastatur (unchanged).
+- **Phone ⋮:** five lines, no groups: Neu verbinden, Vollbild, Ton an/aus, Passwort aus dem Tresor, Trennen.
+- **Phone ^:** no tabs: one grid of the useful keys (Alt, Shift, Win, ← ↑ ↓ →, Enter, ⌫, Entf, Pos1, Ende, Strg+C, Strg+V, Strg+Z, Alt+Tab) and "Tasten bearbeiten" at the end. Photo, file and paste text live in the clipboard sheet only.
+- **Clipboard sheet:** unchanged (machine's text with Copy; field with Send / Type; Photo; File).
+- Touch mode stays on the connection's settings page, not in the session.
+
 ## The rule for everything
 
 The page is three bands: **top band, picture, bottom band**. The picture (`.rs-stage`) is never covered by a lasting element. Toasts, the zoom "NN %", transfer progress, "reconnecting" and the speed numbers go into the bands, not onto the picture. Only a sheet or menu the person opened may lie over it while open, and the connect/disconnect box (when there is no picture). Colours only from the base's variables (`base/src/Base.Ui/Kit/tokens.css`: `--ok*`, `--warn*` where present, `--danger*`; COLOR-01), light and dark.

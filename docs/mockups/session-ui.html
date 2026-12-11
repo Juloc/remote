@@ -48,15 +48,33 @@ i.sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; bac
 .menu .menu-label { text-transform: none; }
 .fkeys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px 8px 8px; }
 .fkeys .btn { height: 28px; min-height: 28px; padding: 0; font-size: 12px; }
-.pcbot { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
-.wchip { height: 40px; min-height: 40px; gap: 8px; flex: none; }
-.wchip .icon { width: 18px; height: 18px; }
-.wchip.dim { opacity: 0.55; }
-.wchip .cnt { min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font-size: 11px; line-height: 18px; text-align: center; background: var(--accent-soft); color: var(--on-accent-soft); }
-.wchip .pin { width: 13px; height: 13px; color: var(--text-3); }
-.chip.wchip.ghost-pin { border: 1px dashed var(--line-2); }
-.modechip { color: var(--accent-ink); }
-
+.pcbot { height: 48px; display: flex; align-items: center; justify-content: center; position: relative; }
+.pcrow .vsep { width: 1px; height: 18px; margin: 0 6px; background: var(--hair); flex: none; }
+.pcrow .btn { min-width: 0; }
+.pcrow .ibtn { width: 30px; padding: 0; justify-content: center; }
+.pcrow .ibtn[aria-pressed="true"] { color: var(--accent-ink); }
+.pcrow .zbtn { min-width: 52px; padding: 0 6px; font-variant-numeric: tabular-nums; justify-content: center; }
+.pcrow .cbtn .sdot { margin-right: 2px; }
+.pcrow .ibtn .icon { width: 18px; height: 18px; }
+.kmenu { min-width: 300px; }
+.kpanel { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
+.kpanel .btn, .fkeys .btn { background: var(--accent-soft); height: 28px; min-height: 28px; font-size: 12px; padding: 0 10px; }
+#pm-wl { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.taskbar { display: flex; align-items: center; gap: 4px; }
+.taskbar .vsep { width: 1px; height: 22px; margin: 0 6px; background: var(--hair); }
+.tb-wrap { position: relative; display: inline-block; }
+.tbtn { position: relative; width: 48px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.tbtn:hover { background: var(--accent-soft); }
+.tbtn.on { background: var(--surface-2); }
+.tbtn .icon { width: 28px; height: 28px; stroke-width: 1.5; }
+.tbtn.dim .icon { opacity: 0.5; }
+.tbtn .run { position: absolute; bottom: 2px; left: 50%; width: 6px; height: 3px; margin-left: -3px; border-radius: 2px; background: var(--text-3); }
+.tbtn.on .run { width: 18px; margin-left: -9px; background: var(--accent); }
+.tbtn .cnt { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 16px; text-align: center; background: var(--accent); color: var(--on-accent); font-variant-numeric: tabular-nums; }
+.tip { display: none; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); min-width: 0; width: max-content; max-width: 260px; padding: 8px 12px; flex-direction: column; gap: 2px; font-size: 12px; z-index: 60; pointer-events: none; }
+.tip b { font-size: 12.5px; }
+.tip span { color: var(--text-2); }
+.tb-wrap:hover .tip, .tb-wrap.hov .tip { display: flex; }
 /* phone: info line 20 px, chip row 52 px, keys row 44 px */
 .phinfo { height: 20px; padding: 0 10px; justify-content: space-between; }
 .phchips { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; }
@@ -66,13 +84,15 @@ i.sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; bac
 .keysrow .btn { flex: 1 0 auto; min-width: 34px; height: 44px; min-height: 44px; padding: 0 6px; border-radius: 22px; font-size: 13px; }
 .keysrow .btn .icon { width: 20px; height: 20px; }
 .keysrow .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
-.rows { padding: 8px 10px 0; display: flex; flex-direction: column; gap: 8px; }
-.rows .mini { min-width: 0; }
-.rows .mini > button { height: 26px; }
+.rows { padding: 10px 10px 0; display: flex; flex-direction: column; gap: 8px; }
 .kgrid { display: flex; flex-wrap: wrap; gap: 6px; }
 .kgrid .btn { height: 36px; min-height: 36px; min-width: 36px; padding: 0 10px; border-radius: 12px; font-size: 13px; }
-.kgrid.funcs { display: grid; grid-template-columns: 1fr 1fr; }
-.kgrid.funcs .btn { height: 40px; justify-content: flex-start; }
+.kgrid .btn.edit { flex: 1 0 100%; justify-content: center; gap: 8px; }
+.chip.round { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; justify-content: center; position: relative; }
+.chip.round .icon { width: 20px; height: 20px; }
+.chip.round.dim { opacity: 0.55; }
+.chip.round.modechip { color: var(--accent-ink); }
+.chip.round .cnt { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 16px; text-align: center; background: var(--accent); color: var(--on-accent); }
 
 /* sheets: only while opened by the person; above the bottom band on the phone */
 .sheet { z-index: 30; }
@@ -241,85 +261,66 @@ body.v-pc .sheet { inset: 38px auto auto 372px; width: 400px; max-height: 70dvh;
   const bars = '<div class="rbars">' + bar('CPU', info.cpu) + bar('RAM', info.ram) + bar('Disk', info.disk) + '</div>';
   $('phinfo').innerHTML = '<span class="rinfo"><i class="sdot"></i>' + info.ms + ' ms · ' + info.fps + ' fps</span>' + bars;
 
-  // menus of the computer
+  // computer top row: connection menu, icon buttons with a tooltip, info
   const I = (t, o = {}) => ({ t, ...o });
-  const menus = {
-    conn: [I('Neu verbinden', { i: 'refresh' }), I('Vollbild', { i: 'monitor' }), I('Passwort aus dem Tresor', { i: 'key' }), 's', I('Zurück zu den Verbindungen', { i: 'left' }), I('Trennen', { i: 'logout', d: 1 })],
-    keys: [I('Esc'), I('Tab'), I('Windows-Taste'), I('Strg+Alt+Entf'), 's', 'h:Halten', I('Strg', { h: 'aus' }), I('Alt', { h: 'einmal' }), I('Umschalt', { h: 'aus' }), I('Windows', { h: 'fest', c: 1 }), 's', 'f'],
-    combos: [I('Strg+C'), I('Strg+V'), I('Strg+X'), I('Strg+A'), I('Strg+Z'), I('Strg+F'), I('Alt+Tab'), 's', I('Neu', { i: 'plus' }), I('Bearbeiten', { i: 'edit' }), I('Zurücksetzen', { i: 'refresh' })],
-    view: [I('Vergrößern', { i: 'zoom-in' }), I('Verkleinern', { i: 'zoom-out' }), 's', I('75 %'), I('100 %'), I('125 %', { c: 1 }), I('150 %'), I('200 %'), 's', I('An Fenster anpassen', { i: 'monitor' }), 's', 'h:Bildgröße', I('Automatisch', { c: 1 }), I('1920 × 1080'), I('1280 × 720'), 's', 'h:Bildrate', I('Auto', { c: 1 }), I('60'), I('30'), I('Eco')],
-    windows: [I('Desktop-Modus', { c: 1 }), I('App-Modus'), 's', I('Programm starten', { i: 'plus' }), 's', 'h:Offene Fenster', I('Firefox', { i: 'globe' }), I('Terminal', { i: 'terminal' }), I('Terminal 2', { i: 'terminal' }), I('Files', { i: 'folder', h: 'minimiert' })],
-    sound: [I('Ton an', { i: 'volume', c: 1 }), 's', 'h:Lautstärke', I('100 %', { c: 1 }), I('75 %'), I('50 %'), I('25 %'), I('0 %')]
-  };
-  const renderMenu = (items) => items.map((x) => {
-    if (x === 's') return '<div class="menu-sep"></div>';
-    if (x === 'f') return '<div class="fkeys">' + Array.from({ length: 12 }, (_, k) => '<button class="btn sm" type="button">F' + (k + 1) + '</button>').join('') + '</div>';
-    if (typeof x === 'string') return '<div class="menu-label">' + x.slice(2) + '</div>';
-    return '<button class="menu-item' + (x.d ? ' danger' : '') + '" type="button" role="menuitem"' + (x.c ? ' aria-checked="true"' : '') + '>' + (x.i ? ic(x.i) : x.c ? ic('check') : '<span style="width:1.25em;flex:none"></span>') + '<span>' + x.t + '</span>' + (x.h ? '<span class="hint">' + x.h + '</span>' : '') + '</button>';
-  }).join('');
-  const topItems = [['keys', 'Tasten', 'keyboard'], ['combos', 'Kombis', 'list'], ['view', 'Ansicht', 'monitor'], ['windows', 'Fenster', 'terminal'], ['sound', 'Ton', 'volume']];
+  const connMenu = [I('Neu verbinden', { i: 'refresh' }), I('Vollbild', { i: 'monitor' }), I('Passwort aus dem Tresor', { i: 'key' }), 's', I('Trennen', { i: 'logout', d: 1 })];
+  const renderMenu = (items) => items.map((x) => x === 's' ? '<div class="menu-sep"></div>' :
+    '<button class="menu-item' + (x.d ? ' danger' : '') + '" type="button" role="menuitem">' + ic(x.i) + '<span>' + x.t + '</span></button>').join('');
+  const kbtn = (l) => '<button class="btn sm" type="button">' + l + '</button>';
+  const keysPanel = '<div class="menu-label">Tasten</div><div class="kpanel">' + ['Strg+Alt+Entf', 'Win', 'Esc', 'Tab', 'Alt+Tab', 'Strg+C', 'Strg+V'].map(kbtn).join('') + '</div><div class="menu-sep"></div><div class="fkeys">' + Array.from({ length: 12 }, (_, k) => kbtn('F' + (k + 1))).join('') + '</div>';
+  const ib = (icon, label, extra = '') => '<button class="btn ibtn" type="button" title="' + label + '" aria-label="' + label + '" ' + extra + '>' + ic(icon) + '</button>';
   $('pctop').innerHTML =
-    '<span class="menu-wrap"><button class="btn" type="button" data-pm="conn" aria-expanded="false"><i class="sdot"></i><b>Workstation</b>' + ic('down') + '</button><div class="menu" role="menu" id="pm-conn" hidden>' + renderMenu(menus.conn) + '</div></span>' +
-    topItems.map(([k, l, i]) => '<span class="menu-wrap"><button class="btn" type="button" data-pm="' + k + '" aria-expanded="false">' + ic(i) + l + '</button><div class="menu" role="menu" id="pm-' + k + '" hidden>' + renderMenu(menus[k]) + '</div></span>').join('') +
-    '<button class="btn" type="button" data-clip aria-expanded="false">' + ic('clip') + 'Zwischenablage</button>' +
-    '<div class="msg"><span>Zoom 125 %</span></div>' +
+    '<span class="menu-wrap"><button class="btn cbtn" type="button" data-pm="conn" aria-expanded="false"><i class="sdot"></i><b>Workstation</b>' + ic('down') + '</button><div class="menu" role="menu" id="pm-conn" hidden>' + renderMenu(connMenu) + '</div></span>' +
+    '<span class="vsep"></span>' +
+    '<span class="menu-wrap"><button class="btn ibtn" type="button" title="Tastatur" aria-label="Tastatur" data-pm="keys" aria-expanded="false">' + ic('keyboard') + '</button><div class="menu kmenu" id="pm-keys" hidden>' + keysPanel + '</div></span>' +
+    '<span class="vsep"></span>' + ib('zoom-out', 'Verkleinern') + '<button class="btn zbtn" type="button" title="Passend zum Fenster">100 %</button>' + ib('zoom-in', 'Vergrößern') +
+    '<span class="vsep"></span>' + ib('volume', 'Ton an', 'aria-pressed="true"') + ib('clip', 'Zwischenablage', 'data-clip aria-expanded="false"') +
+    '<div class="msg"><span>Zoom 100 %</span></div>' +
     '<div class="rinfo"><span>' + info.fps + ' fps · ' + info.ms + ' ms · ' + info.mb + ' MB/s</span>' + bars + '</div>';
 
-  // window chips: PC taskbar (40 px) and phone top band
+  // windows: one list drives the taskbar (computer) and the icon chips (phone)
   const wins = [
-    { n: 'Firefox', i: 'globe', on: 1, c: 1 }, { n: 'Terminal', i: 'terminal', c: 2 },
-    { n: 'Files', i: 'folder', dim: 1, c: 1 }, { n: 'Mail', i: 'mail', pin: 1 }
+    { n: 'Firefox', i: 'globe', on: 1, c: 1, t: ['Beispielseite'] },
+    { n: 'Terminal', i: 'terminal', c: 2, t: ['nutzer@arbeitsplatz', 'Projekte'] },
+    { n: 'Files', i: 'folder', dim: 1, c: 1, t: ['Dokumente (minimiert)'] },
+    { n: 'Mail', i: 'mail', pin: 1, t: [] }
   ];
-  const chip = (w) => '<button class="chip wchip' + (w.on ? ' on' : '') + (w.dim ? ' dim' : '') + (w.pin && !w.c ? ' ghost-pin' : '') + '" type="button" data-wl>' + ic(w.i) + '<span>' + w.n + '</span>' + (w.c ? '<span class="cnt">' + w.c + '</span>' : '') + (w.pin ? ic('bookmark').replace('class="icon"', 'class="icon pin"') : '') + '</button>';
-  const addBtn = '<button class="btn icon-only wchip" type="button" aria-label="Programm starten" style="flex:none;width:40px;min-width:40px;padding:0">' + ic('plus') + '</button>';
-  $('pcbot').innerHTML = '<span class="menu-wrap up"><div class="menu" role="menu" id="pm-wl" hidden></div></span><span style="display:flex;gap:8px;align-items:center">' + wins.map(chip).join('') + addBtn + '</span>';
-  $('phchips').innerHTML = '<button class="chip wchip modechip" type="button">' + ic('monitor') + '<span>Desktop</span></button>' + wins.map(chip).join('') + addBtn;
+  const badge = (w) => w.c > 1 ? '<span class="cnt">' + w.c + '</span>' : '';
+  const tbtn = (w) => '<span class="tb-wrap"><button class="tbtn' + (w.on ? ' on' : '') + (w.dim ? ' dim' : '') + '" type="button" data-wl aria-label="' + w.n + '">' + ic(w.i) + badge(w) + (w.c ? '<i class="run"></i>' : '') + '</button>' +
+    '<div class="tip menu" id="tip-' + w.n + '"><b>' + w.n + '</b>' + (w.t.length ? w.t.map((x) => '<span>' + x + '</span>').join('') : '<span>Nicht gestartet</span>') + '</div></span>';
+  const addBtn = '<button class="tbtn" type="button" aria-label="Programm starten" title="Programm starten">' + ic('plus') + '</button>';
+  $('pcbot').innerHTML = '<div class="menu" role="menu" id="pm-wl" hidden></div><div class="taskbar">' + wins.map(tbtn).join('') + '<span class="vsep"></span>' + addBtn + '</div>';
+  const chip = (w) => '<button class="chip round' + (w.on ? ' on' : '') + (w.dim ? ' dim' : '') + '" type="button" data-wl aria-label="' + w.n + '">' + ic(w.i) + badge(w) + '</button>';
+  $('phchips').innerHTML = '<button class="chip round modechip" type="button" aria-label="Desktop-Modus">' + ic('monitor') + '</button>' + wins.map(chip).join('') + '<button class="chip round" type="button" aria-label="Programm starten">' + ic('plus') + '</button>';
 
-  // window list (long press = click on a chip)
-  const winlist = '<div class="sg nomargin">' +
-    [['globe', 'Firefox', 'Beispielseite'], ['terminal', 'Terminal', 'nutzer@arbeitsplatz'], ['terminal', 'Terminal', 'Projekte'], ['folder', 'Files', 'minimiert']].map(([i, n, s]) =>
+  // window list (long press or click on an icon)
+  $('winbody').innerHTML = '<div class="sg nomargin">' +
+    wins.filter((w) => w.t.length).flatMap((w) => w.t.map((s) => [w.i, w.n, s])).map(([i, n, s]) =>
       '<div class="winrow">' + ic(i) + '<div class="g"><div class="rn">' + n + '</div><div class="rm">' + s + '</div></div><button class="btn ghost icon-only" type="button" aria-label="Fenster schließen">' + ic('x') + '</button></div>').join('') +
     '<button class="btn wide" type="button" style="margin-top:8px">' + ic('plus') + 'Neues Fenster</button></div>';
-  $('winbody').innerHTML = winlist;
   $('pm-wl').innerHTML = '<div class="menu-label">Fenster</div>' + ['Firefox', 'Terminal', 'Terminal 2', 'Files'].map((n) => '<button class="menu-item" type="button">' + ic(n === 'Files' ? 'folder' : n === 'Firefox' ? 'globe' : 'terminal') + '<span>' + n + '</span>' + ic('x').replace('class="icon"', 'class="icon" style="margin-left:auto"') + '</button>').join('') + '<div class="menu-sep"></div><button class="menu-item" type="button">' + ic('plus') + '<span>Neues Fenster</span></button>';
 
-  // phone: bottom keys row and the unfolded rows
-  const keys = [['Esc'], ['Strg'], ['Tab'], ['zoom-out', 'Verkleinern'], ['zoom-in', 'Vergrößern'], ['clip', 'Zwischenablage', 'clip'], ['more', 'Mehr', 'menu'], ['up', 'Reihen', 'rows'], ['keyboard', 'Tastatur']];
-  $('keysrow').innerHTML = keys.map(([a, b, act]) => a.length > 4 && !b ? '' : (b ? '<button class="btn" type="button" aria-label="' + b + '"' + (act ? ' data-act="' + act + '" aria-pressed="false"' : '') + '>' + ic(a) + '</button>' : '<button class="btn" type="button">' + a + '</button>')).join('');
-  const tabs = { keys: ['Alt', 'Shift', 'Win', '←', '↑', '↓', '→', 'Eingabe', 'Rück', 'Entf', 'Pos1', 'Ende', 'Bild ↑', 'Bild ↓'], combos: ['Strg+C', 'Strg+V', 'Strg+X', 'Strg+A', 'Strg+Z', 'Strg+F', 'Alt+Tab'] };
-  const funcs = [['clip', 'Text einfügen'], ['upload', 'Foto senden'], ['folder', 'Datei senden'], ['key', 'Passwort']];
-  let rowsOpen = false, tab = 'keys';
+  // phone: bottom keys row and the unfolded grid (no tabs)
+  const keys = [['Esc'], ['Strg'], ['Tab'], ['zoom-out', 'Verkleinern'], ['zoom-in', 'Vergrößern'], ['clip', 'Zwischenablage', 'clip'], ['more', 'Mehr', 'menu'], ['up', 'Mehr Tasten', 'rows'], ['keyboard', 'Tastatur']];
+  $('keysrow').innerHTML = keys.map(([a, b, act]) => b ? '<button class="btn" type="button" aria-label="' + b + '"' + (act ? ' data-act="' + act + '" aria-pressed="false"' : '') + '>' + ic(a) + '</button>' : '<button class="btn" type="button">' + a + '</button>').join('');
+  const grid = ['Alt', 'Shift', 'Win', '←', '↑', '↓', '→', 'Enter', '⌫', 'Entf', 'Pos1', 'Ende', 'Strg+C', 'Strg+V', 'Strg+Z', 'Alt+Tab'];
+  let rowsOpen = false;
   const renderRows = () => {
     const el = $('rows');
     el.hidden = !rowsOpen;
-    const seg = '<div class="mini" role="tablist">' + [['keys', 'Tasten'], ['combos', 'Kombis'], ['funcs', 'Funktionen']].map(([k, l]) => '<button type="button" data-tab="' + k + '" aria-pressed="' + (k === tab) + '">' + l + '</button>').join('') + '</div>';
-    const body = tab === 'funcs' ? '<div class="kgrid funcs">' + funcs.map(([i, l]) => '<button class="btn" type="button">' + ic(i) + l + '</button>').join('') + '</div>' : '<div class="kgrid">' + tabs[tab].map((l) => '<button class="btn" type="button">' + l + '</button>').join('') + '</div>';
-    el.innerHTML = seg + body;
-    for (const m of el.querySelectorAll('.mini')) { const t = m.querySelector('.thumb'); if (t) t.remove(); }
-    place(el.querySelector('.mini'));
+    el.innerHTML = '<div class="kgrid">' + grid.map((l) => '<button class="btn" type="button">' + l + '</button>').join('') + '<button class="btn edit" type="button">' + ic('edit') + 'Tasten bearbeiten</button></div>';
     const up = document.querySelector('[data-act="rows"]'); if (up) { up.setAttribute('aria-pressed', String(rowsOpen)); up.querySelector('use').setAttribute('href', rowsOpen ? '#down' : '#up'); }
     setBb();
   };
-  const place = (m) => { // same thumb as kit.js, which only runs once at load
-    if (!m) return; const bs = [...m.querySelectorAll(':scope > button')]; const t = document.createElement('span'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); m.prepend(t);
-    t.style.transform = 'translateX(' + Math.max(0, bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true')) * 100 + '%)';
-  };
   const setBb = () => { document.documentElement.style.setProperty('--bb', ($('phbot').offsetHeight || 60) + 'px'); };
 
-  // ⋮ sheet: four headed groups
-  const seg = (arr, on) => '<div class="mini">' + arr.map((l, i) => '<button type="button" aria-pressed="' + (i === on) + '">' + l + '</button>').join('') + '</div>';
-  const rowItem = (i, l) => '<button class="btn mrow" type="button">' + ic(i) + l + '</button>';
-  $('menubody').innerHTML =
-    '<div class="sg"><p class="plabel">Verbindung</p>' + rowItem('refresh', 'Neu verbinden') + rowItem('monitor', 'Vollbild') + rowItem('left', 'Zurück zu den Verbindungen') + '<button class="btn mrow dgo ghost" type="button" style="color:var(--danger)">' + ic('logout') + 'Trennen</button></div>' +
-    '<div class="sg"><p class="plabel">Ansicht</p>' +
-      '<div class="lv"><div class="rn">Bildgröße</div>' + seg(['60', '80', '100', '130', '160'], 1) + '</div>' +
-      '<div class="lv"><div class="rn">Bildrate</div>' + seg(['Auto', '60', '30', 'Eco'], 0) + '</div>' +
-      '<div class="lv"><div class="rn">Ton</div><button class="sw" role="switch" aria-checked="true" aria-label="Ton"></button></div></div>' +
-    '<div class="sg"><p class="plabel">Eingabe</p>' +
-      '<div class="lv"><div class="rn">Touch-Modus</div>' + seg(['Tablet', 'Maus', 'Touchpad'], 0) + '</div>' + rowItem('edit', 'Tasten bearbeiten') + '</div>' +
-    '<div class="sg"><p class="plabel">Tresor</p>' + rowItem('key', 'Passwort aus dem Tresor') + '</div>';
-  for (const m of document.querySelectorAll('#menubody .mini')) place(m);
-  // kit.js placed nothing here because the markup came after it ran; the thumbs above do the same
+  // ⋮ sheet: five plain lines
+  $('menubody').innerHTML = '<div class="sg">' +
+    ['refresh|Neu verbinden', 'monitor|Vollbild'].map((x) => { const [i, l] = x.split('|'); return '<button class="btn mrow" type="button">' + ic(i) + l + '</button>'; }).join('') +
+    '<div class="lv"><div class="rn" style="display:flex;gap:8px;align-items:center">' + ic('volume') + 'Ton</div><button class="sw" role="switch" aria-checked="true" aria-label="Ton"></button></div>' +
+    '<button class="btn mrow" type="button">' + ic('key') + 'Passwort aus dem Tresor</button>' +
+    '<button class="btn mrow dgo ghost" type="button" style="color:var(--danger)">' + ic('logout') + 'Trennen</button></div>';
+
 
   // state handling
   const sheets = ['sh-menu', 'sh-clip', 'sh-win'];
@@ -333,7 +334,6 @@ body.v-pc .sheet { inset: 38px auto auto 372px; width: 400px; max-height: 70dvh;
   const openWl = () => view === 'pc' ? (closeAll(), $('pm-wl').hidden = false) : openSheet('sh-win');
   document.addEventListener('click', (e) => {
     const t = e.target instanceof Element ? e.target : null; if (!t) return;
-    const tabBtn = t.closest('[data-tab]'); if (tabBtn) { tab = tabBtn.getAttribute('data-tab'); renderRows(); return; }
     const pm = t.closest('[data-pm]'); if (pm) { const k = pm.getAttribute('data-pm'); const was = !$('pm-' + k).hidden; closeAll(); if (!was) openPm(k); return; }
     const act = t.closest('[data-act]');
     if (act) { const a = act.getAttribute('data-act'); if (a === 'rows') { closeAll(); rowsOpen = !rowsOpen; renderRows(); } else if (a === 'menu') openSheet('sh-menu'); else if (a === 'clip') openSheet('sh-clip'); return; }
@@ -351,7 +351,9 @@ body.v-pc .sheet { inset: 38px auto auto 372px; width: 400px; max-height: 70dvh;
   // opened state from the address
   renderRows();
   if (open === 'menu') view === 'phone' ? openSheet('sh-menu') : openPm('conn');
-  else if (open.startsWith('rows-')) { rowsOpen = true; tab = { keys: 'keys', combos: 'combos', funcs: 'funcs' }[open.slice(5)] || 'keys'; renderRows(); }
+  else if (open.startsWith('rows-')) { rowsOpen = true; renderRows(); }
+  else if (open === 'hover') { const w = $('tip-Terminal').closest('.tb-wrap'); w.classList.add('hov'); }
+  else if (open === 'keys') openPm('keys');
   else if (open === 'clip') { openSheet('sh-clip'); const b = document.querySelector('[data-clip]'); if (b) b.setAttribute('aria-expanded', 'true'); }
   else if (open === 'winlist') openWl();
   else if (open.startsWith('pcmenu-')) openPm(open.slice(7));
