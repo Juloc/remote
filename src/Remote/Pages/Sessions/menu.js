@@ -43,5 +43,16 @@ export function createMenus(container, { onClose = () => {} } = {}) {
   function addAll(label, groups, opts) {
     return add(label, () => groups.flatMap((g, i) => { const items = typeof g.items === 'function' ? g.items() : g.items; return items.length ? [...(i ? [{ sep: true }] : []), { head: g.label }, ...items] : []; }), opts);
   }
-  return { add, addAll, close, isOpen: () => !!open };
+  /** A list under any element (a chip of the window bar): the same list, fixed under the anchor, kept inside the screen. */
+  function popup(anchor, items) {
+    close();
+    const list = el('div', 'rs-menu pop'); list.setAttribute('role', 'menu');
+    fill(list, items);
+    (anchor.closest('.rs-session') || document.body).append(list);
+    const r = anchor.getBoundingClientRect();
+    list.style.left = Math.max(4, Math.min(r.left, innerWidth - list.offsetWidth - 4)) + 'px';
+    list.style.top = r.bottom + 'px';
+    open = { button: anchor, list };
+  }
+  return { add, addAll, popup, close, isOpen: () => !!open };
 }

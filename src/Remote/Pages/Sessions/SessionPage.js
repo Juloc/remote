@@ -9,6 +9,9 @@ import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, ZOOM_PERCENTS, zoomPercent, kForPercent, loadQuality, saveQuality } from './sizegate.js';
 import { createMenus } from './menu.js';
+import { WindowBar } from './winbar.js';
+import { groupWindows, clickAction, iconSrc, panelFromWorkarea } from './remote-apps.js';
+import { normalizeTb, vmSize } from './taskbar-geom.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
@@ -43,6 +46,7 @@ function RemoteSession(rootEl) {
   const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
+  let cutTb = null, barOn = true, winSig = '', winPrev = [], winMenu = null;       // the machine's own panel cut out of the picture; the window bar shown
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
@@ -57,7 +61,7 @@ function RemoteSession(rootEl) {
   k = loadK(localStorage, spec.id, defaultK({ fine: fine(), wide: fine() }));      // remote pixels per screen pixel, kept per connection
   quality = loadQuality(localStorage, spec.id, normalizeQuality); status.setQuality(quality);
   // the size to ask for: the stage (layout size) x devicePixelRatio x k; a fixed resolution is exactly that, after every change of the window
-  const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }); };
+  const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || vmSize(remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }), cutTb); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
   /* ---------- the slim row of menus (a computer) or the one menu button (a phone) ---------- */
@@ -85,6 +89,11 @@ function RemoteSession(rootEl) {
       { label: t('rs.js.quality') + ': ' + qualityOf(quality).label, run: () => { quality = nextQuality(quality); saveQuality(localStorage, spec.id, quality); status.setQuality(quality); if (client) client.setQuality(quality); } },
       { label: t('rs.js.speed'), checked: status.on, run: () => status.show(!status.on) },
     ] },
+    { id: 'windows', label: t('rs.js.m_windows'), items: () => !wb.state.available ? [] : [
+      { label: t('rs.js.wb_show'), checked: barOn, run: () => { barOn = !barOn; winSig = ''; renderWindows(wb.state); syncPanelCut(wb.state); } },
+      { label: t('rs.js.wb_desktop'), checked: wb.state.mode !== 'apps', run: () => setMode('desktop') },
+      { label: t('rs.js.wb_apps'), checked: wb.state.mode === 'apps', run: () => setMode('apps') },
+    ] },
     { label: t('rs.js.sound'), items: () => [{ label: t('rs.js.sound'), checked: !!(client && client.audio && client.audio.wanted), run: toggleSound }] },
     { label: t('rs.js.m_more'), items: () => [
       { label: t('rs.js.clipboard'), run: toggleClipboard },
@@ -94,8 +103,69 @@ function RemoteSession(rootEl) {
     ] },
   ];
   if (coarse) menus.addAll(t('rs.js.menu'), groups.filter((g) => g.label !== t('rs.js.sound')));
-  else for (const g of groups) menus.add(g.label, g.items);
+  else for (const g of groups) { const b = menus.add(g.label, g.items); if (g.id === 'windows') { winMenu = b.parentElement; winMenu.hidden = true; } }
   if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
+
+  /* ---------- the window bar: the windows of the machine as chips (the agent of the machine tells them; without an agent nothing shows) ---------- */
+  const winsEl = el('div', 'rs-wins'); winsEl.hidden = true; frame.bar.append(winsEl);
+  const agent = async (op, extra) => {
+    const r = await door('POST', '/api/remote/agent', { connection: spec.id, op, ...extra });
+    if (!r.ok || !r.data) return null;
+    let body = null; try { body = r.data.body ? JSON.parse(r.data.body) : null; } catch { /* no body */ }
+    return { available: !!r.data.available, body };
+  };
+  const wb = new WindowBar({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onChange: (st) => { renderWindows(st); syncPanelCut(st); } });
+  const winCall = async (op, extra) => { await agent(op, extra); setTimeout(() => wb.poll(), 400); };
+  const setMode = (mode) => winCall('mode', { mode });
+  function renderWindows(st) {
+    if (winMenu) winMenu.hidden = !st.available;
+    if (!st.available || !barOn) { winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; return; }
+    // rebuilt only when something changed: a rebuild every 2 s would throw the scroll position away and eat a tap that has begun
+    const sig = st.mode + '|' + (st.apps ? st.apps.length : -1) + '|' + st.windows.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, w.class, (w.icon || '').length].join(':')).join('|');
+    if (!winsEl.hidden && sig === winSig) return;
+    winSig = sig;
+    const keep = winsEl.scrollLeft;
+    winsEl.hidden = false; winsEl.replaceChildren();
+    const groups = groupWindows(st.windows, st.apps, [], winPrev); winPrev = groups.map((g) => g.key);
+    for (const g of groups) {
+      const n = g.windows.length;
+      const c = el('button', 'rs-chip' + (g.active ? ' active' : '') + (n && g.windows.every((w) => w.minimized) ? ' min' : '')); c.type = 'button'; c.setAttribute('aria-label', String(g.name).slice(0, 40)); c.title = String(g.name).slice(0, 80);
+      const src = iconSrc(g.icon);
+      if (src) { const img = el('img'); img.alt = ''; img.src = src; c.append(img); }
+      c.append(el('span', '', String(g.name).slice(0, 40)));
+      if (n > 1) c.append(el('b', 'cnt', String(n)));
+      c.addEventListener('pointerdown', (e) => e.preventDefault());
+      c.addEventListener('click', () => groupClick(g, c));
+      winsEl.append(c);
+    }
+    const add = el('button', 'rs-chip add', '+'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.wb_add')); add.title = t('rs.js.wb_add');
+    add.addEventListener('pointerdown', (e) => e.preventDefault());
+    add.addEventListener('click', async () => {
+      const apps = await wb.loadApps(); winSig = '';
+      const list = [...apps].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 80);
+      menus.popup(add, list.length ? list.map((a) => ({ label: a.name.slice(0, 60), run: () => winCall('launch', { app: a.id }) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
+    });
+    winsEl.append(add);
+    winsEl.scrollLeft = keep;
+  }
+  /** A tap on a chip does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
+  function groupClick(g, anchor) {
+    const w = g.windows[0], max = wb.state.mode === 'apps' ? { maximize: true } : {};
+    switch (clickAction(g)) {
+      case 'launch': if (g.appId) winCall('launch', { app: g.appId }); break;
+      case 'activate': winCall('activate', { id: String(w.id), ...max }); break;
+      case 'minimize': winCall('minimize', { id: String(w.id) }); break;
+      default: menus.popup(anchor, g.windows.map((x) => ({ label: (x.title || g.name).slice(0, 60), checked: x.active, run: () => winCall('activate', { id: String(x.id), ...max }) })));
+    }
+  }
+  /** The machine's own panel is replaced by the bar: cut it out of the picture by the work area the agent reports (the machine is then asked for the window plus the strip). */
+  function syncPanelCut(st) {
+    const next = barOn && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
+    if (next && cutTb && next.side === cutTb.side && Math.abs(next.p - cutTb.p) <= 1) return;       // a pixel of rounding is no new cut
+    if (!next && !cutTb) return;
+    cutTb = next; fit(); scheduleSize();
+  }
+  const stopWindowBar = () => { wb.stop(); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; if (winMenu) winMenu.hidden = true; };
 
   /* ---------- the vault (Vaultwarden): the button, the popover, typing a password into this session without dead keys ---------- */
   function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
@@ -212,7 +282,7 @@ function RemoteSession(rootEl) {
     if (!display) return;
     const w = display.getWidth(), h = display.getHeight(); if (!w || !h) return;
     // the layout size, not the box on the screen: a transform reports no size event and the box of a scaled stage would be too small
-    const f = fitPicture({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, pic: { w, h }, dpr: devicePixelRatio || 1, fixed: !!(fixed || spec.resolution) });
+    const f = fitPicture({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, pic: { w, h }, dpr: devicePixelRatio || 1, fixed: !!(fixed || spec.resolution), tb: cutTb });
     scale = f.scale;
     display.scale(scale);
     touch.fitted(f.x, f.y);
@@ -294,9 +364,9 @@ function RemoteSession(rootEl) {
     c.onclipboard = (text) => { clipText = text; if (clipEl) clipEl.value = text; copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); }
+      if (st === 3) { everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); if (rootEl.dataset.machine === '1') wb.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
-        rows.releaseMods(); resume.lost(); frame.message(t('rs.js.reconnecting'), [], true);
+        rows.releaseMods(); resume.lost(); stopWindowBar(); frame.message(t('rs.js.reconnecting'), [], true);
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
         else frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
       }
@@ -335,7 +405,7 @@ function RemoteSession(rootEl) {
   function end(text) {
     intentional = true; clearTimeout(retryTimer); generation++;
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
-    status.dispose();
+    status.dispose(); stopWindowBar();
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
   }
   start();

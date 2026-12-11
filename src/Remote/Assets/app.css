@@ -23,6 +23,17 @@
 .rs-menu-item:disabled { opacity: .5; cursor: default; }
 .rs-menu-head { padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); }
 .rs-menu-sep { border: 0; border-top: 1px solid var(--screen-key); margin: var(--s1) 0; }
+.rs-wins { display: flex; flex: 1 1 auto; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; align-items: center; }
+.rs-wins[hidden] { display: none; }
+.rs-chip { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; max-width: 12rem; min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-btn); background: var(--screen-key); color: var(--screen-key-ink); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.rs-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-chip img { width: 16px; height: 16px; }
+.rs-chip:hover { background: var(--screen-key-hover); }
+.rs-chip.active { background: var(--accent); color: var(--on-accent); }
+.rs-chip.min { opacity: .6; }
+.rs-chip .cnt { font-weight: 600; opacity: .8; }
+.rs-menu.pop { position: fixed; }
+.rs-phone .rs-chip { min-height: 40px; }
 .rs-dock { display: none; }
 .rs-phone .rs-dock { display: block; flex: 0 0 auto; background: var(--screen-bar); padding-bottom: env(safe-area-inset-bottom); }
 .rs-phone .rs-dock .rs-keyrows { padding: var(--s1) var(--s2); }

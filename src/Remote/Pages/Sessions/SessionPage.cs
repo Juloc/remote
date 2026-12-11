@@ -77,7 +77,8 @@ internal static class SessionFrame
             .Class("rs-session")
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
-            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("program"), c.Program);
+            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("program"), c.Program)
+            .Set(Attr.Data("machine"), c.HostId is null ? "0" : "1");       // only whether a machine of JulOS stands behind it: the window bar asks its agent
         if (string.IsNullOrEmpty(vault)) return frame;
         var host = c.Address.Length > 0 ? c.Address : row.MachineHost ?? row.MachineName ?? "";
         return frame.Set(Attr.Data("vault"), vault).Set(Attr.Data("host"), host).Set(Attr.Data("port"), c.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))

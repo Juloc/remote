@@ -3,7 +3,7 @@
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
-Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard), step 4a (full-window session, `menu.js`, slim menu row, phone dock), step 5 (zoom presets and pinch set k; quality per connection), step 6 (agent door `POST /api/remote/agent`, `AgentDoor`, `AgentPaths`, tests in `AgentDoorTests`). Tests: `node --test tests/frontend/session`.
+Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard), step 4a (full-window session, `menu.js`, slim menu row, phone dock), step 5 (zoom presets and pinch set k; quality per connection), step 7 (window bar `winbar.js`, `remote-apps.js`, panel cut `taskbar-geom.js`), step 6 (agent door `POST /api/remote/agent`, `AgentDoor`, `AgentPaths`, tests in `AgentDoorTests`). Tests: `node --test tests/frontend/session`.
 
 ## What exists
 

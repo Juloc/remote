@@ -4,18 +4,22 @@
  * picture fits the screen 1:1 (scale x devicePixelRatio near 1) it stays exactly there, or it would be soft everywhere.
  * ===================================================================== */
 import { letterbox } from './touch-gestures.js';
+import { workRect, displayOffset } from './taskbar-geom.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /**
  * stage {w,h} in CSS pixels (layout size, not scaled), pic {w,h} in pixels of the remote machine. Returns { scale, x, y }: the scale of the picture and the margins (x, y) of its top left corner.
+ * tb: the panel of the machine cut out of the picture (taskbar-geom.js): the scale fits the rest, and the picture is moved so the strip lies outside the stage (top and left: a negative margin).
  */
-export function fitPicture({ stage, pic, dpr = 1, fixed = false }) {
+export function fitPicture({ stage, pic, dpr = 1, fixed = false, tb = null }) {
   if (!(pic.w > 0 && pic.h > 0 && stage.w > 0 && stage.h > 0)) return { scale: 1, x: 0, y: 0 };
-  let scale = fixed ? letterbox(stage, pic).scale : stage.w / pic.w;
+  const vis = fixed || !tb ? { w: pic.w, h: pic.h } : workRect(pic, tb);
+  let scale = fixed ? letterbox(stage, pic).scale : stage.w / vis.w;
   if (Math.abs(scale * dpr - 1) < 0.02) scale = 1 / dpr;
   const lb = fixed ? letterbox(stage, pic, scale) : { x: 0, y: 0 };
-  return { scale, x: lb.x, y: lb.y };
+  const off = fixed || !tb ? { x: 0, y: 0 } : displayOffset(pic, tb);
+  return { scale, x: off.x * scale + lb.x, y: off.y * scale + lb.y };
 }
 
 /**
