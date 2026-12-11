@@ -22,8 +22,8 @@ public sealed class CallAgent(IJulOsLink link, ConnectionBook book, AgentDoor do
     {
         var access = await link.OpenAsync(c.UserId, c.Ct);
         if (!access.Ok) return access.Error!;
-        var row = await book.ReadAsync(access.Value, c.In.Connection, c.Ct);
-        if (!row.Ok) return row.Error!;
-        return await door.CallAsync(access.Value, row.Value.Connection.HostId, c.In, c.Ct);
+        var host = await book.HostIdAsync(access.Value, c.In.Connection, c.Ct);       // no list of machines: this runs on every poll
+        if (!host.Ok) return host.Error!;
+        return await door.CallAsync(access.Value, host.Value, c.In, c.Ct);
     }
 }

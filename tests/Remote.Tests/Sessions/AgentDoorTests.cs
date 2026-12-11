@@ -121,4 +121,20 @@ public sealed class AgentDoorTests
         Assert.False((await door.CallAsync(FakeDoors.Access, Host, Body("close", "x/y"), default)).Ok);
         Assert.Empty(fake.AgentCalls);
     }
+
+    [Fact]
+    public async Task The_agent_path_reads_the_host_id_from_the_connection_and_never_asks_for_the_list_of_machines()
+    {
+        var (door, fake) = Make();
+        var stored = new StoredConnection(new Connection(Conn, "Box", "rdp", Host, "", 3389, "bob", "", "", "de", "", false, false, true, false, "", "", false, "", false, false, false, null, null), ConnectionSecret.None);
+        fake.Vault[ConnectionJson.KeyOf(Conn)] = (1, ConnectionJson.Write(stored));
+        var book = new ConnectionBook(fake);
+        var id = await book.HostIdAsync(FakeDoors.Access, Conn, default);
+        Assert.True(id.Ok); Assert.Equal(Host, id.Value);
+        var r = await door.CallAsync(FakeDoors.Access, id.Value, Body("windows"), default);
+        Assert.True(r.Ok);
+        Assert.Equal(Host, fake.AgentCalls[0].Host);                  // the host id is the connection's own
+        Assert.DoesNotContain("hosts", fake.Calls);                  // and no list of machines was asked
+        Assert.False((await book.HostIdAsync(FakeDoors.Access, Guid.NewGuid(), default)).Ok);   // an id that is not the person's own is an error
+    }
 }

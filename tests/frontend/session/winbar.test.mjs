@@ -1,7 +1,7 @@
 // The window bar's timing (no browser): node --test tests/frontend. Fake timers and a fake agent door.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WindowBar, PROBE_TRIES, PROBE_MS, POLL_MS } from '../../../src/Remote/Pages/Sessions/winbar.js';
+import { WindowBar, PROBE_TRIES, PROBE_MS, PROBE_SLOW_MS, POLL_MS } from '../../../src/Remote/Pages/Sessions/winbar.js';
 
 function make({ agent = false, connected = true, visible = true } = {}) {
   const timers = { t: [], i: [] };
@@ -19,14 +19,13 @@ function make({ agent = false, connected = true, visible = true } = {}) {
   return { bar, ctl, timers };
 }
 
-test('no agent: asks again every 5 s, 12 more times, then stops', async () => {
+test('no agent: asks again every 5 s, 12 more times, then every 30 s', async () => {
   const { bar, ctl, timers } = make();
   await bar.start();
   assert.equal(bar.state.available, false); assert.equal(timers.t.at(-1).ms, PROBE_MS);
   for (let n = 0; n < PROBE_TRIES; n++) { const t = timers.t.at(-1); t.f(); await new Promise((r) => setImmediate(r)); }
   assert.equal(ctl.calls.filter((c) => c === 'health').length, 1 + PROBE_TRIES);
-  const before = timers.t.length;
-  assert.equal(timers.t.length, before);               // the last try set no new timer
+  assert.equal(timers.t.at(-1).ms, PROBE_SLOW_MS);      // after the last fast try: a slow timer, not the end
   assert.equal(ctl.calls.includes('windows'), false);
 });
 test('an agent that comes up later is found by a later try', async () => {
@@ -73,4 +72,36 @@ test('2: the app list is cached only after a good reply; a failed call is asked 
   ctl.appsReply = { available: true, body: { apps: [{ id: 'a', name: 'A' }, { id: 5, name: 'bad' }] } };
   assert.deepEqual((await bar.loadApps()).map((a) => a.id), ['a']);
   ctl.calls.length = 0; await bar.loadApps(); assert.deepEqual(ctl.calls, []);          // cached now
+});
+test('4: one poll at a time; an older reply never overwrites a newer one; an extra poll runs after it', async () => {
+  const pending = []; let calls = 0; const seen = [];
+  const bar = new WindowBar({
+    call: (op) => { if (op === 'health') return Promise.resolve({ available: true }); calls++; return new Promise((res) => pending.push(res)); },
+    connected: () => true, visible: () => true, onChange: (st) => seen.push(st.windows.map((w) => w.id).join()),
+    timers: { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
+  });
+  const reply = (id) => ({ available: true, body: { windows: [{ id }] } });
+  await bar.start();                                     // the first poll is on its way
+  assert.equal(calls, 1);
+  bar.poll(); bar.poll();                                // the action poll and the timer: no second call yet
+  assert.equal(calls, 1);
+  pending[0](reply(1)); await new Promise((r) => setImmediate(r));
+  assert.equal(calls, 2);                                // exactly one more round, not two
+  pending[1](reply(2)); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(seen.slice(1), ['1', '2']); assert.equal(calls, 2);
+  assert.deepEqual(bar.state.windows.map((w) => w.id), [2]);
+});
+test('5: the probe waits while the page is hidden, goes on slowly after the last try and ends only with stop', async () => {
+  const { bar, ctl, timers } = make();
+  await bar.start();
+  for (let n = 0; n < PROBE_TRIES; n++) { timers.t.at(-1).f(); await new Promise((r) => setImmediate(r)); }
+  assert.equal(timers.t.at(-1).ms, PROBE_SLOW_MS);
+  ctl.visible = false; ctl.calls.length = 0;
+  const hiddenTimer = timers.t.at(-1); hiddenTimer.f(); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(ctl.calls, []);                       // hidden: nothing asked
+  assert.equal(timers.t.at(-1).ms, PROBE_SLOW_MS); assert.notEqual(timers.t.at(-1), hiddenTimer);   // but it looks again later
+  ctl.visible = true; ctl.agent = true; timers.t.at(-1).f(); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(ctl.calls.slice(0, 1), ['health']); assert.equal(bar.state.available, true);
+  bar.stop(); ctl.agent = false; ctl.visible = true;
+  await bar.start(); const last = timers.t.at(-1); bar.stop(); assert.ok(last.dead);
 });

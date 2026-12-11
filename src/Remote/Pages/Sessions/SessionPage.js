@@ -119,12 +119,13 @@ function RemoteSession(rootEl) {
   const setMode = (mode) => winCall('mode', { mode });
   function renderWindows(st) {
     if (winMenu) winMenu.hidden = !st.available;
-    if (!st.available || !barOn) { winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; return; }
+    if (!st.available || !barOn) { menus.closeIn(winsEl); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; return; }
     // rebuilt only when something changed: a rebuild every 2 s would throw the scroll position away and eat a tap that has begun
     const sig = st.mode + '|' + (st.apps ? st.apps.length : -1) + '|' + st.windows.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, w.class, (w.icon || '').length].join(':')).join('|');
     if (!winsEl.hidden && sig === winSig) return;
     winSig = sig;
     const keep = winsEl.scrollLeft;
+    menus.closeIn(winsEl);                                  // a list that hangs under a chip that is about to go would point at nothing
     winsEl.hidden = false; winsEl.replaceChildren();
     const groups = groupWindows(st.windows, st.apps, [], winPrev); winPrev = groups.map((g) => g.key);
     for (const g of groups) {
@@ -141,9 +142,10 @@ function RemoteSession(rootEl) {
     const add = el('button', 'rs-chip add', '+'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.wb_add')); add.title = t('rs.js.wb_add');
     add.addEventListener('pointerdown', (e) => e.preventDefault());
     add.addEventListener('click', async () => {
-      const apps = await wb.loadApps(); winSig = '';
+      const apps = await wb.loadApps(); renderWindows(wb.state);       // the list of programs is part of the signature: rebuild first (that closes a list), then open ours under the new button
+      const anchor = winsEl.querySelector('.rs-chip.add') || add;
       const list = [...apps].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 80);
-      menus.popup(add, list.length ? list.map((a) => ({ label: a.name.slice(0, 60), run: () => winCall('launch', { app: a.id }) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
+      menus.popup(anchor, list.length ? list.map((a) => ({ label: a.name.slice(0, 60), run: () => winCall('launch', { app: a.id }) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
     });
     winsEl.append(add);
     winsEl.scrollLeft = keep;
@@ -165,7 +167,7 @@ function RemoteSession(rootEl) {
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize();
   }
-  const stopWindowBar = () => { wb.stop(); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; if (winMenu) winMenu.hidden = true; };
+  const stopWindowBar = () => { wb.stop(); menus.closeIn(winsEl); winsEl.hidden = true; winsEl.replaceChildren(); winSig = ''; if (winMenu) winMenu.hidden = true; };
 
   /* ---------- the vault (Vaultwarden): the button, the popover, typing a password into this session without dead keys ---------- */
   function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }

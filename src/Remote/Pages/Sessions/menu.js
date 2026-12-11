@@ -54,5 +54,7 @@ export function createMenus(container, { onClose = () => {} } = {}) {
     list.style.top = r.bottom + 'px';
     open = { button: anchor, list };
   }
-  return { add, addAll, popup, close, isOpen: () => !!open };
+  /** Closes the open menu only when it hangs under something inside <code>container</code> (the chips of the window bar), so a menu of the menu row stays. */
+  function closeIn(container) { if (open && container.contains(open.button)) close(); }
+  return { add, addAll, popup, close, closeIn, isOpen: () => !!open };
 }
