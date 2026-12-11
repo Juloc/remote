@@ -99,3 +99,7 @@ Open, NOT fixed here:
 - Password-prompt detection in the terminal can be spoofed by the host's output. It only raises the pills; typing still needs a tap.
 - The restart rule ("master password first after a browser restart") relies on `sessionStorage`; a browser's session restore may keep it.
 - A script on the page can still use the device key while the vault is open (decision 9); PIN, session and the wrapped entries are no barrier against that.
+
+## Chief notes 11 Dec (old feel)
+- Agent move to JulOS next: steps in `docs/AGENT-MOVE.md`; the owner decides when.
+- Store: `store/install.json` matches the docker app's contract, but no tag and no ghcr image exist yet (the running stack uses a locally built `dev-<sha>` image). First dev tag after the old-feel merge: `Directory.Build.props` must say the same version (`release.yml` checks it). The entry has no GPU yet (`devices: /dev/dri` is a store exception, `group_add` the render group of the machine).
