@@ -1,0 +1,62 @@
+# Plan: the session like the old JulOS, without its faults
+
+The owner compared the session with the old JulOS 0.37 on 11 Dec: he likes its phone and desktop session and wants them back, but better in four points: the ⋮ menu was too long and unsorted; the unfolded ^ rows were odd and half of the functions did not work; the clipboard needs a fixed place in a bar; **nothing may lie over the picture** (phone and computer); and the connection and machine-load information comes back on phone and computer, with the **numbers inside the load bars**.
+
+Old sources (`julos/src/JulOS.Frontend/wwwroot`): phone `index.html` 126-185, `app.js` 273-322, 449-452, 511-528, 1451-1461, 1519-1628, 1863-1884, `style.css` 20, 69, 77, 122, 155-212, 370-380; desktop menus `desktop-remote.js` 15-164; status `bar-status.js` 14-81, `perf.js` 17-65, `desktop.css` 796-808.
+
+## The rule for everything
+
+The page is three bands: **top band, picture, bottom band**. The picture (`.rs-stage`) is never covered by a lasting element. Toasts, the zoom "NN %", transfer progress, "reconnecting" and the speed numbers go into the bands, not onto the picture. Only a sheet or menu the person opened may lie over it while open, and the connect/disconnect box (when there is no picture). Colours only from the base's variables (`base/src/Base.Ui/Kit/tokens.css`: `--ok*`, `--warn*` where present, `--danger*`; COLOR-01), light and dark.
+
+## Info (phone and computer)
+
+- **Connection:** a dot (ok / warn: reaction over 300 ms or reconnected in the last 5 minutes / bad: not connected or reconnecting) and `60 fps · 35 ms · 2.1 MB/s` from the client's stats, every second.
+- **Machine load (needs the agent):** three bars CPU, RAM, Disk, each 58 x 16 px, radius 4, the label and number INSIDE the bar (`CPU 23 %`, 10-11 px, tabular figures, readable on the fill and the track); fill ok below 75, warn from 75, danger from 90; dimmed when older than 10 s. CPU = load[0] / cpuCount (max 100), RAM = (total - available) / total, Disk = "/" or the fullest.
+- **Server:** a new op `sysinfo` in `AgentPaths` (GET `/v1/host/sysinfo`); `AgentDoor` reduces the answer to `{cpu, ram, disk}` percentages on the server, so addresses, network and names never reach the browser. Poll every 3 s while the page is visible and connected, pause 30 s after an error, nothing without an agent.
+- Without an agent only the connection part shows.
+
+## Computer (fine pointer, 1000 px or wider)
+
+- **Top band, one row 34 px** (as the old system bar): left the dot and the connection name as a menu (Reconnect, Fullscreen, Password from vault, Back to connections, End connection), then Keys, Combos, View, Windows (only with an agent), Sound, Clipboard. Right the info (connection text, three bars). In the middle a message line for toasts and the zoom percentage (1.5 s), transfers and "reconnecting" (while they last).
+- **Menus as the old ones:** Keys: Esc, Tab, Windows key, Ctrl+Alt+Del, hold Ctrl/Alt/Shift/Windows (off/once/locked), F1-F12. Combos: the saved ones, New, Edit, Reset. View: zoom in, zoom out, 75/100/125/150/200 %, Fit to window, Resolution (fixed sizes), Frame rate (auto/60/30/eco). Windows: Desktop/App mode, Start program, the open windows. Sound: on/off, volume 100/75/50/25/0.
+- **Bottom band (only with an agent):** the machine's windows as a taskbar row, 40 px chips (icon and name, active outlined, minimised dimmed), "+" to start a program, long-press or right-click for the window list. The machine's own panel is cut out by its work area (as now).
+- Hidden in the session: the base's workspace tabs (Terminal, Files, Notes, +) and the separate vault button (now in the connection menu).
+
+## Phone (coarse pointer)
+
+- **Top band:** an info line of 20 px (dot, `35 ms · 60 fps`, the three bars) and below it, only with an agent, the window chips (52 px row, 40 px chips, mode chip, app groups with icon, name cut at 40, count, pin; "+"; scrolls sideways without a scrollbar; long-press 480 ms opens the window list: tap activates, × closes, New window). The machine's panel is not cut on the phone.
+- **Bottom band, one row of 44 px keys** (round, `flex: 1 0 auto`, min-width 34 px, scrolls sideways, never wraps): Esc, Strg (one tap once, double tap locked), Tab, zoom out, zoom in, Clipboard, ⋮, ^, keyboard. Zoom: k x 1.12 / k / 1.12, k between 0.35 and 1.8, kept per connection, "NN %" in the message line. k starts at 0.8 on a phone.
+- **⋮ sheet, short and sorted** (opens above the bottom band, max 64dvh, closes on a pick, a tap outside, Escape), four headed groups, nothing else:
+  1. Connection: Reconnect, Fullscreen, Back to connections, End connection.
+  2. View: Picture size (60/80/100/130/160 %), Frame rate (auto/60/30/eco), Sound on/off.
+  3. Input: Touch mode (tablet/mouse/touchpad), Edit keys.
+  4. Vault: Password from vault.
+- **^ unfold:** one segmented row (Keys | Combos | Functions, 32 px) and under it the keys of the chosen tab in a wrapping grid of 36 px keys. Keys: Alt, Shift, Win, arrows, Enter, Backspace, Del, Home, End, PgUp, PgDn. Combos: Strg+C/V/X/A/Z, Strg+F, Alt+Tab. Functions: only these four, each verified to work: Paste text (types the device's text into the machine), Send photo, Send file, Password. The open state and the tab are kept in localStorage (`rs.rows.expanded`, `rs.rows.group`); a first visit starts folded.
+- **Vault:** no lasting pill in the dock; it opens from ⋮, Functions and (computer) the connection menu. The pills of a detected password prompt in the terminal stay.
+
+## Clipboard (both)
+
+A Clipboard key (phone: bottom band; computer: top-row menu) opens a sheet: the machine's last copied text with "Copy to this device"; a text field with "Send to the machine" (puts it into the machine's clipboard) and "Type it" (types it); Send photo; Send file. It replaces the clipboard chip on the picture. Everything in it is checked against the xrdp probe.
+
+## Steps (one commit each)
+
+1. Server: op `sysinfo` with the reduced answer, its tests.
+2. Bands: three-band layout, the message line, nothing lasting over the stage (toasts, zoom %, transfer, reconnect pill, perf overlay moved).
+3. Info: dot, connection text, the three bars with numbers inside, polling rules.
+4. Computer: top row with the menus as listed, connection menu, clipboard entry; bottom taskbar row; workspace tabs and vault button hidden in the session.
+5. Phone top band: info line and chips with long-press.
+6. Phone bottom band: the new fixed row (`key-rows.js` `DEFAULT_ROWS` id `bar`; a saved layout without the new actions gets them once, keeping the person's own keys), sticky Strg, zoom.
+7. Phone ^ with the segmented tabs and the four working functions; ⋮ sheet with the four groups; the top "Menu" button and the dock vault pill removed.
+8. Clipboard sheet (both).
+9. Docs: `docs/STATE.md`, `docs/DECISIONS.md` (one line: session like the old JulOS, nothing over the picture, the owner's wish of 11 Dec), texts in `de.txt` and `en.txt`.
+
+## Tests (security and pure logic)
+
+- xUnit: `sysinfo` op builds only GET `/v1/host/sysinfo`; the answer is reduced to three numbers (an agent answer with addresses and names gives none of them); no agent → available false.
+- node: load percentages from a sysinfo body (load/cpuCount capped, memory, fullest disk), level thresholds, connection level; zoom step and clamp; saved key layout migration; expanded/tab state; chip order and the 40-character cut.
+
+## Done means
+
+- node tests and the `Sessions` xUnit tests green; `check.sh` with the walkthrough green.
+- Looked at against the local xrdp probe (`127.0.0.1:3390`, the test image's throwaway user) through the dev host (`REMOTE_DEV_RDP`, fake agent answering windows and sysinfo): pictures at 375 x 812 and 1440 x 900, light and dark: plain session, ^ open on each tab, ⋮ open, clipboard sheet open, a long-press list; each Function and each clipboard action tried once against the probe. No console errors. Nothing lasting over the picture in any picture. The report names the files.
+- Not in this plan: the remote windows in the JulOS desk dock (a later step with the base), temperature, the control centre, "Remember zoom for this app", the colour editor of the keys.
