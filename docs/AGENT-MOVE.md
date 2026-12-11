@@ -4,7 +4,11 @@ The window bar of a session (the remote machine's own taskbar) asks the agent on
 
 The agent program is the same on both sides (`julos-agent.py` 0.13.0, the same doors `/api/agent-link/enroll` and `/api/agent-link`). Moving it is a new enrolment, nothing is reinstalled by hand.
 
-## One agent per machine
+## On hold
+
+The owner wants two agents per machine (one for the remote desktop in the session, one for the machine as a system service) instead of the one agent described below; the JulOS side decides how. These steps wait for that.
+
+## One agent per machine (today)
 
 There are no separate "remote" and "machine" agents any more: since agent 0.7.0 one agent runs per machine. On a machine with a desktop it runs in desktop mode inside the graphical session (the one Remote shows, e.g. the xrdp session) and gives the window bar, programs, clipboard AND the machine functions; on a server without desktop it runs in host mode (machine functions only, no window bar). If a machine still has both an old host agent and a desktop agent, the installer stops and says which one to remove (`--host --uninstall`).
 
