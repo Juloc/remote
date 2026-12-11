@@ -3,7 +3,7 @@
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
-Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard). Tests: `node --test tests/frontend/session`.
+Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard), step 4a (full-window session, `menu.js`, slim menu row, phone dock). Tests: `node --test tests/frontend/session`.
 
 ## What exists
 

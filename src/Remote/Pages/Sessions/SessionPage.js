@@ -8,6 +8,7 @@ import { el, readSpec, buildFrame, postTicket, loginForm, trustWarning, newSid, 
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, defaultK } from './sizegate.js';
+import { createMenus } from './menu.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
@@ -27,6 +28,7 @@ const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
 const MODS = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
+const COMBOS = ['alt+tab', 'alt+f4', 'ctrl+shift+esc', 'win', 'win+d', 'win+e', 'win+r'];
 const SIZES = ['', '1280x720', '1600x900', '1920x1080'];
 
 const root = document.querySelector('.rs-session');
@@ -44,7 +46,7 @@ function RemoteSession(rootEl) {
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
-  let clipText = '', clipEl = null, soundBtn = null;
+  let clipText = '', clipEl = null;
   const touch = attachTouch({ stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
   const sender = createSender({ root: rootEl, getClient: () => client, say: (text) => note(text) });
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -57,18 +59,40 @@ function RemoteSession(rootEl) {
   const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
-  /* ---------- toolbar ---------- */
-  frame.button(t('rs.js.cad'), () => chord('ctrl+alt+delete'), { icon: 'key' });
-  frame.button(t('rs.js.keys'), toggleKeys, { icon: 'keyboard' });
-  if (coarse) frame.button(t('rs.js.touch'), () => touch.openSettings(), { icon: 'hand' });
-  frame.button(t('rs.js.clipboard'), toggleClipboard, { icon: 'clipboard' });
-  frame.button(t('rs.js.resolution'), toggleResolution, { icon: 'monitor' });
+  /* ---------- the slim row of menus (a computer) or the one menu button (a phone) ---------- */
+  rootEl.classList.add('rs-full');
+  rootEl.classList.toggle('rs-phone', coarse);
+  const menus = createMenus(frame.bar, { onClose: () => frame.stage.focus() });
+  const groups = [
+    { label: t('rs.js.m_connection'), items: () => [
+      { label: t('rs.js.disconnect'), run: () => end() },
+      { label: t('rs.js.back'), run: () => { location.href = '/connections'; } },
+      ...(rootEl.requestFullscreen ? [{ label: t('rs.js.fullscreen'), checked: !!document.fullscreenElement, run: () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); } }] : []),
+    ] },
+    { label: t('rs.js.keys'), items: () => [
+      { label: t('rs.js.cad'), run: () => chord('ctrl+alt+delete') },
+      ...(coarse ? [] : [{ label: t('rs.js.keys'), run: toggleKeys }]),
+      { label: t('rs.js.device_keyboard'), run: () => kbInput.focus() },
+    ] },
+    { label: t('rs.js.m_combos'), items: () => COMBOS.map((c) => ({ label: c, run: () => chord(c) })) },
+    { label: t('rs.js.m_view'), items: () => [
+      { head: t('rs.js.resolution') },
+      ...SIZES.map((s) => ({ label: s || t('rs.js.res_window'), checked: (fixed ? `${fixed.w}x${fixed.h}` : '') === s, run: () => { fixed = parseSize(s); fixedAsked = false; pushSize(true); fit(); } })),
+      { sep: true },
+      { label: t('rs.js.quality') + ': ' + qualityOf(quality).label, run: () => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); } },
+      { label: t('rs.js.speed'), checked: status.on, run: () => status.show(!status.on) },
+    ] },
+    { label: t('rs.js.sound'), items: () => [{ label: t('rs.js.sound'), checked: !!(client && client.audio && client.audio.wanted), run: toggleSound }] },
+    { label: t('rs.js.m_more'), items: () => [
+      { label: t('rs.js.clipboard'), run: toggleClipboard },
+      { label: t('rs.js.l_file'), run: () => sender.pickFiles() },
+      { label: t('rs.js.l_photo'), run: () => sender.pickPhoto() },
+      ...(coarse ? [{ label: t('rs.js.touch'), run: () => touch.openSettings() }] : []),
+    ] },
+  ];
+  if (coarse) menus.addAll(t('rs.js.menu'), groups.filter((g) => g.label !== t('rs.js.sound')));
+  else for (const g of groups) menus.add(g.label, g.items);
   if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
-  frame.button(t('rs.js.quality') + ': ' + qualityOf(quality).label, (e) => { quality = nextQuality(quality); status.setQuality(quality); if (client) client.setQuality(quality); e.currentTarget.textContent = t('rs.js.quality') + ': ' + qualityOf(quality).label; });
-  soundBtn = frame.button(t('rs.js.sound'), toggleSound, { icon: 'volume', pressed: false });
-  frame.button(t('rs.js.status'), (e) => { const on = frame.status.hidden; status.show(on); e.currentTarget.setAttribute('aria-pressed', String(on)); }, { pressed: false });
-  if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); }, { icon: 'maximize' });
-  frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
 
   /* ---------- the vault (Vaultwarden): the button, the popover, typing a password into this session without dead keys ---------- */
   function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
@@ -112,21 +136,11 @@ function RemoteSession(rootEl) {
     const r = client ? client.sendClipboardText(text) : 'offline';
     note(t('rs.js.clip_' + r));
   }
-  function toggleResolution() {
-    if (frame.panelOpen()) return frame.closePanel();
-    const box = el('div', 'rs-keys');
-    for (const s of SIZES) {
-      const b = el('button', 'rs-btn' + ((fixed ? `${fixed.w}x${fixed.h}` : '') === s ? ' primary' : ''), s || t('rs.js.res_window')); b.type = 'button';
-      b.addEventListener('click', () => { fixed = parseSize(s); fixedAsked = false; frame.closePanel(); pushSize(true); fit(); });
-      box.append(b);
-    }
-    frame.openPanel(box);
-  }
   async function toggleSound() {
     if (!client) return;
     const a = client.audio;
     if (!a.supported) return note(t('rs.js.no_audio'));
-    if (a.wanted) { a.disable(); soundBtn.setAttribute('aria-pressed', 'false'); } else { await a.enable(); soundBtn.setAttribute('aria-pressed', String(!!a.wanted)); }
+    if (a.wanted) { a.disable(); } else { await a.enable(); }
   }
   let noteTimer = 0;
   function note(text) { frame.status.hidden = false; frame.status.dataset.note = text; const n = el('span', 'rs-note', text); frame.status.prepend(n); clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.remove(); delete frame.status.dataset.note; if (!status.on) frame.status.hidden = true; }, 3500); }
@@ -165,6 +179,8 @@ function RemoteSession(rootEl) {
       fullscreen: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); },
     },
   });
+
+  if (coarse) frame.dock.append(rows.root);          // a phone: the key rows stay docked under the picture (a fixed height: the picture is never resized by it)
 
   /* ---------- the keyboard of a computer ---------- */
   frame.stage.addEventListener('keydown', (e) => {

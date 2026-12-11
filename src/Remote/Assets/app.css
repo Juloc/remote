@@ -11,6 +11,23 @@
 .rs-session:has(> .workspace) { height: auto; min-height: 0; background: none; color: inherit; overflow: visible; }
 .rs-session:fullscreen { height: 100dvh; border-radius: 0; }
 .rs-bar { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1) var(--s2); background: var(--screen-bar); }
+.rs-session.rs-full { position: fixed; inset: 0; z-index: 60; height: auto; min-height: 0; border-radius: 0; }
+.rs-full .rs-bar { flex-wrap: nowrap; gap: 2px; padding: 2px var(--s2); align-items: center; }
+.rs-full .rs-bar .rs-btn { min-height: 28px; padding: 0 var(--s3); white-space: nowrap; }
+.rs-menu-wrap { position: relative; }
+.rs-menu { position: absolute; left: 0; top: 100%; z-index: 30; min-width: 12rem; max-height: 70dvh; overflow: auto; padding: var(--s1); border-radius: var(--r-card); background: var(--screen-bar); box-shadow: 0 4px 18px var(--scrim); }
+.rs-menu.end { left: auto; right: 0; }
+.rs-menu-item { display: block; width: 100%; text-align: left; font: inherit; font-size: var(--text-s); min-height: var(--touch, 36px); padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: transparent; color: var(--screen-key-ink); cursor: pointer; }
+.rs-menu-item:hover { background: var(--screen-key-hover); }
+.rs-menu-item[aria-checked="true"]::after { content: "\2713"; float: right; margin-left: var(--s3); }
+.rs-menu-item:disabled { opacity: .5; cursor: default; }
+.rs-menu-head { padding: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--screen-dim); }
+.rs-menu-sep { border: 0; border-top: 1px solid var(--screen-key); margin: var(--s1) 0; }
+.rs-dock { display: none; }
+.rs-phone .rs-dock { display: block; flex: 0 0 auto; background: var(--screen-bar); padding-bottom: env(safe-area-inset-bottom); }
+.rs-phone .rs-dock .rs-keyrows { padding: var(--s1) var(--s2); }
+.rs-phone .rs-bar { padding-top: env(safe-area-inset-top); }
+.rs-phone.rs-full .rs-bar .rs-btn { min-height: 40px; }
 .rs-btn { font: inherit; font-size: var(--text-xs); min-height: var(--touch, 36px); padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: var(--screen-key); color: var(--screen-key-ink); cursor: pointer; }
 .rs-btn:hover { background: var(--screen-key-hover); }
 .rs-btn.primary, .rs-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

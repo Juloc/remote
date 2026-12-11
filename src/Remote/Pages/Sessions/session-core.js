@@ -54,11 +54,12 @@ export function buildFrame(root) {
   const overlay = el('div', 'rs-overlay'); overlay.hidden = true; overlay.setAttribute('role', 'status');
   const panel = el('div', 'rs-panel'); panel.hidden = true;
   const view = el('div', 'rs-view');       // the wrapper of the picture: margins, pan and zoom of the view go here, the scale of the picture stays on the display inside
-  root.replaceChildren(bar, stage, status, panel);
+  const dock = el('div', 'rs-dock');      // a phone: the key rows live here, under the picture
+  root.replaceChildren(bar, stage, dock, status, panel);
   stage.append(view, overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const api = {
-    bar, stage, view, status, overlay, panel,
+    bar, stage, view, dock, status, overlay, panel,
     button(label, onClick, { icon = '', wide = false, pressed } = {}) {
       const b = el('button', 'rs-btn' + (wide ? ' wide' : ''), label); b.type = 'button'; b.title = label;
       if (icon) b.dataset.icon = icon;

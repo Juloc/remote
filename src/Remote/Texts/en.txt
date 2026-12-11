@@ -507,6 +507,12 @@ rs.o.tab.trypan = Move the picture
 
 # the key rows and the touch button of the picture
 rs.js.touch = Touch
+rs.js.m_connection = Connection
+rs.js.m_combos = Combos
+rs.js.m_view = View
+rs.js.m_more = More
+rs.js.menu = Menu
+rs.js.speed = Speed display
 rs.js.keyrows.g_keys = Keys
 rs.js.keyrows.g_combos = Combos
 rs.js.keyrows.g_funcs = Functions
