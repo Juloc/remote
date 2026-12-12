@@ -38,7 +38,7 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     public override void Define(PageBody page)
     {
         page.Title("rs.new").Back("/connections").Layout("narrow stack");
-        if (_problem is { } problem) { page.Add(new Notice("warn", new T("err." + problem.Code))); page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary)).Class("form-actions")); return; }
+        if (_problem is { } problem) { page.Add(new Notice("warn", new T("err." + problem.Code))); page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary) { IconName = Ic.Key }).Class("form-actions")); return; }
         if (_kind.Length == 0)
         {
             var suffix = _host is { } h ? "&host=" + h : "";

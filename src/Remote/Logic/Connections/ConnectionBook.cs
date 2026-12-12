@@ -67,6 +67,13 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null);
     }
 
+    /// <summary>The machine (host id) of one of the person's own connections, read from the connection only: no list of machines is asked (the agent door polls every 2 s).</summary>
+    public async ValueTask<Result<Guid?>> HostIdAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    {
+        var got = await GetAsync(access, id, ct);
+        return got.Ok ? got.Value.Stored.Connection.HostId : got.Error!;
+    }
+
     /// <summary>One connection with its secrets, for the server's own use (a session). Never for a page.</summary>
     public async ValueTask<Result<StoredConnection>> OpenAsync(JulOsAccess access, Guid id, CancellationToken ct)
     {

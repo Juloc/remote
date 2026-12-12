@@ -6,3 +6,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** an image tagged `dev-adbe272` was built from a local checkout that still stood at an older commit, so the deployed app lacked the new behaviour.
 - **Why:** `git fetch` updated `origin/dev`, but the working tree was never pulled; the tag was taken from the brief, not from `git rev-parse`.
 - **What prevents it now:** before a build, `git pull --ff-only` and take the tag from `git rev-parse --short HEAD`; check the running app shows the new behaviour.
+
+## 2026-12-11: a browser function called as a method of another object
+- **What happened:** the window bar threw "Illegal invocation" on its first call: `this.timers.clearTimeout(...)` ran the browser's own `clearTimeout` with `this` set to the `timers` object. The node tests passed because they inject their own timers.
+- **Why:** the browser's `setTimeout` family only works with `window` as `this`; a test with fake timers never meets that.
+- **What prevents it now:** default timers are wrapped in arrow functions (`winbar.js`); a part with injectable timers is looked at once in a real browser (TEST-02), not only in node.

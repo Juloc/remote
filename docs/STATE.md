@@ -2,6 +2,22 @@
 
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
+## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
+Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard), step 4a (full-window session, `menu.js`, slim menu row, phone dock), step 5 (zoom presets and pinch set k; quality per connection), Looked at in a headless Chromium against a throwaway xrdp target (fake agent, 11 Dec): the whole desktop fits, the pointer shows, the window bar replaces the machine panel. Not looked at: a real agent, a real machine, sound, touch gestures, the vault popover.
+
+Steps: step 8 (GPU compose file, encoder env read), step 7 (window bar `winbar.js`, `remote-apps.js`, panel cut `taskbar-geom.js`), step 6 (agent door `POST /api/remote/agent`, `AgentDoor`, `AgentPaths`, tests in `AgentDoorTests`). Tests: `node --test tests/frontend/session`.
+
+Env of the engine: `REMOTE_ENCODER` (auto, software, vaapi), `REMOTE_CODEC` (auto, h264, h265) read at start; GPU: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` with `RENDER_GID` in `.env`. Not yet looked at against a real xrdp or agent: see the report of the build.
+- Review fix: window bar polls are serialized (one in flight, one extra round after it); the probe pauses while the page is hidden and keeps a 30 s retry after the 12 fast tries until stop.
+- Review fix: window bar app list is cached only after a successful reply (a failed call asks again on the next open of +).
+- Review fix: window bar poll: an offline agent (or no reply) clears the bar, stops the 2 s poll and restarts the health probe.
+
+## Session UI version 2 (branch old-feel, plan docs/PLAN-SESSION-UI.md, decision 16)
+- Done: agent op `sysinfo` (`AgentPaths`, `SysInfo.Reduce` in `AgentDoor.cs`); three bands (`session-frame.js`, message line in the top band); info (`info.js`, `info-bar.js`, `sysinfo.js`: dot, `fps · ms · MB/s`, bars 75/90, poll 3 s, 30 s rest); computer (`pc-bars.js`: connection menu, icon buttons, taskbar); phone (`phone-bars.js`, `key-rows.js` v2 with `migrateRows`); clipboard sheet (`clip-sheet.js`).
+- Old files now unused by the picture page: `menu.js`, `statusbar.js` (the terminal page does not use them either); the frame-rate and resolution menus are gone (stay on the connection's settings page).
+- Tests: node `tests/frontend/session/{info,sysinfo,key-rows}.test.mjs`; xUnit `AgentDoorTests` (sysinfo).
+- Looked at against the xrdp probe through `VaultShotHost` (its fake agent answers `/v1/host/sysinfo`); see the report of the build for what was not checked.
+
 ## What exists
 
 - **Engine (slice A):** RDP/VNC display and SSH terminal in `src/Remote/Integrations/Display`, `Ssh` (moved 1:1 from JulOS); its tests in `tests/Remote.Tests/Engine`.

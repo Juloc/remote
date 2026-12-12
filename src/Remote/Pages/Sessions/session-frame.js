@@ -1,0 +1,68 @@
+/* =====================================================================
+ * The frame of a picture session, version 2 (docs/PLAN-SESSION-UI.md): a top band, the picture, a bottom band. Nothing lasting lies over the picture: what used to float over it (a note, the zoom percentage, a transfer, "reconnecting")
+ * goes to the message line that sits in the top band. Only the box that asks for a login, the certificate question and the connect/disconnect box (when there is no picture) are in the stage, and the sheets and menus the person opened.
+ * ===================================================================== */
+import { el } from './session-core.js';
+
+/** The message line of the top band: a short note that goes away (say), or one that lasts while something lasts (hold/release, with an optional button). */
+export function createMsgLine() {
+  const node = el('div', 'rs-msgline'); node.hidden = true; node.setAttribute('role', 'status');
+  const holds = new Map(); let flash = '', timer = 0;
+  const render = () => {
+    node.replaceChildren();
+    const last = [...holds.values()].pop(), text = flash || (last && last.text);
+    node.hidden = !text;
+    if (!text) return;
+    node.append(el('span', '', text));
+    if (!flash && last && last.cancel) { const b = el('button', 'btn sm', last.cancel.label); b.type = 'button'; b.addEventListener('click', last.cancel.run); node.append(b); }
+  };
+  return {
+    node,
+    say(text, ms = 3500) { flash = String(text || ''); clearTimeout(timer); timer = setTimeout(() => { flash = ''; render(); }, ms); render(); },
+    hold(key, text, cancel) { holds.set(key, { text, cancel }); render(); },
+    release(key) { if (holds.delete(key)) render(); },
+  };
+}
+
+/**
+ * Builds the page: root gets [top, stage, bot, sheets]; the bars are filled by the caller. Returns the parts and the overlay helpers the login form and the certificate question use (frame.overlay).
+ */
+export function buildSessionFrame(root, { phone }) {
+  const top = el('header', 'rs-top ' + (phone ? 'phtop' : 'pcrow')), bot = el('footer', 'rs-bot ' + (phone ? 'phbot' : 'pcbot'));
+  const stage = el('div', 'rs-stage'); stage.tabIndex = 0;
+  const view = el('div', 'rs-view'), overlay = el('div', 'rs-overlay'); overlay.hidden = true; overlay.setAttribute('role', 'status');
+  const sheets = el('div', 'rs-sheets');
+  root.replaceChildren(top, stage, bot, sheets);
+  stage.append(view, overlay);
+  document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
+  const msg = createMsgLine();
+  const api = {
+    top, bot, stage, view, overlay, sheets, msg, phone,
+    /** A message with buttons in the stage (only when there is no picture to show, or a question that needs an answer). */
+    message(text, buttons = [], busy = false) {
+      overlay.replaceChildren();
+      overlay.hidden = false; overlay.classList.toggle('busy', busy);
+      overlay.append(el('p', 'rs-msg', text));
+      if (buttons.length) { const row = el('div', 'rs-actions'); for (const b of buttons) { const n = el('button', 'rs-btn' + (b.primary ? ' primary' : ''), b.label); n.type = 'button'; n.addEventListener('click', b.run); row.append(n); } overlay.append(row); }
+    },
+    hideMessage() { overlay.hidden = true; overlay.replaceChildren(); },
+    /** The height of the bottom band, for the sheets that open above it. */
+    syncBand() { root.style.setProperty('--bb', bot.offsetHeight + 'px'); },
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => api.syncBand()).observe(bot);
+  return api;
+}
+
+/** A sheet (a kit dialog, opened without a backdrop: nothing is locked, a tap outside closes it; opening one closes the others). Returns { open, close, isOpen, setBody, node }. */
+export function createSheet(frame, { title = '', cls = '', onClose = () => {} } = {}) {
+  const d = el('dialog', 'sheet ' + cls); d.setAttribute('aria-label', title);
+  const body = el('div', 'sheet-body');
+  d.append(body); frame.sheets.append(d);
+  const isOpen = () => d.hasAttribute('open');
+  const close = () => { if (!isOpen()) return; d.removeAttribute('open'); onClose(); };
+  document.addEventListener('pointerdown', (e) => { if (isOpen() && !d.contains(e.target) && !(e.target.closest && e.target.closest('[data-sheet-toggle]'))) close(); }, true);
+  document.addEventListener('keydown', (e) => { if (isOpen() && e.key === 'Escape') { e.preventDefault(); close(); } });
+  const sheet = { node: d, body, isOpen, close, open() { for (const x of frame.sheetList) if (x !== sheet) x.close(); d.setAttribute('open', ''); frame.syncBand(); }, setBody(...nodes) { body.replaceChildren(...nodes); } };
+  (frame.sheetList ||= []).push(sheet);
+  return sheet;
+}

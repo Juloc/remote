@@ -7,15 +7,12 @@ import { t } from './i18n.js';
 import { el } from './session-core.js';
 import { LIMITS, bmpFromImage, itemsFromFiles, planSend, progressText } from './clip-send.js';
 
-/** @param {{root: HTMLElement, getClient: () => any, say: (text:string)=>void}} o */
+/** @param {{getClient: () => any, say: (text:string)=>void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void}} o */
 export function createSender(o) {
-  const bar = el('div', 'rs-xfer'); bar.hidden = true; bar.setAttribute('role', 'status');
-  const label = el('span', 'rs-xfer-text'), cancel = el('button', 'rs-btn', t('rs.js.send.cancel')); cancel.type = 'button';
-  bar.append(label, cancel); o.root.append(bar);
   let abort = null;
-  cancel.addEventListener('click', () => { if (abort) abort.abort(); });
-  const show = (text) => { bar.hidden = false; label.textContent = text; };
-  const hide = () => { bar.hidden = true; abort = null; };
+  // the progress is shown in the message line of the top band (nothing lies over the picture): o.progress(text, cancel) while it lasts, o.progress(null) when it is over
+  const show = (text) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } });
+  const hide = () => { o.progress(null); abort = null; };
 
   async function send(list) {
     const client = o.getClient();

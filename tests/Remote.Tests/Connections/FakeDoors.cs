@@ -58,6 +58,13 @@ internal sealed class FakeDoors : IJulOsDoors
         return Task.FromResult(HostsDown ? DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.Denied) : new DoorResult<IReadOnlyList<HostRow>>(Hosts));
     }
 
-    public Task<DoorResult<AgentReply>> RequestAgentAsync(JulOsAccess access, Guid hostId, AgentRequest request, CancellationToken ct) =>
-        Task.FromResult(new DoorResult<AgentReply>(new AgentReply(200, null)));
+    /// <summary>What the agent answers (default: 200 without a body); the requests it was asked are in <see cref="AgentCalls"/>.</summary>
+    public Func<AgentRequest, DoorResult<AgentReply>> AgentAnswers { get; set; } = _ => new DoorResult<AgentReply>(new AgentReply(200, null));
+    public List<(Guid Host, AgentRequest Request)> AgentCalls { get; } = [];
+
+    public Task<DoorResult<AgentReply>> RequestAgentAsync(JulOsAccess access, Guid hostId, AgentRequest request, CancellationToken ct)
+    {
+        lock (AgentCalls) AgentCalls.Add((hostId, request));
+        return Task.FromResult(AgentAnswers(request));
+    }
 }
