@@ -16,8 +16,8 @@ test('taskbar and load bars only with a machine, for a terminal too', () => {
   assert.equal(bandParts({ kind: 'rdp', machine: false }).load, false);
 });
 test('the terminal menu: the named rows in order, at most 8', () => {
-  assert.deepEqual(terminalMenuKeys({ vault: true }), ['reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'search', 'vault', 'disconnect']);
-  assert.deepEqual(terminalMenuKeys({ vault: false, fullscreen: false }), ['reconnect', 'fontSmaller', 'fontLarger', 'search', 'disconnect']);
+  assert.deepEqual(terminalMenuKeys({ vault: true }), ['reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'search', 'openUrl', 'vault', 'disconnect']);
+  assert.deepEqual(terminalMenuKeys({ vault: false, fullscreen: false }), ['reconnect', 'fontSmaller', 'fontLarger', 'search', 'openUrl', 'disconnect']);
   assert.ok(terminalMenuKeys({ vault: true }).length <= MAX_MENU_ROWS);
 });
 test('the info line of a terminal is the latency only, with no fps', () => {

@@ -18,6 +18,7 @@ import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
 import { KeyRows } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
+import { findLastUrl, bufferLines } from './terminal-url.js';
 import { bandParts } from './session-parts.js';
 
 const root = document.querySelector('.rs-session');
@@ -65,7 +66,16 @@ function TerminalSession(rootEl) {
     { label: t('rs.js.font_smaller'), icon: 'zoom-out', run: () => zoom(-1) },
     { label: t('rs.js.font_larger'), icon: 'zoom-in', run: () => zoom(1) },
     { label: t('rs.js.search'), icon: 'search', run: () => { if (view) view.openSearch(); } },
+    { label: t('term.openUrl'), icon: 'globe', run: () => openUrl() },
   ];
+  /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
+  function openUrl() {
+    const url = findLastUrl(bufferLines(view && view.term && view.term.buffer && view.term.buffer.active));
+    let host = ''; try { host = url ? new URL(url).host : ''; } catch { /* no host */ }
+    if (!host) return note(t('term.noUrl'));
+    note(t('term.openingUrl', { host }));
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), extra, taskbar: agentBar.taskbar };
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows })

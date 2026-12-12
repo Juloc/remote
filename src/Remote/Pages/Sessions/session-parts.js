@@ -19,7 +19,7 @@ export function bandParts({ kind, machine = false }) {
   };
 }
 
-/** The rows of the terminal's connection menu, in order: Reconnect, Full screen, Font size -, Font size +, Search, Password from the vault (only with a vault), Disconnect. */
+/** The rows of the terminal's connection menu, in order: Reconnect, Full screen, Font size -, Font size +, Search, Open address, Password from the vault (only with a vault), Disconnect. */
 export function terminalMenuKeys({ vault = false, fullscreen = true } = {}) {
-  return ['reconnect', ...(fullscreen ? ['fullscreen'] : []), 'fontSmaller', 'fontLarger', 'search', ...(vault ? ['vault'] : []), 'disconnect'];
+  return ['reconnect', ...(fullscreen ? ['fullscreen'] : []), 'fontSmaller', 'fontLarger', 'search', 'openUrl', ...(vault ? ['vault'] : []), 'disconnect'];
 }
