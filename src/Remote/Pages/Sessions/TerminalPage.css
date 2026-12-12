@@ -326,43 +326,6 @@
 .sv-terminal .sv-stage { background: var(--surface); }
 .sv-terminal .mi[data-act="touchMode"], .sv-terminal .mi[data-act="autoPaste"] { display: none; }
 
-/* Eingabeleiste und Schnelltasten (terminal-input.js): unten in der Buehne; das Terminal endet ueber ihr (--term-bar-h misst die Leiste).
- * Zeile 1: wenige Tasten mit kurzer Beschriftung und "Mehr"; Zeile 2: Eingabe, Einfuegen, neue Zeile, Senden. Alle Tasten mindestens 44 px hoch. */
-.term-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box;
-  background: var(--surface-2); color: var(--text); border-top: 1px solid var(--line); font: 400 .9rem/1.3 system-ui, sans-serif; touch-action: manipulation; }
-.term-bar[hidden] { display: none; }
-.term-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.term-bar .term-keys { padding: 0; background: none; display: flex; flex: 1; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
-.term-bar .term-keys::-webkit-scrollbar { display: none; }
-.term-bar .term-keys .term-key { scroll-snap-align: start; }
-.term-bar button, .term-more button, .term-tip button { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; cursor: pointer; font: 500 .8125rem system-ui, sans-serif;
-  background: var(--surface-3); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.term-bar button:active, .term-more button:active, .term-tip button:active { background: var(--accent-container); }
-.term-bar button svg { width: 20px; height: 20px; }
-.term-bar .term-key, .term-more .term-key { font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
-.term-bar .term-more-btn { margin-left: 0; padding: 0 10px 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
-
-/* Blatt "Mehr Tasten" ueber der Leiste: alle Tasten mit Namen, darunter die Werkzeuge als beschriftete Tasten */
-.term-more { position: absolute; left: 0; right: 0; bottom: var(--term-bar-h, 0px); z-index: 14; max-height: 70%; overflow-y: auto; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px;
-  background: var(--surface-2); color: var(--text); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 18px rgb(0 0 0 / .35); font: 400 .9rem/1.3 system-ui, sans-serif; }
-.term-more-h { display: flex; align-items: center; justify-content: space-between; font-size: 1rem; }
-.term-more .term-more-done { background: var(--accent); color: var(--on-accent); padding: 0 18px; }
-.term-more-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.term-more .term-key.big { flex-direction: column; gap: 2px; min-height: 56px; padding: 6px 4px; }
-.term-more .term-key.big b { font-size: 1rem; font-weight: 600; }
-.term-more .term-key.big small { font: 400 .6875rem/1.2 system-ui, sans-serif; text-align: center; color: var(--text-2); }
-.term-more-acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.term-more .term-act, .term-tip .term-act { padding: 0 12px; }
-
-/* Ersthinweis fuer Claude und Codex (einmal, bis "Verstanden") */
-.term-tip { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 22; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; display: flex; flex-direction: column; gap: 6px;
-  background: var(--text); color: var(--bg); font: 400 .875rem/1.35 system-ui, sans-serif; box-shadow: 0 4px 16px rgb(0 0 0 / .4); }
-.term-tip b { font-size: .9375rem; }
-.term-tip ol { margin: 0; padding-left: 20px; }
-.term-tip-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 2px; }
-.term-tip button { background: transparent; color: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-soft); }
-.term-tip button.primary { background: var(--accent-soft); color: var(--text); box-shadow: none; }
-
 /* Tabs und Bereiche (terminal-session.js, Punkt 20): die Flaeche liegt unter der Tableiste und ueber der Tastenzeile; jeder Bereich ist ein eigenes Terminal */
 .term-area { position: absolute; left: 0; right: 0; top: var(--term-tabs-h, 0px); bottom: var(--term-bar-h, 0px); }
 .term-tab { position: absolute; inset: 0; display: flex; }
@@ -393,10 +356,6 @@
 .term-dialog label.hint { display: flex; align-items: center; gap: 6px; }
 .term-dialog h2 { color: inherit; }
 
-/* Strg und Alt in der Tastenzeile: einmal (gilt fuer die naechste Taste) hell, eingerastet mit Rand */
-.term-bar .term-mod.on { background: var(--accent); color: var(--on-accent); }
-.term-bar .term-mod.lock { box-shadow: inset 0 0 0 2px var(--on-accent); }
-.term-keys { overflow-x: auto; scrollbar-width: none; }
 /* Geteilt mit einem KI-Agenten (terminal-share.js, docs/MCP-TERMINAL.md): eine deutliche Leiste ueber dem Terminal mit "Teilen beenden".
  * Auf dem PC steht die Marke in der Titelleiste (desktop.css); die Leiste nur, wenn das Fenster keine hat (immersiv). Nur Terminal-Sitzungen haben den Menueeintrag. */
 .sv:not(.sv-terminal) .mi[data-act="aiShare"] { display: none; }

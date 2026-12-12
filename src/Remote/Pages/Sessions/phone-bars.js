@@ -10,7 +10,7 @@ import { createSheet } from './session-frame.js';
 export const LONG_PRESS_MS = 480;
 
 /**
- * @param {object} a  { t, info, rows (KeyRows), vault, reconnect, fullscreen, end, sound: {toggle, on}, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
+ * @param {object} a  { t, info, rows (KeyRows), extra? ([{ label, icon, run }] after "Full screen"), vault, reconnect, fullscreen, end, sound: {toggle, on}, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
  */
 export function buildPhoneBars(frame, a) {
   const t = a.t;
@@ -33,6 +33,7 @@ export function buildPhoneBars(frame, a) {
   const fillMenu = () => {
     const sg = el('div', 'sg');
     sg.append(mrow('refresh', t('rs.js.reconnect'), a.reconnect), mrow('monitor', t('rs.js.fullscreen'), a.fullscreen));
+    for (const x of a.extra || []) sg.append(mrow(x.icon, x.label, x.run));
     for (const r of a.settings ? a.settings.rows() : []) {
       if (r.kind === 'switch') {
         const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(document.createTextNode(r.label));

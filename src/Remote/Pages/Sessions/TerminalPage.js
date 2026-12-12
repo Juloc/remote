@@ -1,57 +1,104 @@
 /* =====================================================================
  * The terminal of an SSH session (PAGE-01: a terminal is script by nature). The server wrote the element .rs-session with the facts this script begins with; the terminal itself (xterm.js, the socket, the
- * one-time ticket, the warning about a host key that changed) is TerminalView, moved from JulOS (terminal.js). This file is the page's own: the frame, the toolbar and the ways a session ends.
+ * one-time ticket, the warning about a host key that changed) is TerminalView, moved from JulOS (terminal.js). This file is the page's own: it builds the same frame as the picture session (docs/DECISIONS.md 20):
+ * the same top band, bottom band, key rows and menu (session-frame.js, pc-bars.js, phone-bars.js, key-rows.js, clip-sheet.js, agent-bar.js); only the picture area differs (the terminal).
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
-import { t } from './i18n.js';
-import { el, readSpec, buildFrame, loginForm, newSid, door } from './session-core.js';
+import { t, fmtNumber } from './i18n.js';
+import { readSpec, loginForm, newSid, door } from './session-core.js';
+import { buildSessionFrame, createSheet } from './session-frame.js';
 import { TerminalView } from './terminal.js';
-import { TerminalBar } from './terminal-input.js';
-import { readDeviceText } from './clipperm.js';
+import { readDeviceText, copyToDevice } from './clipperm.js';
 import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
-import { createMenus } from './menu.js';
+import { createInfo } from './info-bar.js';
+import { connLevel, connText } from './info.js';
+import { buildComputerBars } from './pc-bars.js';
+import { buildPhoneBars } from './phone-bars.js';
+import { buildClipSheet } from './clip-sheet.js';
+import { KeyRows } from './key-rows.js';
+import { createAgentBar } from './agent-bar.js';
+import { findLastUrl, bufferLines } from './terminal-url.js';
+import { bandParts } from './session-parts.js';
 
 const root = document.querySelector('.rs-session');
 if (root) TerminalSession(root);
 
 function TerminalSession(rootEl) {
   const spec = readSpec(rootEl);
-  const frame = buildFrame(rootEl);
-  const touch = matchMedia('(pointer: coarse)').matches;
-  // like the desktop session: the terminal fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
-  rootEl.classList.add('rs-full', 'rs-term'); rootEl.classList.toggle('rs-phone', touch);
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const frame = buildSessionFrame(rootEl, { phone: coarse });
+  // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
+  rootEl.classList.add('rs-full', 'rs2');
+  rootEl.classList.toggle('rs-phone', coarse); rootEl.classList.toggle('rs-pc', !coarse);
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
-  let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false;
-  let view = null, bar = null, login = { password: undefined, username: undefined };
-  const info = el('span', 'rs-info'); frame.status.append(info); frame.status.hidden = false;
+  const parts = bandParts({ kind: 'ssh', machine: spec.machine });
+  let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
+  let view = null, login = { password: undefined, username: undefined }, everConnected = false, reconnecting = false, reconnectedAt = 0;
+  const hasVault = !!rootEl.dataset.vault;
+  const info = createInfo({ phone: coarse });
 
-  const paste = async () => { if (!view || !view.ready) return; const text = await readDeviceText({ onHint: (h) => say(h) }); if (text) view.paste(text); view.focus(); };
-  const copy = async () => { if (view) await view.copy(); };
-  const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else rootEl.requestFullscreen().catch(() => {}); };
-  if (touch) {
-    // a phone: only what is used all the time in the row (the rest of a quick hand is in the key bar's "More"), everything else in one menu, so the row never wraps
-    frame.button(t('rs.js.search'), () => { if (view) view.openSearch(); }, { icon: 'search' });
-    frame.button('A−', () => { if (view) view.zoom(-1); });
-    frame.button('A+', () => { if (view) view.zoom(1); });
-    if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
-    const menus = createMenus(frame.bar);
-    menus.add('⋮', () => [{ label: t('rs.js.paste'), run: paste }, { label: t('rs.js.copy'), run: copy }, ...(rootEl.requestFullscreen ? [{ label: t('rs.js.fullscreen'), run: fullscreen }] : []), { sep: true }, { label: t('rs.js.disconnect'), run: () => end() }], { cls: 'rs-more' });
-  } else {
-    frame.button(t('rs.js.paste'), paste, { icon: 'clipboard' });
-    frame.button(t('rs.js.copy'), copy, { icon: 'copy' });
-    frame.button(t('rs.js.search'), () => { if (view) view.openSearch(); }, { icon: 'search' });
-    frame.button('A−', () => { if (view) view.zoom(-1); });
-    frame.button('A+', () => { if (view) view.zoom(1); });
-    if (rootEl.dataset.vault) mountTheVault(frame.button(vaultLabel(), () => {}, { icon: 'key' }));
-    if (rootEl.requestFullscreen) frame.button(t('rs.js.fullscreen'), fullscreen, { icon: 'maximize' });
-    frame.button(t('rs.js.disconnect'), () => end(), { icon: 'x', wide: true });
+  /** A short note goes to the message line of the top band (nothing lies over the terminal). */
+  const note = (text, ms) => frame.msg.say(text, ms);
+  const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
+  const zoom = (d) => { if (view) view.zoom(d); };
+
+  /* the keys of a phone: the bottom row and the grid (key-rows.js), the same as the desktop's, sending terminal keys */
+  const rows = new KeyRows({
+    kind: 'terminal', connId: spec.id, say: note,
+    down: (sym) => { if (view) view.sendKeyEvent(true, sym); }, up: (sym) => { if (view) view.sendKeyEvent(false, sym); },
+    actions: {
+      keyboard: () => { if (view) view.focusInput(); },
+      pastetext: async () => { if (!view || !view.ready) return; const text = await readDeviceText({ onHint: note }); if (text) view.paste(text); view.focus(); },
+      clip: () => toggleClip(),
+      menu: () => ui.toggleMenu && ui.toggleMenu(),
+      rows: () => rows.setExpanded(!rows.expanded),
+      zoomin: () => zoom(1), zoomout: () => zoom(-1),
+      sendfile: () => { if (view) view.pickFiles(); }, fullscreen,
+    },
+  });
+  rows.onToggle = () => frame.syncBand();
+
+  const agentBar = createAgentBar({ spec, coarse, info, connected: () => !!view && view.connected, ui: () => ui });
+  const extra = [
+    { label: t('rs.js.font_smaller'), icon: 'zoom-out', run: () => zoom(-1) },
+    { label: t('rs.js.font_larger'), icon: 'zoom-in', run: () => zoom(1) },
+    { label: t('rs.js.search'), icon: 'search', run: () => { if (view) view.openSearch(); } },
+    { label: t('term.openUrl'), icon: 'globe', run: () => openUrl() },
+  ];
+  /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
+  function openUrl() {
+    const url = findLastUrl(bufferLines(view && view.term && view.term.buffer && view.term.buffer.active));
+    let host = ''; try { host = url ? new URL(url).host : ''; } catch { /* no host */ }
+    if (!host) return note(t('term.noUrl'));
+    note(t('term.openingUrl', { host }));
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), extra, taskbar: agentBar.taskbar };
+  const ui = coarse
+    ? buildPhoneBars(frame, { ...common, rows })
+    : buildComputerBars(frame, { ...common, name: spec.name, parts: { keys: parts.keysPanel, zoom: parts.zoom, sound: parts.sound }, chord: () => {}, zoom: { step: () => {}, fit: () => {}, percent: () => 0 }, sound: { toggle: () => {}, on: () => false }, clip: { toggle: () => toggleClip() } });
+  ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
+
+  /* the clipboard sheet: the selection of the terminal, text to the terminal, a file */
+  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  const clip = buildClipSheet({
+    t, sheet: clipSheet, say: note,
+    labels: { last: 'rs.js.clip_selected', none: 'rs.js.clip_selected_none' },
+    machineText: () => (view ? view.getSelection() : ''), copyToDevice,
+    sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; view.paste(text); return 'sent'; },
+    typeText: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; },
+    pickPhoto: null, pickFiles: () => { if (view) view.pickFiles(); },
+  });
+  function toggleClip() {
+    if (clipSheet.isOpen()) return clipSheet.close();
+    clip.open();
+    if (!coarse && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
   }
 
-  /** The vault (Vaultwarden): the button and the popover; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
-  function vaultLabel() { return document.getElementById('vt-texts')?.getAttribute('data-t-vt-button') ?? ''; }
+  /** The vault (Vaultwarden): the anchor sits in the top band and "Password from the vault" in the menu opens it; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
   async function mountTheVault(button) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
@@ -63,7 +110,9 @@ function TerminalSession(rootEl) {
       target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; const typed = typedText(text); if (typed === null) throw Object.assign(new Error('type_invalid'), { code: 'vault.type_invalid' }); view.sendText(typed); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
+    openVault = () => button.click();
   }
+  if (hasVault) mountTheVault(ui.vaultAnchor);
 
   /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's row of pills comes up on a phone. Only the answer yes or no is kept; the text is never stored or logged. */
   function watchPrompt() {
@@ -76,30 +125,44 @@ function TerminalSession(rootEl) {
     }, 150);
   }
 
-  const say = (text) => { info.textContent = text || ''; };
-  const uploader = createUploader({ get view() { return view; }, say });
+  /* the info: the dot and the latency every second (no frame rate: there is no picture; the machine's load comes from the agent poll) */
+  function updateInfo() {
+    const now = Date.now(), connected = !!view && view.connected;
+    const level = connLevel({ connected, reconnecting, ms: connected ? view.rtt : null, reconnectedAt, now });
+    info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: coarse, terminal: true }));
+    info.tick(now);
+  }
+  setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
+
+  const uploader = createUploader({ get view() { return view; }, say: note });
 
   function start() {
     if (spec.ask && login.password === undefined) return ask('');
     frame.hideMessage();
     if (view) { view.destroy(); view = null; }
-    if (bar) { bar.destroy?.(); bar = null; }
-    say(t('rs.js.connecting'));
+    agentBar.stop();
+    frame.msg.hold('conn', t('rs.js.connecting'));
     frame.message(t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => end() }], true);       // over the terminal until it is connected (fault 3)
     view = new TerminalView({
       conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(),
       onState: onState, onTitle: (text) => { if (text) document.title = text + ' · ' + spec.name; }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
     });
     login.password = undefined;       // the view holds it for this one try; a retry asks again
-    bar = new TerminalBar({ view, container: frame.stage, program: spec.program, touch });
     view.connect();
   }
 
   function onState(state, i) {
-    if (state === 'connected') { frame.hideMessage(); say(i && i.fingerprint ? t('rs.js.host_key') + ' ' + i.fingerprint : t('rs.js.connected')); view.focus(); return; }
-    if (state === 'connecting') { say(t('rs.js.connecting')); return; }
+    if (state === 'connected') {
+      if (everConnected) reconnectedAt = Date.now();
+      everConnected = true; reconnecting = false;
+      frame.msg.release('conn'); frame.hideMessage();
+      if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000);
+      view.focus(); agentBar.start(); return;
+    }
+    if (state === 'connecting') { reconnecting = everConnected; frame.msg.hold('conn', t('rs.js.connecting')); return; }
     if (i && i.dialog) { frame.hideMessage(); return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
-    say(t('rs.js.ended_short'));
+    frame.msg.release('conn'); rows.releaseMods(); agentBar.stop();
     frame.message(i && i.message ? i.message : t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
   }
 
@@ -108,11 +171,17 @@ function TerminalSession(rootEl) {
       onSubmit: (v) => { login = { password: v.password, username: v.username || undefined }; start(); }, onCancel: () => end() });
   }
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  /** "Reconnect": ends this connection and opens a new one (a connection that asks each time asks again). */
+  function reconnect() {
+    rows.releaseMods(); everConnected = false; reconnecting = false;
+    login = { password: undefined, username: undefined };
+    start();
+  }
   function end() {
     if (view) { view.disconnect(); view.destroy(); view = null; }
-    say(t('rs.js.ended_short'));
+    rows.releaseMods(); agentBar.stop(); reconnecting = false; frame.msg.release('conn');
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
   }
-  addEventListener('pagehide', () => { if (view) view.disconnect(); });
+  addEventListener('pagehide', () => { rows.releaseMods(); if (view) view.disconnect(); });
   start();
 }

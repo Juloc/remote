@@ -20,6 +20,7 @@ const P = {
   clip: [['r', 5, 4.5, 14, 16.5, 2.5], 'M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5M8.5 11h7M8.5 15h5'],
   'zoom-in': [['ci', 11, 11, 7], 'm20 20-3.5-3.5M11 8v6M8 11h6'],
   'zoom-out': [['ci', 11, 11, 7], 'm20 20-3.5-3.5M8 11h6'],
+  search: [['ci', 11, 11, 7], 'm20 20-3.5-3.5'],
   app: [['r', 4, 4, 16, 16, 3], 'M4 9h16'],
 };
 const node = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };

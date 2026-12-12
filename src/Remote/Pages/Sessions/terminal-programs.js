@@ -48,44 +48,6 @@ export const MAX_WORKDIR = 200, MAX_CUSTOM = 500;
 export const validWorkDir = (s) => { s = String(s ?? '').trim(); return s === '' || (s.length <= MAX_WORKDIR && WORKDIR.test(s)); };
 export const validCustom = (s) => { s = String(s ?? '').trim(); return s.length <= MAX_CUSTOM && ![...s].some((ch) => ch < ' ' || ch === '\x7f'); };
 
-/* ---------- Schnelltasten ---------- */
-// sym = X11-Keysym (wie terminal.js keysymBytes), mods = {ctrl, shift}; text = ein Zeichen, das einfach getippt wird
-const K = (id, label, aria, sym, mods = {}) => ({ id, label, aria, sym, mods });
-const T = (id, label, aria, text) => ({ id, label, aria, text });
-const KEYS = {
-  esc: K('esc', 'Esc', tk('term.keyEsc'), 0xff1b),
-  tab: K('tab', 'Tab', tk('term.keyTab'), 0xff09),
-  shiftTab: K('shiftTab', '⇧Tab', tk('term.keyShiftTab'), 0xff09, { shift: true }),
-  ctrlC: K('ctrlC', 'Strg+C', tk('term.keyCtrlC'), 0x63, { ctrl: true }),
-  ctrlD: K('ctrlD', 'Strg+D', tk('term.keyCtrlD'), 0x64, { ctrl: true }),
-  ctrlO: K('ctrlO', 'Strg+O', tk('term.keyCtrlO'), 0x6f, { ctrl: true }),
-  ctrl: { id: 'ctrl', get label() { return t('term.keyCtrlShort'); }, aria: tk('term.keyCtrlHold'), mod: 'ctrl' },
-  alt: { id: 'alt', label: 'Alt', aria: tk('term.keyAltHold'), mod: 'alt' },
-  up: K('up', '↑', tk('term.keyUp'), 0xff52),
-  down: K('down', '↓', tk('term.keyDown'), 0xff54),
-  left: K('left', '←', tk('term.keyLeft'), 0xff51),
-  right: K('right', '→', tk('term.keyRight'), 0xff53),
-  pgUp: K('pgUp', 'Bild↑', tk('term.keyPgUp'), 0xff55),
-  pgDn: K('pgDn', 'Bild↓', tk('term.keyPgDn'), 0xff56),
-  enter: K('enter', '⏎', tk('term.keyEnter'), 0xff0d),
-  slash: T('slash', '/', tk('term.keySlash'), '/'),
-  at: T('at', '@', tk('term.keyAt'), '@'),
-};
-// Reihenfolge = Reihenfolge in der Leiste; vorn, was man am Handy am haeufigsten braucht
-const PRESETS = {
-  claude: ['esc', 'shiftTab', 'tab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'enter', 'pgUp', 'pgDn', 'ctrlO', 'slash', 'at'],
-  codex: ['esc', 'tab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'enter', 'pgUp', 'pgDn', 'slash', 'at'],
-  shell: ['esc', 'tab', 'shiftTab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'pgUp', 'pgDn'],
-};
-PRESETS.custom = PRESETS.shell;
-// Die Tasten in der Zeile der Leiste (Punkt 20): fuer alle Programme gleich, Esc, Tab, Strg und Alt zum Kleben, die Pfeile; alle anderen stehen im Blatt "Mehr Tasten"
-const PRIMARY = ['esc', 'tab', 'ctrl', 'alt', 'left', 'up', 'down', 'right'];
-
-/** Die Schnelltasten fuer ein Programm (Liste von {id, label, aria, sym, mods} oder {id, label, aria, text}). */
-export const quickKeys = (program) => (PRESETS[PRESETS[program] ? program : 'shell']).map((id) => KEYS[id]);
-/** Die Tasten fuer die Zeile der Leiste (eine Auswahl aus quickKeys); der Rest steht im Blatt "Mehr Tasten". */
-export const primaryKeys = () => PRIMARY.map((id) => KEYS[id]);
-
 /* ---------- Hinweise des Servers (Nachricht "Bereit", Feld notice) ---------- */
 const NOTICE_KEYS = {
   'program-missing': tk('term.noticeProgramMissing'),
