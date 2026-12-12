@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { StickyMods } from './keys-sticky.js';
+import { actionChoices } from './key-actions.js';
 import { charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 
 const STORE = 'rs.keyrows.v2', OLD_STORE = 'rs.keyrows.v1', OPEN_STORE = 'rs.rows.expanded';
@@ -199,8 +200,18 @@ export class KeyRows {
     const edit = el('button', 'btn edit' + (this.editing ? ' go' : ''), ''); edit.type = 'button'; edit.setAttribute('aria-pressed', String(this.editing));
     edit.append(icon(this.editing ? 'check' : 'edit'), document.createTextNode(this.editing ? t('rs.js.keyrows.done') : t('rs.js.keyrows.edit')));
     edit.addEventListener('click', () => { this.editing = !this.editing; this.paint(); });
-    grid.append(edit);
+    if (!this.editing) grid.append(edit);                   // while editing the sign at the top has the Done button
     const nodes = [grid];
+    this.barRoot.classList.toggle('editing', this.editing);
+    if (this.editing) {
+      // the sign that edit mode is on (the keys of the bottom row open the editor too, so the sign says so)
+      const sign = el('div', 'editsign'); sign.setAttribute('role', 'status');
+      const words = el('div', 'edwords'); words.append(el('b', '', t('rs.js.keyrows.editing')), el('span', '', t('rs.js.keyrows.editing_help')));
+      const done = el('button', 'btn go', t('rs.js.keyrows.done')); done.type = 'button';
+      done.addEventListener('click', () => { this.editing = false; this.paint(); });
+      sign.append(icon('edit'), words, done);
+      nodes.unshift(sign);
+    }
     if (this.editing) {
       const reset = el('button', 'btn', t('rs.js.keyrows.reset')); reset.type = 'button';
       reset.addEventListener('click', async () => { if (await ask(t('rs.js.keyrows.reset'), t('rs.js.keyrows.reset_text'), t('rs.js.keyrows.reset'))) { this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint(); } });
@@ -219,6 +230,14 @@ export class KeyRows {
     for (const k of ['chord', 'seq', 'text', 'mod', 'action']) { const o = el('option', '', t('rs.js.keyrows.type_' + k)); o.value = k; type.append(o); }
     type.value = def.type;
     const value = field(t('rs.js.keyrows.f_value'), el('input')); value.value = def.value; value.maxLength = 200; value.spellcheck = false; value.autocapitalize = 'off'; value.autocomplete = 'off';
+    // kind "Action": a select with readable names instead of the field for keys or text (never the internal words, fault 6)
+    const choices = actionChoices(Object.keys(this.o.actions));
+    const actW = el('div', 'field'), act = el('select', 'select'); act.id = 'kf' + Math.random().toString(36).slice(2, 8);
+    const actLabel = el('label', '', t('rs.js.keyrows.f_action')); actLabel.htmlFor = act.id; actW.append(actLabel, act); form.append(actW);
+    for (const c of choices) { const o = el('option', '', t(c.key)); o.value = c.value; act.append(o); }
+    if (choices.some((c) => c.value === String(def.value).toLowerCase())) act.value = String(def.value).toLowerCase();
+    act.addEventListener('change', () => { if (!label.value.trim() || label.dataset.auto === '1') { label.value = act.selectedOptions[0].textContent.slice(0, 24); label.dataset.auto = '1'; } });
+    label.addEventListener('input', () => { label.dataset.auto = ''; });
     const hint = el('p', 'field-hint'); form.append(hint);
     const tplWrap = el('div', 'field'), tpl = el('select', 'select');
     tplWrap.append(el('label', '', t('rs.js.keyrows.f_template')), tpl); form.append(tplWrap);
@@ -232,13 +251,17 @@ export class KeyRows {
     const bind = el('label', 'check'), only = el('input'); only.type = 'checkbox'; only.checked = !!def.conn;
     bind.append(only, el('span', '', t('rs.js.keyrows.only_here'))); form.append(bind);
     const err = el('p', 'field-error'); err.setAttribute('role', 'alert'); form.append(err);
-    const sync = () => { hint.textContent = t('rs.js.keyrows.hint_' + type.value, { actions: Object.keys(this.o.actions).join(', ') }); tplWrap.hidden = type.value !== 'seq'; };
+    const sync = () => {
+      const isAct = type.value === 'action';
+      hint.textContent = isAct ? '' : t('rs.js.keyrows.hint_' + type.value); hint.hidden = isAct;
+      value.parentNode.hidden = isAct; actW.hidden = !isAct; tplWrap.hidden = type.value !== 'seq';
+    };
     type.addEventListener('change', sync); sync();
 
     const row2 = el('div', 'cacts');
     const btn = (text, cls, fn) => { const b = el('button', 'btn ' + cls, text); b.type = 'button'; b.addEventListener('click', fn); row2.append(b); return b; };
     btn(t('rs.js.keyrows.save'), 'go', async () => {
-      const v = validateKeyDef({ label: label.value, type: type.value, value: value.value, conn: only.checked ? this.o.connId : '' }, { actions: Object.keys(this.o.actions) });
+      const v = validateKeyDef({ label: label.value, type: type.value, value: type.value === 'action' ? act.value : value.value, conn: only.checked ? this.o.connId : '' }, { actions: Object.keys(this.o.actions) });
       if (!v.ok) { err.textContent = v.error; return; }
       if (v.def.type === 'text' && looksLikeSecret(v.def.label, v.def.value) && !(await ask(t('rs.js.keyrows.secret_title'), t('rs.js.keyrows.secret_text'), t('rs.js.keyrows.save')))) return;
       if (i >= 0) row.items[i] = v.def; else row.items.push(v.def);

@@ -5,7 +5,7 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
-import { iconSrc } from './remote-apps.js';
+import { iconSrc, chipLetter } from './remote-apps.js';
 
 const KEYS = [['rs.js.cad', 'ctrl+alt+delete'], ['Win', 'win'], ['Esc', 'esc'], ['Tab', 'tab'], ['Alt+Tab', 'alt+tab'], ['rs.js.keyrows.l_ctrl_c', 'ctrl+c'], ['rs.js.keyrows.l_ctrl_v', 'ctrl+v']];
 
@@ -91,7 +91,7 @@ export function buildComputerBars(frame, a) {
   const tbtn = (g) => {
     const w = el('span', 'tb-wrap'), b = el('button', 'tbtn' + (g.active ? ' on' : '') + (g.windows.length && g.windows.every((x) => x.minimized) ? ' dim' : '')); b.type = 'button'; b.setAttribute('aria-label', String(g.name).slice(0, 80));
     const src = iconSrc(g.icon);
-    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else b.append(icon('app'));
+    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else { b.classList.add('letter'); b.append(el('span', 'ltr', chipLetter(g))); }
     if (g.windows.length > 1) b.append(el('span', 'cnt', String(g.windows.length)));
     if (g.windows.length) b.append(el('i', 'run'));
     const tip = el('div', 'tip menu'); tip.append(el('b', '', String(g.name).slice(0, 80)));

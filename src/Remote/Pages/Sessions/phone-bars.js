@@ -4,7 +4,7 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
-import { iconSrc } from './remote-apps.js';
+import { iconSrc, chipLetter } from './remote-apps.js';
 import { createSheet } from './session-frame.js';
 
 export const LONG_PRESS_MS = 480;
@@ -49,7 +49,7 @@ export function buildPhoneBars(frame, a) {
     const b = el('button', 'chip round' + (g.active ? ' on' : '') + (g.windows.length && g.windows.every((x) => x.minimized) ? ' dim' : '')); b.type = 'button';
     b.setAttribute('aria-label', String(g.name).slice(0, 40)); b.title = String(g.name).slice(0, 80);
     const src = iconSrc(g.icon);
-    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else b.append(icon('app'));
+    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else { b.classList.add('letter'); b.append(el('span', 'ltr', chipLetter(g))); }
     if (g.windows.length > 1) b.append(el('span', 'cnt', String(g.windows.length)));
     let timer = 0, fired = false;
     b.addEventListener('pointerdown', () => { fired = false; clearTimeout(timer); timer = setTimeout(() => { fired = true; navigator.vibrate?.(8); showWindows(g); }, LONG_PRESS_MS); });
