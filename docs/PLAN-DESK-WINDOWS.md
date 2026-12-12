@@ -4,5 +4,5 @@ Agreed between the Remote chief and the JulOS chief. It follows the family patte
 
 - Every session is its own desk window. The desk taskbar groups these windows under the Remote icon, so the window list is the session list. Remote sends no `baseDock.set` for its sessions.
 - A new session: Remote asks the desk for a new window with the address `/s/<id>`. This uses base's desk part "an app asks the desk for a new window with an address", which comes with base's desk round. Closing the window ends the session. A click in the list focuses it.
-- The remote machine's own windows (from the agent): the Remote chief proposes keeping them inside the session, not in the desk taskbar. The JulOS chief puts this to the owner as a question. Until he answers, Remote keeps its window list in one module (`pc-bars.js` / `phone-bars.js`), so that it can later appear as entries under the session window.
+- The remote machine's own windows (from the agent) stay inside the session; the taskbar shows one entry per session window. The owner decided this on 12 Dec in the JulOS chief's chat ("Nein, nur die Sitzung").
 - Nothing is built before base tags the desk round.
