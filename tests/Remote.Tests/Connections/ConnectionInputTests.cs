@@ -57,14 +57,13 @@ public class ConnectionInputTests
     }
 
     [Fact]
-    public void A_terminal_checks_what_starts_and_where_and_drops_what_belongs_to_a_desktop()
+    public void A_terminal_checks_what_starts_and_where_and_has_no_picture_settings()
     {
-        var ssh = new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.11", Program: "claude", WorkDir: "~/projects", KeepAlive: true, DriveShare: true, Resolution: "1920x1080");
+        var ssh = new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.11", Program: "claude", WorkDir: "~/projects", KeepAlive: true, Resolution: "1920x1080");
         var (value, _, check) = ssh.Clean();
         Assert.True(check.Ok);
         Assert.Equal(("claude", "~/projects", true), (value.Program, value.WorkDir, value.KeepAlive));
-        Assert.False(value.DriveShare);
-        Assert.Equal("", value.Resolution);
+        Assert.Equal("", value.Resolution);          // a terminal has no picture to size
         Assert.Equal("program", Fields(ssh with { Program = "emacs" })!.Keys.Single());
         Assert.Equal("workDir", Fields(ssh with { WorkDir = "a b; rm" })!.Keys.Single());
         Assert.Equal("command", Fields(ssh with { Program = "custom", Command = "" })!.Keys.Single());
@@ -72,11 +71,14 @@ public class ConnectionInputTests
     }
 
     [Fact]
-    public void A_desktop_has_no_terminal_start_and_a_terminal_no_domain()
+    public void A_field_of_another_kind_is_wrong_not_dropped()
     {
-        var (rdp, _, _) = (Rdp() with { Program = "claude", WorkDir = "/x", KeepAlive = true }).Clean();
-        Assert.Equal(("shell", "", false), (rdp.Program, rdp.WorkDir, rdp.KeepAlive));
-        var (ssh, _, _) = (Rdp() with { Kind = "ssh", Domain = "CORP", Layout = "fr" }).Clean();
+        Assert.Equal(["keepAlive", "program", "workDir"], Fields(Rdp() with { Program = "claude", WorkDir = "/x", KeepAlive = true })!.Keys.OrderBy(k => k).ToArray());
+        Assert.Equal(["domain", "layout"], Fields(Rdp() with { Kind = "ssh", Domain = "CORP", Layout = "fr" })!.Keys.OrderBy(k => k).ToArray());
+        Assert.Equal("invalid", Fields(Rdp() with { Kind = "ssh", DriveShare = true })!["driveShare"]);
+        Assert.Equal("invalid", Fields(Rdp() with { Kind = "vnc", Domain = "CORP" })!["domain"]);
+        Assert.Null(Fields(Rdp() with { Kind = "ssh", Layout = "de", Program = "shell" }));      // the defaults a form without script posts
+        var (ssh, _, _) = (Rdp() with { Kind = "ssh" }).Clean();
         Assert.Equal(("", "de"), (ssh.Domain, ssh.Layout));
         Assert.Equal("invalid", Fields(Rdp() with { Layout = "xx" })!["layout"]);
         Assert.Equal("invalid", Fields(Rdp() with { Resolution = "10x10" })!["resolution"]);

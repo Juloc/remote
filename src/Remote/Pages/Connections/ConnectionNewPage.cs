@@ -5,21 +5,21 @@ using Remote.Integrations.JulOs;
 namespace Remote.Connections;
 
 /// <summary>
-/// "New connection": first the kind (three links, so the form after it holds exactly the fields of that kind), then the form. <c>?host=</c> names the machine the connection is for (from the list of machines). A wrong input shows the form again with every
+/// "New connection": one form (decision 18). Its first field is the kind (Desktop RDP, Desktop VNC, Terminal SSH; RDP unless <c>?kind=</c> names another), the fields below change in place with a script and all show without. <c>?host=</c> names the machine the connection is for (from the list of machines). A wrong input shows the form again with every
 /// wrong field named (FORM-02); a good one saves in the vault of JulOS and leads to the list. Without JulOS the page says so, as the list does.
 /// </summary>
 [Page("/connections/new", RemotePermissions.Use, MaxBody = 32 * 1024)]
 [Budget(Calls = 3, Trips = 3, Ms = 400)]       // PERF-02: the list of machines comes from JulOS over the network
 public sealed class ConnectionNewPage(ListConnections read, SaveConnection save) : Page
 {
-    private string _kind = "";
+    private string _kind = ConnectionKinds.Rdp;
     private Guid? _host;
     private IReadOnlyList<HostRow> _machines = [];
     private Error? _problem;
 
     public override async ValueTask Load(PageContext c)
     {
-        _kind = ConnectionForm.Kind(c.Query("kind"));
+        _kind = ConnectionForm.KindOf(c.Query("kind"), FormData.Empty);
         _host = c.QueryGuid("host");
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }
@@ -30,7 +30,7 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         await Load(c);
-        _kind = ConnectionForm.KindOf(c.Query("kind"), form);        // the form posts back with its kind, so a wrong input shows the same form again, not the choice (FORM-02)
+        _kind = ConnectionForm.KindOf(c.Query("kind"), form);        // the form posts its kind, so a wrong input shows the same form again with the same kind (FORM-02)
         _host ??= ConnectionForm.HostOf(form);
         var input = ConnectionForm.Read(form, null, 0);
         var result = await c.Run(save, input);
@@ -41,20 +41,11 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     {
         page.Title("rs.new").Back("/connections").Layout("narrow stack");
         if (_problem is { } problem) { page.Add(new Notice("warn", new T("err." + problem.Code))); page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary) { IconName = Ic.Key }).Class("form-actions")); return; }
-        if (_kind.Length == 0)
-        {
-            var suffix = _host is { } h ? "&host=" + h : "";
-            page.Add(new Card("rs.choose_kind", new RowList(
-                new ListRow(new Lead(Ic.Monitor), new T("rs.kind_pick.rdp"), null) { Href = "/connections/new?kind=rdp" + suffix },
-                new ListRow(new Lead(Ic.Eye), new T("rs.kind_pick.vnc"), null) { Href = "/connections/new?kind=vnc" + suffix },
-                new ListRow(new Lead(Ic.Cpu), new T("rs.kind_pick.ssh"), null) { Href = "/connections/new?kind=ssh" + suffix })));
-            return;
-        }
         page.Add(ConnectionForm.Build(Action(), _kind, null, 0, _machines, _host, Form));
     }
 
-    private string Action() => ActionOf(_kind, _host);
+    private string Action() => ActionOf(_host);
 
-    /// <summary>Where the form posts: with the kind (and the machine), so the answer to a wrong input is the same form.</summary>
-    internal static string ActionOf(string kind, Guid? host) => "/connections/new?kind=" + kind + (host is { } h ? "&host=" + h : "");
+    /// <summary>Where the form posts: with the machine, so the answer to a wrong input is the same form (the kind is a field of the form).</summary>
+    internal static string ActionOf(Guid? host) => "/connections/new" + (host is { } h ? "?host=" + h : "");
 }

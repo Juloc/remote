@@ -291,4 +291,31 @@ public class ConnectionBookTests
         Assert.False(result.Ok);
         Assert.DoesNotContain(_doors.Calls, c => c.StartsWith("put", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task The_session_menu_changes_only_its_fields_and_keeps_the_login()
+    {
+        var saved = await Save(Rdp());
+        var done = await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(saved.Id, Sound: false, Performance: true, Resolution: "1920x1080"), default);
+        Assert.True(done.Ok, done.Error?.Code);
+        var open = (await _book.OpenAsync(A, saved.Id, default)).Value;
+        Assert.Equal((false, true, "1920x1080"), (open.Connection.Sound, open.Connection.Performance, open.Connection.Resolution));
+        Assert.Equal(("Office PC", "192.0.2.10", "hunter2-made-up"), (open.Connection.Name, open.Connection.Address, open.Secret.Password));
+        // a field that is not sent stays; a change that changes nothing writes nothing
+        Assert.True((await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(saved.Id, Sound: true), default)).Ok);
+        var again = (await _book.OpenAsync(A, saved.Id, default)).Value.Connection;
+        Assert.Equal((true, true, "1920x1080"), (again.Sound, again.Performance, again.Resolution));
+    }
+
+    [Fact]
+    public async Task The_session_menu_refuses_a_setting_the_kind_does_not_have()
+    {
+        var terminal = await Save(new ConnectionInput(null, 0, "Box", "ssh", Address: "192.0.2.11"));
+        Assert.Equal("connections.setting_kind", (await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(terminal.Id, Sound: false), default)).Error!.Code);
+        Assert.Equal("connections.setting_kind", (await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(terminal.Id, Resolution: "1920x1080"), default)).Error!.Code);
+        var screen = await Save(new ConnectionInput(null, 0, "Screen", "vnc", Address: "192.0.2.12"));
+        Assert.True((await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(screen.Id, Resolution: "1280x720"), default)).Ok);
+        Assert.Equal("connections.setting_kind", (await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(screen.Id, Performance: true), default)).Error!.Code);
+        Assert.Equal("resolution", new SessionSettingsInput(screen.Id, Resolution: "10x10").Check()!.Fields!.Keys.Single());
+    }
 }

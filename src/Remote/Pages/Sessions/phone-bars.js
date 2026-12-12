@@ -33,12 +33,25 @@ export function buildPhoneBars(frame, a) {
   const fillMenu = () => {
     const sg = el('div', 'sg');
     sg.append(mrow('refresh', t('rs.js.reconnect'), a.reconnect), mrow('monitor', t('rs.js.fullscreen'), a.fullscreen));
-    const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(icon('volume'), document.createTextNode(t('rs.js.sound')));
-    const sw = el('button', 'sw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', t('rs.js.sound')); sw.setAttribute('aria-checked', String(!!a.sound.on()));
-    sw.addEventListener('click', () => { a.sound.toggle(); setTimeout(() => sw.setAttribute('aria-checked', String(!!a.sound.on())), 150); });
-    lv.append(rn, sw); sg.append(lv);
+    for (const r of a.settings ? a.settings.rows() : []) {
+      if (r.kind === 'switch') {
+        const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(document.createTextNode(r.label));
+        const sw = el('button', 'sw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', r.label); sw.setAttribute('aria-checked', String(!!r.on()));
+        sw.addEventListener('click', async () => { await r.toggle(); sw.setAttribute('aria-checked', String(!!r.on())); });
+        lv.append(rn, sw); sg.append(lv);
+      } else {
+        const b = el('button', 'btn mrow'); b.type = 'button'; b.append(document.createTextNode(r.label), el('span', 'menu-value', r.value));
+        b.addEventListener('click', () => fillChoice(r)); sg.append(b);
+      }
+    }
     if (a.vault) sg.append(mrow('key', t('rs.js.vault_pw'), a.vault));
     sg.append(mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'));
+    menu.setBody(sg);
+  };
+  /** A setting with a few values: the sheet shows them (the first row leads back); a choice closes the sheet. */
+  const fillChoice = (r) => {
+    const sg = el('div', 'sg'), back = el('button', 'btn mrow'); back.type = 'button'; back.textContent = '\u2039 ' + r.label; back.addEventListener('click', fillMenu); sg.append(back);
+    for (const it of r.items) { const b = el('button', 'btn mrow'); b.type = 'button'; b.textContent = it.label + (it.checked ? '  \u2713' : ''); b.addEventListener('click', () => { menu.close(); it.run(); }); sg.append(b); }
     menu.setBody(sg);
   };
 

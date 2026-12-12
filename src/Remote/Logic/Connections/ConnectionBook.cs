@@ -194,6 +194,36 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         }
         return DoorErrors.Of(DoorFailure.Conflict);
     }
+
+    /// <summary>
+    /// Keeps what the session's menu changed (sound and speed for RDP, resolution for RDP and VNC; null fields stay). Only these fields change, read again and written with the version just read, as <see cref="RememberTrustAsync"/> does.
+    /// A field the kind does not have is refused (<c>connections.setting_kind</c>).
+    /// </summary>
+    public async ValueTask<Result<None>> ChangeSessionSettingsAsync(JulOsAccess access, SessionSettingsInput change, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < TrustTries; attempt++)
+        {
+            var got = await GetAsync(access, change.Connection, ct);
+            if (!got.Ok) return got.Error!;
+            var (stored, version, _) = got.Value;
+            var next = Apply(stored.Connection, change);
+            if (next is null) return Error.Invalid("connections.setting_kind", "This kind of connection has no such setting.");
+            if (next == stored.Connection) return new None();
+            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(change.Connection), ConnectionJson.Write(new StoredConnection(next, stored.Secret)), version, ct);
+            if (put.Ok) return new None();
+            if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
+        }
+        return DoorErrors.Of(DoorFailure.Conflict);
+    }
+
+    /// <summary>The connection with the changed settings, or null when a setting does not belong to its kind (sound and speed: RDP; resolution: not a terminal).</summary>
+    internal static Connection? Apply(Connection c, SessionSettingsInput change)
+    {
+        var rdp = c.Kind == ConnectionKinds.Rdp;
+        if ((change.Sound is not null || change.Performance is not null) && !rdp) return null;
+        if (change.Resolution is not null && c.Kind == ConnectionKinds.Ssh) return null;
+        return c with { Sound = change.Sound ?? c.Sound, Performance = change.Performance ?? c.Performance, Resolution = change.Resolution ?? c.Resolution };
+    }
 }
 
 /// <summary>What is remembered at a connection's first use: the key of an SSH host, or the certificate of an RDP or VNC target.</summary>

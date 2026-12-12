@@ -1,6 +1,6 @@
 # State (hand-over)
 
-
+- night-r2 (12 Dec): base 2.0.0-dev.70; C3 one form for a new connection (kind is its first field, `ConnectionNewPage.js` changes the groups in place, the server rejects fields of another kind); C5 sound/speed/resolution leave the form: kept in the connection by `SaveSessionSettings` (`/api/remote/session-settings`), frame rate and zoom stay per device (`rs.q.<id>`, `rs.k.<id>`); rules in `session-settings.js`.
 - ut-pages (12 Dec): connection pages fixed for user-test faults 1, 2, 7, 8, 9: the list name leads to `/connections/{id}`, "new for this machine" is a main row action; a failed save of a new connection keeps kind, machine and values (form posts to `?kind=`); kind choice is a stacked row list; the form is in cards (Connection, Sign-in, Screen and sound / Terminal, Notes); shorter switch texts on `/settings/remote`. Test: `ConnectionNewPageTests`.
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 

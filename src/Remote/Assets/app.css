@@ -440,3 +440,7 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 :root[data-scheme="dark"] .rs2 .pcrow .btn, :root[data-scheme="dark"] .rs2 .sg .btn.mrow { background: transparent !important; box-shadow: none !important; }
 :root[data-scheme="dark"] .rs2 .pcrow .btn:hover, :root[data-scheme="dark"] .rs2 .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft) !important; }
 .rs2 .kpanel .btn, .rs2 .fkeys .btn { border-color: var(--line-2); }
+
+/* a settings row of the session menu: the label, and its value at the right */
+.menu-value { margin-left: auto; padding-left: var(--s3); opacity: .7; }
+.btn.mrow:has(.menu-value) { display: flex; align-items: center; }
