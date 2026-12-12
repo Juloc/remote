@@ -32,8 +32,11 @@ import { attachTouch } from './touch-session.js';
 import { KeyRows } from './key-rows.js';
 import { createSender } from './remote-send.js';
 import { filesFromTransfer } from './clip-send.js';
+import { coverPage } from './cover.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
+/** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
+const TAKEN_OVER = 'Another connection took over this session.';
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
 const MODS = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
@@ -70,6 +73,8 @@ function RemoteSession(rootEl) {
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
   rootEl.classList.add('rs-full', 'rs2');
   rootEl.classList.toggle('rs-phone', coarse); rootEl.classList.toggle('rs-pc', !coarse);
+  const cover = coverPage(rootEl);                           // the page behind (top bar, bottom navigation) takes no focus while the session covers it (fault 17)
+  addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const info = createInfo({ phone: coarse });
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
@@ -349,7 +354,9 @@ function RemoteSession(rootEl) {
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
     if (code === 800) { fatal = true; return certWarning(err); }
     if (isLoginError(code)) return askLogin(err.message, code);
-    const known = ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
+    // 778 says the target ended the session: only when the server names the other connection as the reason is it "given to another connection"; otherwise the line to the machine was lost (fault 16)
+    const gaveAway = code === 778 && err && err.message === TAKEN_OVER;
+    const known = code === 778 && !gaveAway ? t('rs.js.lost') : ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
     const msg = known || (err && err.message ? serverMsg(err.message) : t('app.errConnection'));
     fatal = true;
     frame.message(everConnected ? msg : (known || t('app.errCannotConnect', { msg })), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
