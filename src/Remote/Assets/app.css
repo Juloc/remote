@@ -265,7 +265,7 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .rs-top, .rs2 .rs-bot { flex: none; background: var(--surface); position: relative; z-index: 5; }
 .rs2 .rs-top { border-bottom: 1px solid var(--hair); }
 .rs2 .rs-bot { border-top: 1px solid var(--hair); }
-.rs2 .rs-stage { flex: 1 1 auto; min-height: 0; }
+.rs2 .rs-stage { flex: 1 1 auto; min-height: 0; isolation: isolate; }      /* what lies in the stage (the terminal, z 6) stays under the bands and their menus */
 .rs2 .rs-pconly { display: none; }
 .rs2.rs-pc .rs-pconly { display: revert; }
 .rs2.rs-pc .rs-phonly { display: none !important; }

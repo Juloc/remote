@@ -58,11 +58,11 @@ public sealed class VaultShotHost
             var ssh = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.20", User: "root", Password: "made-up-secret-pw"), default)).Value.Id;
             // REMOTE_DEV_RDP = "127.0.0.1:3390,user,password" (throwaway values of a local test target): one more connection that goes there, behind a made-up machine whose agent is a fake that
             // answers the window list (REMOTE_DEV_WORKAREA names a file with {"x":..,"y":..,"w":..,"h":..,"mw":..,"mh":..}, read at every call, so a script can write the measured size into it)
-            Guid? desk = null;
+            Guid? desk = null, deskHost = null, term = null;
             if (Environment.GetEnvironmentVariable("REMOTE_DEV_RDP") is { Length: > 0 } rdpTarget)
             {
                 var parts = rdpTarget.Split(',');
-                var hostId = Guid.Parse("00000000-0000-7000-8000-0000000000d1");
+                var hostId = Guid.Parse("00000000-0000-7000-8000-0000000000d1"); deskHost = hostId;
                 doors.Hosts = [new HostRow(hostId, "Test-Desktop", "127.0.0.1", "linux", new HostAgent(true, "0", "linux", "desktop", [], DateTimeOffset.UnixEpoch))];
                 var workarea = Environment.GetEnvironmentVariable("REMOTE_DEV_WORKAREA");
                 doors.AgentAnswers = req =>
@@ -81,8 +81,14 @@ public sealed class VaultShotHost
                 };
                 desk = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Test-Desktop", "rdp", HostId: hostId, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
+            // REMOTE_DEV_SSH = "127.0.0.1:2222,user,password" (a throwaway sshd on this machine): one more terminal connection; with REMOTE_DEV_RDP set it sits behind the same made-up machine (so the agent's windows and load show)
+            if (Environment.GetEnvironmentVariable("REMOTE_DEV_SSH") is { Length: > 0 } sshTarget)
+            {
+                var parts = sshTarget.Split(',');
+                term = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Test-Shell", "ssh", Address: deskHost is null ? parts[0].Split(':')[0] : "", HostId: deskHost, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
+            }
             app.Services.GetRequiredService<VaultAddress>().Apply(new Dictionary<string, string> { [VaultSettingRules.Address] = JsonSerializer.Serialize(vaultOrigin) });
-            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk }));
+            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, term }));
             while (!File.Exists(stopFile!)) await Task.Delay(300);
         }
         finally
