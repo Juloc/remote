@@ -17,6 +17,7 @@ let libPromise = null;
 /** xterm.js erst beim ersten Terminal laden (das Handy braucht es sonst nicht). */
 function loadLib() {
   libPromise ??= (async () => {
+    (await import('./xterm-csp.js')).install();           // before xterm.js: its styles must not be inline (SEC-02, fault 3)
     const [x, fit, gl, uni] = await Promise.all([
       import('./xterm.js'), import('./addon-fit.js'), import('./addon-webgl.js'), import('./addon-unicode11.js'),
     ]);

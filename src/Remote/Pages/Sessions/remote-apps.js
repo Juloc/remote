@@ -101,3 +101,12 @@ export function iconSrc(b64) {
   return bytes > ICON_MAX_BYTES ? null : 'data:image/png;base64,' + b64;
 }
 
+
+/**
+ * The letter on a chip whose program sent no icon (docs/USER-TEST-2026-12-12.md fault 5): the first letter or digit of the
+ * program's name, else of its first window's title, in capitals; "?" when there is none. The same program always gives the same letter.
+ */
+export function chipLetter(g) {
+  const pick = (s) => { for (const ch of Array.from(typeof s === 'string' ? s : '')) if (/[\p{L}\p{N}]/u.test(ch)) return ch.toLocaleUpperCase(); return ''; };
+  return pick(g && g.name) || pick(g && g.windows && g.windows[0] && g.windows[0].title) || '?';
+}
