@@ -328,17 +328,19 @@
 
 /* Eingabeleiste und Schnelltasten (terminal-input.js): unten in der Buehne; das Terminal endet ueber ihr (--term-bar-h misst die Leiste).
  * Zeile 1: wenige Tasten mit kurzer Beschriftung und "Mehr"; Zeile 2: Eingabe, Einfuegen, neue Zeile, Senden. Alle Tasten mindestens 44 px hoch. */
-.term-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; box-sizing: border-box;
+.term-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box;
   background: var(--surface-2); color: var(--text); border-top: 1px solid var(--line); font: 400 .9rem/1.3 system-ui, sans-serif; touch-action: manipulation; }
 .term-bar[hidden] { display: none; }
 .term-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.term-keys { display: flex; flex: 1; gap: 4px; min-width: 0; }
+.term-keys { display: flex; flex: 1; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.term-keys::-webkit-scrollbar { display: none; }
+.term-keys .term-key { scroll-snap-align: start; }
 .term-bar button, .term-more button, .term-tip button { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; cursor: pointer; font: 500 .8125rem system-ui, sans-serif;
   background: var(--surface-3); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .term-bar button:active, .term-more button:active, .term-tip button:active { background: var(--accent-container); }
 .term-bar button svg { width: 20px; height: 20px; }
 .term-bar .term-key, .term-more .term-key { font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
-.term-bar .term-more-btn { margin-left: auto; padding: 0 10px 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.term-bar .term-more-btn { margin-left: 0; padding: 0 10px 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 /* Blatt "Mehr Tasten" ueber der Leiste: alle Tasten mit Namen, darunter die Werkzeuge als beschriftete Tasten */
 .term-more { position: absolute; left: 0; right: 0; bottom: var(--term-bar-h, 0px); z-index: 14; max-height: 70%; overflow-y: auto; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px;

@@ -55,6 +55,14 @@
 .rs-note { color: var(--screen-ink); }
 .rs-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4); background: var(--scrim); text-align: center; }
 .rs-overlay[hidden] { display: none; }
+.rs-stage:has(> .term-host) > .rs-overlay { z-index: 45; }        /* the terminal (z 6) and its key bar (z 12) lie in the stage too: a status, an error and their buttons go over them */
+/* the terminal page: like the desktop session it fills the viewport (rs-full); on a phone the toolbar never wraps (a menu holds the rest) and the key bar is one row that scrolls sideways and stops at a whole key */
+.rs-term .rs-bar { overflow-x: auto; scrollbar-width: none; }
+.rs-term .rs-bar::-webkit-scrollbar { display: none; }
+.rs-term .rs-bar .rs-menu-wrap:last-child { margin-left: auto; }
+.rs-term .rs-bar .rs-menu-wrap { flex: none; }
+.rs-term .rs-menu { position: fixed; top: auto; right: var(--s2); left: auto; }
+.rs-term .rs-info { font-size: var(--text-xs); }
 .rs-overlay.busy .rs-msg::before { content: ""; display: block; width: 1.5rem; height: 1.5rem; margin: 0 auto var(--s2); border: 2px solid var(--screen-dim); border-top-color: var(--screen-ink); border-radius: var(--r-full); animation: rs-spin 1s linear infinite; }
 @keyframes rs-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rs-overlay.busy .rs-msg::before { animation: none; } }
@@ -376,12 +384,19 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .kgrid .btn.lock { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .rs2 .kgrid .btn.edit { flex: 1 0 100%; justify-content: center; gap: 8px; }
 .rs2 .kgrid .btn.add { border-style: dashed; }
+.rs2 .editsign { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 8px; border-radius: var(--r-m); background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent); }
+.rs2 .editsign .icon { flex: none; width: 20px; height: 20px; }
+.rs2 .editsign .edwords { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.3; }
+.rs2 .editsign .btn { flex: none; height: 36px; min-height: 36px; }
+.rs2 .keysrow.editing { outline: 2px dashed var(--accent); outline-offset: -3px; }
 .rs2 .chip.round { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; justify-content: center; position: relative; }
 .rs2 .chip.round .icon { width: 20px; height: 20px; }
 .rs2 .chip.round img { width: 22px; height: 22px; object-fit: contain; }
 .rs2 .chip.round.dim { opacity: 0.55; }
 .rs2 .chip.round.modechip { color: var(--accent-ink); }
 .rs2 .chip.round .cnt { top: -3px; right: -3px; }
+.rs2 .ltr { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font: 600 14px/1 var(--font); }
+.rs2 .chip.round .ltr { width: 30px; height: 30px; font-size: 15px; }
 /* sheets: only while the person has them open; above the bottom band on a phone */
 .rs2 .sheet { z-index: 30; }
 .rs2.rs-phone .sheet { translate: none; width: 100%; inset: auto 0 var(--bb, 60px) 0; max-height: 64dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 1px solid var(--hair); }
