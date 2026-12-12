@@ -8,7 +8,8 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, loadQuality } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, loadQuality, saveQuality } from './sizegate.js';
+import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
 import { WindowBar } from './winbar.js';
 import { groupWindows, clickAction, iconSrc, panelFromWorkarea } from './remote-apps.js';
 import { normalizeTb, vmSize } from './taskbar-geom.js';
@@ -22,7 +23,7 @@ import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
 import { Resume } from './resume.js';
-import { normalizeQuality } from './perf.js';
+import { normalizeQuality, QUALITIES } from './perf.js';
 import { fmtNumber } from './i18n.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { serverMsg } from './i18n-errors.js';
@@ -81,7 +82,7 @@ function RemoteSession(rootEl) {
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn } };
+  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn }, settings: { sections: () => settingSections() } };
 
   /* the keys of a phone: the bottom row and the grid (key-rows.js). A computer has its keys panel in the top row; the rows still hold the hold keys' state. */
   const rows = new KeyRows({
@@ -201,6 +202,47 @@ function RemoteSession(rootEl) {
     const a = client.audio;
     if (!a.supported) return note(t('rs.js.no_audio'));
     if (a.wanted) { a.disable(); } else { await a.enable(); }
+    keepSetting('sound', !!a.wanted);
+  }
+
+  /* ---------- what the menu sets (session-settings.js): sound, speed and resolution are kept in the connection, the frame rate and the zoom on this device ---------- */
+  const stored = { sound: spec.sound, performance: spec.performance, resolution: spec.resolution };      // what the connection holds now
+  let connectedWith = { sound: spec.sound, performance: spec.performance }, reconnectPending = false;      // what the running connection was opened with
+  /** Keeps one setting in the connection; says so (or that it did not work). A setting that needs a reconnect says that, and the menu then offers "Reconnect now". */
+  async function keepSetting(key, value) {
+    const body = patchOf(spec.kind, spec.id, key, value);
+    if (!body) return false;
+    const r = await door('POST', '/api/remote/session-settings', body);
+    if (!r.ok) { note(t('rs.js.set_failed')); return false; }
+    stored[key] = value;
+    if (needsReconnect(key, value, connectedWith)) { reconnectPending = true; note(t('rs.js.set_reconnect')); }
+    else { if (key === 'performance') reconnectPending = false; note(t('rs.js.set_saved'), 1800); }
+    return true;
+  }
+  async function setResolution(value) {
+    if (!(await keepSetting('resolution', value))) return;
+    spec.resolution = value; fixedAsked = false; fit();
+    if (client && client.connected) pushSize(true);
+  }
+  function setQuality(id) {
+    quality = normalizeQuality(id); saveQuality(localStorage, spec.id, quality);
+    if (client) client.setQuality(quality);
+    note(t('rs.js.set_saved'), 1200);
+  }
+  /** The groups the menu shows under the connection's own entries: [{ head, items: [{ label, checked, run }] }]. */
+  function settingSections() {
+    const has = settingsOf(spec.kind), out = [];
+    if (has.performance || has.resolution) {
+      const items = [];
+      if (has.performance) items.push({ label: t('rs.js.set_perf'), checked: !!stored.performance, run: () => keepSetting('performance', !stored.performance) });
+      if (has.resolution) {
+        for (const e of resolutionEntries(stored.resolution, (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window')))) items.push({ label: t('rs.js.set_res') + ': ' + e.label, checked: e.checked, run: () => setResolution(e.value) });
+      }
+      if (reconnectPending) items.push({ label: t('rs.js.set_reconnect_now'), run: () => reconnect() });
+      out.push({ head: t('rs.js.set_head'), items });
+    }
+    if (has.frameRate) out.push({ head: t('rs.js.set_device') + ': ' + t('rs.js.set_quality'), items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
+    return out;
   }
   /** A short note goes to the message line of the top band (nothing lies over the picture). */
   function note(text, ms) { frame.msg.say(text, ms); }
@@ -298,6 +340,7 @@ function RemoteSession(rootEl) {
     if (resume.usable() && everConnected) query = 'resume=' + encodeURIComponent(resume.token);
     else {
       const size = stageSize(); lastSent = size;
+      connectedWith = { sound: stored.sound, performance: stored.performance }; reconnectPending = false;
       const got = await postTicket({ connection: spec.id, sid, password: login.password || undefined, username: login.username, domain: login.domain, width: size.w, height: size.h, acceptCert: acceptCert || undefined });
       acceptCert = null;
       if (gen !== generation) return;

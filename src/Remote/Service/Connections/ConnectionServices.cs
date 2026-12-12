@@ -141,3 +141,37 @@ public sealed class RememberVaultItem(IJulOsLink link, ConnectionBook book) : Se
         return access.Ok ? await book.RememberVaultItemAsync(access.Value, c.In.Connection, c.In.Item, c.Ct) : access.Error!;
     }
 }
+
+/// <summary>
+/// What the session's menu changes about a connection (decision 19): sound, speed over looks (RDP) and the resolution (RDP, VNC). A field that is null stays as it is. The change is checked by <see cref="Check"/> (the resolution is one of
+/// <see cref="ConnectionRules.Resolutions"/>) and by the kind of the stored connection when it is applied.
+/// </summary>
+public sealed record SessionSettingsInput(Guid Connection, bool? Sound = null, bool? Performance = null, string? Resolution = null)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Connection == Guid.Empty) v.Fail("connection", Validator.Required);
+        if (Resolution is not null && !ConnectionRules.Resolutions.Contains(Resolution)) v.Fail("resolution", Validator.NotValid);
+        return v.Error;
+    }
+}
+
+/// <summary>
+/// The person changed sound, speed or resolution in the session's menu: kept in the vault entry of the connection, so every device sees it. Only these fields change; the entry is read again and written with the version just read (like the trust and the
+/// vault item), so the secrets and a change made elsewhere meanwhile stay. Called by the script of a session page, so it is an endpoint.
+/// </summary>
+[ServiceEndpoint("POST", "/api/remote/session-settings", MaxBody = 1024)]
+[NoTool("it changes a connection of the person (TOOL-04)")]
+public sealed class SaveSessionSettings(IJulOsLink link, ConnectionBook book) : Service<SessionSettingsInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override Error? Validate(SessionSettingsInput input) => input.Check();
+
+    protected override async ValueTask<Result<None>> Run(Call<SessionSettingsInput> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        return access.Ok ? await book.ChangeSessionSettingsAsync(access.Value, c.In, c.Ct) : access.Error!;
+    }
+}

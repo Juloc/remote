@@ -16,7 +16,7 @@ export const newSid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/
 /** The data the server put on the page (SessionPage.cs / TerminalPage.cs). */
 export function readSpec(root) {
   const d = root.dataset;
-  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', program: d.program || 'shell' };
+  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', sound: d.sound !== '0', performance: d.performance === '1', program: d.program || 'shell' };
 }
 
 /**

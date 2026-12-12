@@ -54,6 +54,7 @@ export function buildComputerBars(frame, a) {
     { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
     { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen, checked: undefined },
     ...(a.vault ? [{ label: t('rs.js.vault_pw'), icon: 'key', run: a.vault }] : []),
+    ...(a.settings ? a.settings.sections().flatMap((g) => [{ sep: true }, { head: g.head }, ...g.items]) : []),      // what the session sets: kept per connection or per device (decision 19)
     { sep: true },
     { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
   ].map((it) => menuItem(it, pop.close)));

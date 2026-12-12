@@ -38,6 +38,10 @@ export function buildPhoneBars(frame, a) {
     sw.addEventListener('click', () => { a.sound.toggle(); setTimeout(() => sw.setAttribute('aria-checked', String(!!a.sound.on())), 150); });
     lv.append(rn, sw); sg.append(lv);
     if (a.vault) sg.append(mrow('key', t('rs.js.vault_pw'), a.vault));
+    if (a.settings) for (const g of a.settings.sections()) {
+      sg.append(el('div', 'rn', g.head));
+      for (const it of g.items) { const b = el('button', 'btn mrow'); b.type = 'button'; b.textContent = it.label + (it.checked ? '  \u2713' : ''); b.addEventListener('click', () => { menu.close(); it.run(); }); if (it.checked !== undefined) b.setAttribute('aria-checked', String(!!it.checked)); sg.append(b); }
+    }
     sg.append(mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'));
     menu.setBody(sg);
   };
