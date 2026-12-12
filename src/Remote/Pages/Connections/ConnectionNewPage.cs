@@ -30,6 +30,8 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         await Load(c);
+        _kind = ConnectionForm.KindOf(c.Query("kind"), form);        // the form posts back with its kind, so a wrong input shows the same form again, not the choice (FORM-02)
+        _host ??= ConnectionForm.HostOf(form);
         var input = ConnectionForm.Read(form, null, 0);
         var result = await c.Run(save, input);
         return result.Ok ? PageResult.Redirect("/connections", "rs.hint.saved") : PageResult.From(result.Error!);
@@ -42,14 +44,17 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
         if (_kind.Length == 0)
         {
             var suffix = _host is { } h ? "&host=" + h : "";
-            page.Add(new Card("rs.choose_kind", new El(Tag.Div,
-                new LinkButton("/connections/new?kind=rdp" + suffix, "rs.kind_pick.rdp", ButtonKind.Tonal) { IconName = Ic.Monitor },
-                new LinkButton("/connections/new?kind=vnc" + suffix, "rs.kind_pick.vnc", ButtonKind.Tonal) { IconName = Ic.Eye },
-                new LinkButton("/connections/new?kind=ssh" + suffix, "rs.kind_pick.ssh", ButtonKind.Tonal) { IconName = Ic.Cpu }).Class("form-actions")));
+            page.Add(new Card("rs.choose_kind", new RowList(
+                new ListRow(new Lead(Ic.Monitor), new T("rs.kind_pick.rdp"), null) { Href = "/connections/new?kind=rdp" + suffix },
+                new ListRow(new Lead(Ic.Eye), new T("rs.kind_pick.vnc"), null) { Href = "/connections/new?kind=vnc" + suffix },
+                new ListRow(new Lead(Ic.Cpu), new T("rs.kind_pick.ssh"), null) { Href = "/connections/new?kind=ssh" + suffix })));
             return;
         }
         page.Add(ConnectionForm.Build(Action(), _kind, null, 0, _machines, _host, Form));
     }
 
-    private string Action() => "/connections/new" + (_host is { } h ? "?host=" + h : "") ;
+    private string Action() => ActionOf(_kind, _host);
+
+    /// <summary>Where the form posts: with the kind (and the machine), so the answer to a wrong input is the same form.</summary>
+    internal static string ActionOf(string kind, Guid? host) => "/connections/new?kind=" + kind + (host is { } h ? "&host=" + h : "");
 }
