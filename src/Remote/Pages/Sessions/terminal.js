@@ -159,6 +159,7 @@ export class TerminalView {
     this.pending = 0; this.paused = false; this.generation = 0;
     this.link = new LinkHealth(); this.linkTimer = 0; this.pingId = 0;        // Lebenszeichen der Leitung (link-health.js)
     this.lastClose = null;
+    this.rtt = null; this.lastPingAt = 0; this.pingTimes = [];      // the round trip of the last ping (ms), for the info line
     this.fontSize = clamp(store.get('termFont', matchMedia('(pointer: coarse)').matches ? 13 : 14), 8, 30);
     this.lastCols = 0; this.lastRows = 0; this.resizeTimer = 0; this.fitFrame = 0;
     this.cwd = null; this.oscHost = '';                          // Ordner der Shell laut OSC 7 (null: unbekannt) und der Rechnername, den sie dabei nennt
@@ -196,7 +197,7 @@ export class TerminalView {
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     let ended = false;
-    this.link.reset(); clearInterval(this.linkTimer);
+    this.link.reset(); clearInterval(this.linkTimer); this.rtt = null; this.pingTimes = [];
     this.linkTimer = setInterval(() => this._linkTick(), 1000);
     ws.onmessage = (ev) => { if (gen === this.generation) this._onMessage(new Uint8Array(ev.data), (e) => { ended = e; }); };
     ws.onclose = (ev) => {
@@ -212,9 +213,10 @@ export class TerminalView {
   _linkTick() {
     const a = this.link.tick();
     if (a === 'ping') this._ping(); else if (a === 'dead') this._lineDead('silence');
+    else if (this.link.enabled && this.connected && performance.now() - this.lastPingAt >= 4000) this._ping();       // a measuring ping for the info line (the answer's time is `rtt`)
   }
 
-  _ping() { const id = ++this.pingId >>> 0; this._sendRaw(TO.ping, new Uint8Array([id >>> 24, (id >>> 16) & 255, (id >>> 8) & 255, id & 255])); }
+  _ping() { this.lastPingAt = performance.now(); this.pingTimes.push(this.lastPingAt); if (this.pingTimes.length > 8) this.pingTimes.shift(); const id = ++this.pingId >>> 0; this._sendRaw(TO.ping, new Uint8Array([id >>> 24, (id >>> 16) & 255, (id >>> 8) & 255, id & 255])); }
 
   /** Kein Lebenszeichen mehr: die Leitung aktiv schliessen und wie einen Abriss melden (ohne Code: bei tmux haengt sich die Sitzung wieder an). */
   _lineDead(reason) {
@@ -235,7 +237,7 @@ export class TerminalView {
   _onMessage(m, markEnded) {
     this.link.touchRx();
     switch (m[0]) {
-      case FROM.pong: break;
+      case FROM.pong: { const at = this.pingTimes.shift(); if (at !== undefined) this.rtt = Math.round(performance.now() - at); break; }
       case FROM_FILE: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* broken: nothing */ } if (info) this.opts.onFileResult?.(info); break; }
       // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): an mit Zugang und Ende, aus mit Grund. Die Sitzung zeigt die Marke.
       case FROM.share: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* kaputt: nichts */ } if (info) this.opts.onShare?.(info); break; }
@@ -487,6 +489,7 @@ export class TerminalView {
   }
 
   _banner(text, ms = 7000) {
+    if (this.opts.onNote) { this.opts.onNote(text, ms); return; }       // the page has a message line in its top band: nothing lies over the terminal
     this.bannerEl?.remove();
     const b = el('div', 'term-banner', text);
     this.host.appendChild(b);

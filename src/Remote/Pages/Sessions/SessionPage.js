@@ -10,15 +10,14 @@ import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, loadQuality, saveQuality } from './sizegate.js';
 import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
-import { WindowBar } from './winbar.js';
-import { groupWindows, clickAction, iconSrc, panelFromWorkarea } from './remote-apps.js';
+import { createAgentBar } from './agent-bar.js';
+import { panelFromWorkarea } from './remote-apps.js';
 import { normalizeTb, vmSize } from './taskbar-geom.js';
 import { StreamClient } from './stream.js';
 import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
-import { SysPoll } from './sysinfo.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
@@ -54,7 +53,7 @@ function RemoteSession(rootEl) {
   const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
-  let cutTb = null, winPrev = [];       // the machine's own panel cut out of the picture (a computer); the order of the programs of the taskbar
+  let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
@@ -99,43 +98,12 @@ function RemoteSession(rootEl) {
     },
   });
 
-  /* the windows of the machine (the agent of the machine tells them; without an agent nothing shows) */
-  const agent = async (op, extra) => {
-    const r = await door('POST', '/api/remote/agent', { connection: spec.id, op, ...extra });
-    if (!r.ok || !r.data) return null;
-    let body = null; try { body = r.data.body ? JSON.parse(r.data.body) : null; } catch { /* no body */ }
-    return { available: !!r.data.available, body };
-  };
-  const wb = new WindowBar({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onChange: (st) => { renderWindows(st); syncPanelCut(st); sysSync(st); } });
-  const sys = new SysPoll({ call: agent, connected: () => !!client && client.connected, visible: () => !document.hidden, onData: (loads) => info.setLoad(loads) });
-  const sysSync = (st) => { if (st.available) sys.start(); else sys.stop(); };
-  const winCall = async (op, extra) => { await agent(op, extra); setTimeout(() => wb.poll(), 400); };
-  const setMode = (mode) => winCall('mode', { mode });
-  const maxOf = () => (wb.state.mode === 'apps' ? { maximize: true } : {});
-  const taskbar = {
-    loadApps: () => wb.loadApps(), launch: (app) => winCall('launch', { app }), setMode,
-    activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }),
-    /** A tap on an icon does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
-    click(g, anchor) {
-      const w = g.windows[0];
-      switch (clickAction(g)) {
-        case 'launch': if (g.appId) winCall('launch', { app: g.appId }); break;
-        case 'activate': winCall('activate', { id: String(w.id), ...maxOf() }); break;
-        case 'minimize': winCall('minimize', { id: String(w.id) }); break;
-        default:
-          if (coarse) ui.showWindows(g);
-          else ui.showList(anchor, anchor.querySelector('.tbtn'), g.windows.map((x) => ({ label: (x.title || g.name).slice(0, 60), checked: x.active, run: () => winCall('activate', { id: String(x.id), ...maxOf() }) })));
-      }
-    },
-  };
+  /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
+  const agentBar = createAgentBar({ spec, coarse, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => syncPanelCut(st) });
+  const taskbar = agentBar.taskbar;
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows, taskbar })
     : buildComputerBars(frame, { ...common, name: spec.name, chord, zoom: { ...zoom, percent: () => zoomPercent(k) }, clip: { toggle: () => toggleClip() }, taskbar });
-  function renderWindows(st) {
-    if (!st.available) return ui.renderWindows([], st);
-    const groups = groupWindows(st.windows, st.apps, [], winPrev); winPrev = groups.map((g) => g.key);
-    ui.renderWindows(groups, st);
-  }
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
   function syncPanelCut(st) {
     const next = !coarse && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
@@ -143,7 +111,7 @@ function RemoteSession(rootEl) {
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize();
   }
-  const stopWindowBar = () => { wb.stop(); sys.stop(); ui.renderWindows([], { available: false }); };
+  const stopWindowBar = () => agentBar.stop();
 
   /* the clipboard sheet (both) */
   const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
@@ -379,7 +347,7 @@ function RemoteSession(rootEl) {
     c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); if (rootEl.dataset.machine === '1') wb.start(); }
+      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());

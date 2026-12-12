@@ -20,9 +20,10 @@ export function connLevel({ connected, reconnecting = false, ms = null, reconnec
   if ((ms !== null && ms > SLOW_MS) || (reconnectedAt > 0 && now - reconnectedAt < RECENT_MS)) return 'warn';
   return 'ok';
 }
-/** "60 fps · 35 ms · 2.1 MB/s" (a computer) or "35 ms · 60 fps" (a phone). kbps is kilobit per second; the number format is the caller's. */
-export function connText({ fps, ms, kbps }, fmt = (n) => String(n), { phone = false } = {}) {
+/** "60 fps · 35 ms · 2.1 MB/s" (a computer) or "35 ms · 60 fps" (a phone); a terminal has no picture, so only "35 ms". kbps is kilobit per second; the number format is the caller's. */
+export function connText({ fps, ms, kbps }, fmt = (n) => String(n), { phone = false, terminal = false } = {}) {
   const f = `${Math.round(fps || 0)} fps`, m = ms === null || ms === undefined ? '– ms' : `${Math.round(ms)} ms`;
+  if (terminal) return m;
   if (phone) return `${m} · ${f}`;
   return `${f} · ${m} · ${fmt((kbps || 0) / 8000)} MB/s`;
 }

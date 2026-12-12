@@ -38,10 +38,12 @@ const menuItem = (it, close) => {
 
 /**
  * @param {object} frame  buildSessionFrame()
- * @param {object} a      { t, info, name, vault, reconnect, fullscreen, end, chord, zoom: {step, fit, percent}, sound: {toggle, on}, clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
+ * @param {object} a      { t, info, name, vault, reconnect, fullscreen, end, chord, zoom: {step, fit, percent}, sound: {toggle, on}, clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)},
+ *                          parts?: { keys, zoom, sound } (all true; a terminal passes false and has no keys panel, no picture zoom and no sound), extra?: [{ label, icon, run }] (rows of the menu after "Full screen") }
  */
 export function buildComputerBars(frame, a) {
   const t = a.t, pop = createPopups();
+  const parts = { keys: true, zoom: true, sound: true, ...(a.parts || {}) };
   const wrap = (cls = '') => el('span', 'menu-wrap ' + cls);
   const ibtn = (name, label, extra) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); b.addEventListener('pointerdown', (e) => e.preventDefault()); if (extra) extra(b); return b; };
   const sep = () => el('span', 'vsep');
@@ -58,6 +60,7 @@ export function buildComputerBars(frame, a) {
     cMenu.replaceChildren(...[
       { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
       { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen, checked: undefined },
+      ...(a.extra || []),
       ...setRows,
       ...(a.vault ? [{ label: t('rs.js.vault_pw'), icon: 'key', run: a.vault }] : []),
       { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
@@ -94,7 +97,11 @@ export function buildComputerBars(frame, a) {
 
   const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
   const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  frame.top.append(cWrap, sep(), kWrap, sep(), zOut, zBtn, zIn, sep(), sBtn, clBtn, msgwrap, a.info.node, a.info.bars, vaultAnchor);
+  const lead = [cWrap, sep()];
+  if (parts.keys) lead.push(kWrap, sep());
+  if (parts.zoom) lead.push(zOut, zBtn, zIn, sep());
+  if (parts.sound) lead.push(sBtn);
+  frame.top.append(...lead, clBtn, msgwrap, a.info.node, a.info.bars, vaultAnchor);
 
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
@@ -143,6 +150,7 @@ export function buildComputerBars(frame, a) {
     pop, vaultAnchor, renderWindows, showList,
     /** The state of the buttons: percent of the zoom, sound on/off, the dot. */
     refresh({ percent, soundOn, soundOk }) {
+      if (!parts.zoom || !parts.sound) return;
       if (zBtn.textContent !== percent + ' %') zBtn.textContent = percent + ' %';
       sBtn.setAttribute('aria-pressed', String(!!soundOn)); sBtn.title = sBtn.ariaLabel = soundOn ? t('rs.js.sound_off') : t('rs.js.sound_on'); sBtn.disabled = soundOk === false;
     },

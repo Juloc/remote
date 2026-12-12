@@ -1,6 +1,5 @@
 /* =====================================================================
- * What both session pages share: the one-time ticket (POST /api/remote/ticket, SEC-04: the header X-Base and the Origin of the page), the frame of the page (toolbar, stage, status
- * line, overlay with its messages) and the form that asks for a login. The login is typed here, sent once with the ticket POST and kept only in the memory of the page (never stored,
+ * What both session pages share: the one-time ticket (POST /api/remote/ticket, SEC-04: the header X-Base and the Origin of the page), the form that asks for a login. The login is typed here, sent once with the ticket POST and kept only in the memory of the page (never stored,
  * never written into the address or a log); the answer holds no secret, only the ticket's name. Written new for Remote; the engine and the protocol it speaks are moved from JulOS.
  * ===================================================================== */
 import { t } from './i18n.js';
@@ -16,7 +15,7 @@ export const newSid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/
 /** The data the server put on the page (SessionPage.cs / TerminalPage.cs). */
 export function readSpec(root) {
   const d = root.dataset;
-  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', sound: d.sound !== '0', performance: d.performance === '1', program: d.program || 'shell' };
+  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', sound: d.sound !== '0', performance: d.performance === '1', program: d.program || 'shell', machine: d.machine === '1' };
 }
 
 /**
@@ -41,47 +40,6 @@ export async function door(method, path, body) {
     const data = resp.status === 204 ? {} : await resp.json().catch(() => ({}));
     return { ok: resp.ok, status: resp.status, data };
   } catch { return { ok: false, status: 0, data: {} }; }
-}
-
-/**
- * The frame: toolbar (buttons the page adds), the stage, the status line and an overlay for the state of the connection. Returns the parts and small helpers; the page fills them.
- * Everything a person reads is set with textContent (SEC-05).
- */
-export function buildFrame(root) {
-  const bar = el('div', 'rs-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', t('rs.js.toolbar'));
-  const stage = el('div', 'rs-stage'); stage.tabIndex = 0;
-  const status = el('div', 'rs-status');
-  const overlay = el('div', 'rs-overlay'); overlay.hidden = true; overlay.setAttribute('role', 'status');
-  const panel = el('div', 'rs-panel'); panel.hidden = true;
-  const view = el('div', 'rs-view');       // the wrapper of the picture: margins, pan and zoom of the view go here, the scale of the picture stays on the display inside
-  const dock = el('div', 'rs-dock');      // a phone: the key rows live here, under the picture
-  root.replaceChildren(bar, stage, dock, status, panel);
-  stage.append(view, overlay);
-  document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
-  const api = {
-    bar, stage, view, dock, status, overlay, panel,
-    button(label, onClick, { icon = '', wide = false, pressed } = {}) {
-      const b = el('button', 'rs-btn' + (wide ? ' wide' : ''), label); b.type = 'button'; b.title = label;
-      if (icon) b.dataset.icon = icon;
-      if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed));
-      b.addEventListener('pointerdown', (e) => e.preventDefault());       // a button never takes the focus from the remote keyboard
-      b.addEventListener('click', onClick);
-      bar.append(b); return b;
-    },
-    /** Shows a message over the stage with the buttons it offers ([{label, run, primary}]); no buttons: a plain wait. */
-    message(text, buttons = [], busy = false) {
-      overlay.replaceChildren();
-      overlay.hidden = false; overlay.classList.toggle('busy', busy);
-      overlay.append(el('p', 'rs-msg', text));
-      if (buttons.length) { const row = el('div', 'rs-actions'); for (const b of buttons) { const n = el('button', 'rs-btn' + (b.primary ? ' primary' : ''), b.label); n.type = 'button'; n.addEventListener('click', b.run); row.append(n); } overlay.append(row); }
-    },
-    hideMessage() { overlay.hidden = true; overlay.replaceChildren(); },
-    /** A panel over the bottom of the stage (keys, clipboard); the same panel closes before another opens. */
-    openPanel(content, onClose) { api.closePanel(); panel.hidden = false; panel.replaceChildren(content); api.onPanelClose = onClose; },
-    closePanel() { panel.hidden = true; panel.replaceChildren(); const f = api.onPanelClose; api.onPanelClose = null; if (f) f(); },
-    panelOpen: () => !panel.hidden,
-  };
-  return api;
 }
 
 /**
