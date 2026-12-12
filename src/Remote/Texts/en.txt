@@ -131,7 +131,6 @@ rs.js.clip_sent = Sent.
 rs.js.clip_empty = Nothing to send.
 rs.js.clip_toolong = The text is too long (1 MiB at most).
 rs.js.clip_offline = Not connected.
-rs.js.res_window = Like the window
 rs.js.reconnecting = Reconnecting …
 rs.js.lost = The connection to the machine was lost.
 rs.js.ended = The session has ended.
