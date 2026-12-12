@@ -9,7 +9,7 @@ namespace Remote.Connections;
 /// </summary>
 public sealed record ConnectionInput(
     Guid? Id, long Version, string Name, string Kind, Guid? HostId = null, string? Address = null, int? Port = null, string? User = null, string? Domain = null, string? Notes = null,
-    string? Layout = null, string? Resolution = null, bool DriveShare = false, bool DriveWrite = false, bool Sound = true, bool Performance = false,
+    string? Layout = null, string? Resolution = null, bool DriveShare = false, bool DriveWrite = false, bool? Sound = null, bool Performance = false,
     string? Program = null, string? WorkDir = null, bool KeepAlive = false, string? Command = null,
     bool AskEachTime = false, string? Password = null, string? PrivateKey = null, string? Passphrase = null, bool ForgetSecret = false)
 {
@@ -47,6 +47,13 @@ public sealed record ConnectionInput(
         {
             resolution = Resolution ?? "";
             if (!ConnectionRules.Resolutions.Contains(resolution)) v.Fail("resolution", Validator.NotValid);
+        }
+        else if (!string.IsNullOrEmpty(Resolution)) v.Fail("resolution", Validator.NotValid);
+        // sound (default on) and speed over looks are for a desktop (RDP) only; the form and the session menu write the same stored values
+        if (!rdp)
+        {
+            if (Sound is not null) v.Fail("sound", Validator.NotValid);
+            if (Performance) v.Fail("performance", Validator.NotValid);
         }
         var share = rdp && DriveShare;
         var write = share && DriveWrite;
@@ -88,7 +95,7 @@ public sealed record ConnectionInput(
         else if (key.Length > 0 && !key.StartsWith("-----BEGIN ", StringComparison.Ordinal)) v.Fail("privateKey", Validator.NotValid);
         if (AskEachTime && (password.Length > 0 || key.Length > 0 || passphrase.Length > 0)) v.Fail("askEachTime", Validator.NotValid);
 
-        var value = new Connection(Id ?? Guid.Empty, name, kind, HostId, address, port, user, domain, notes, layout, resolution, share, write, rdp && Sound, rdp && Performance,
+        var value = new Connection(Id ?? Guid.Empty, name, kind, HostId, address, port, user, domain, notes, layout, resolution, share, write, rdp && (Sound ?? true), rdp && Performance,
             launch.Program, launch.WorkDir, launch.KeepAlive, launch.Custom, AskEachTime, HasPassword: false, HasKey: false, HostKey: null, CertFingerprint: null);
         return (value, new ConnectionSecret(password, key, passphrase), v);
     }

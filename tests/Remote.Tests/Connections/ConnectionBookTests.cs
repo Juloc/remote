@@ -52,6 +52,25 @@ public class ConnectionBookTests
     }
 
     [Fact]
+    public async Task Sound_speed_and_resolution_of_the_form_and_of_the_session_menu_are_one_stored_value()
+    {
+        // the form saves them
+        var saved = await Save(Rdp() with { Sound = false, Performance = true, Resolution = "1600x900" });
+        var read = (await _book.ReadAsync(A, saved.Id, default)).Value.Connection;
+        Assert.Equal((false, true, "1600x900"), (read.Sound, read.Performance, read.Resolution));
+        // the session menu changes them, and the form reads the change next time
+        Assert.True((await _book.ChangeSessionSettingsAsync(A, new SessionSettingsInput(saved.Id, Sound: true, Resolution: ""), default)).Ok);
+        var again = (await _book.ReadAsync(A, saved.Id, default)).Value.Connection;
+        Assert.Equal((true, true, ""), (again.Sound, again.Performance, again.Resolution));
+        // a new desktop without the fields keeps the old default: sound on, speed off, like the window
+        var plain = (await _book.ReadAsync(A, (await Save(Rdp("Plain"))).Id, default)).Value.Connection;
+        Assert.Equal((true, false, ""), (plain.Sound, plain.Performance, plain.Resolution));
+        // a terminal cannot be saved with them
+        var bad = await _book.SaveAsync(A, new ConnectionInput(null, 0, "Box", "ssh", HostId: Server, Resolution: "1920x1080"), default);
+        Assert.False(bad.Ok);
+    }
+
+    [Fact]
     public async Task Every_field_of_a_terminal_survives_the_round_trip()
     {
         var saved = await Save(new ConnectionInput(null, 0, "Box", "ssh", HostId: Server, User: "bob", Program: "custom", Command: "htop", WorkDir: "/srv", KeepAlive: true, PrivateKey: "-----BEGIN X-----\nabc\n-----END X-----", Passphrase: "made up", Notes: "line one\nline two"));

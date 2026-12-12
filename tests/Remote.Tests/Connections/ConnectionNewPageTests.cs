@@ -70,13 +70,30 @@ public class ConnectionNewPageTests
     }
 
     [Fact]
-    public void The_form_no_longer_holds_sound_speed_or_resolution()
+    public void The_form_holds_sound_speed_and_resolution_of_a_desktop()
     {
-        // decision 19: the form posts none of them, so a new connection starts with sound on, speed off, resolution like the window
-        var input = ConnectionForm.Read(Posted(("kind", "rdp"), ("name", "Office"), ("address", "192.0.2.5"), ("sound", "0"), ("performance", "1"), ("resolution", "1920x1080")), null, 0);
-        var value = input.Clean().Value;
-        Assert.True(value.Sound);
-        Assert.False(value.Performance);
-        Assert.Equal("", value.Resolution);
+        // decision 22: they are fields again, and they are what the session menu stores
+        var on = ConnectionForm.Read(Posted(("kind", "rdp"), ("name", "Office"), ("address", "192.0.2.5"), ("sound", "1"), ("performance", "1"), ("resolution", "1920x1080")), null, 0).Clean().Value;
+        Assert.Equal((true, true, "1920x1080"), (on.Sound, on.Performance, on.Resolution));
+        var off = ConnectionForm.Read(Posted(("kind", "rdp"), ("name", "Office"), ("address", "192.0.2.5"), ("resolution", "")), null, 0).Clean().Value;
+        Assert.Equal((false, false, ""), (off.Sound, off.Performance, off.Resolution));       // an unchecked box is not posted
+    }
+
+    [Fact]
+    public void A_screen_takes_a_resolution_but_a_terminal_and_the_input_reject_the_desktop_only_settings()
+    {
+        var vnc = ConnectionForm.Read(Posted(("kind", "vnc"), ("name", "Screen"), ("address", "192.0.2.7"), ("sound", "1"), ("resolution", "1600x900")), null, 0);
+        Assert.True(vnc.Clean().Check.Ok);                  // the checked sound of the RDP group in a form without script is no fault of a screen
+        Assert.Equal(("1600x900", false), (vnc.Clean().Value.Resolution, vnc.Clean().Value.Sound));
+        var ssh = ConnectionForm.Read(Posted(("kind", "ssh"), ("name", "Box"), ("address", "192.0.2.6"), ("sound", "1"), ("resolution", "")), null, 0);
+        Assert.True(ssh.Clean().Check.Ok);
+        // the input itself says no to a terminal with any of the three, and to a screen with sound or speed
+        var term = new ConnectionInput(null, 0, "Box", "ssh", Address: "192.0.2.6");
+        Assert.Equal("resolution", (term with { Resolution = "1920x1080" }).Clean().Check.Error!.Fields!.Keys.Single());
+        Assert.Equal("sound", (term with { Sound = true }).Clean().Check.Error!.Fields!.Keys.Single());
+        Assert.Equal("performance", (term with { Performance = true }).Clean().Check.Error!.Fields!.Keys.Single());
+        var screen = new ConnectionInput(null, 0, "Screen", "vnc", Address: "192.0.2.7");
+        Assert.Equal("sound", (screen with { Sound = false }).Clean().Check.Error!.Fields!.Keys.Single());
+        Assert.True((screen with { Resolution = "1280x720" }).Clean().Check.Ok);
     }
 }

@@ -31,8 +31,8 @@ public sealed class ConnectionEditPage(ReadConnection read, ListConnections list
         if (c.Error is not null || _row is null) return PageResult.Fail(c.Error ?? Error.NotFound());
         var id = _row.Connection.Id;
         long.TryParse(form.Get("version"), out var version);
-        // the kind is the stored one, whatever the form says; sound, speed and resolution are set in the session (decision 19), so the form keeps what is stored
-        var input = ConnectionForm.Read(form, id, version) with { Kind = _row.Connection.Kind, Resolution = _row.Connection.Resolution, Sound = _row.Connection.Sound, Performance = _row.Connection.Performance };
+        // the kind is the stored one, whatever the form says; sound, speed and resolution are fields of the form and of the session menu (decision 22): both write the stored values
+        var input = ConnectionForm.Read(form, id, version) with { Kind = _row.Connection.Kind };
         var result = await c.Run(save, input);
         return result.Ok ? PageResult.Redirect("/connections", "rs.hint.saved") : PageResult.From(result.Error!);
     }
