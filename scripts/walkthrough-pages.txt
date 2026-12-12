@@ -42,5 +42,6 @@
 # the connections: JulOS is not connected here, so each says so (the list of rows comes from JulOS and is tested with JulOS in memory)
 /connections/new?kind=rdp
 /connections/new?kind=ssh
+/connections/new?kind=vnc
 /settings
 /settings/remote

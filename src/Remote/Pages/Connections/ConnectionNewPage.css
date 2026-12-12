@@ -1,0 +1,2 @@
+/* the groups of the kinds that are not chosen (set by ConnectionNewPage.js; without script they all show) */
+.kind-group[hidden] { display: none; }

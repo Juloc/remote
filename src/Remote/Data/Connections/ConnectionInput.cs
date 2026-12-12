@@ -51,6 +51,23 @@ public sealed record ConnectionInput(
         var share = rdp && DriveShare;
         var write = share && DriveWrite;
 
+        // A field of another kind is told as wrong, not dropped: the one form shows every field when it has no script (PAGE-01), so a value typed into a field of the other kind says what it was meant for
+        if (!rdp)
+        {
+            if (!string.IsNullOrWhiteSpace(Domain)) v.Fail("domain", Validator.NotValid);
+            if (DriveShare) v.Fail("driveShare", Validator.NotValid);
+            else if (DriveWrite) v.Fail("driveWrite", Validator.NotValid);
+            if (!string.IsNullOrEmpty(Layout) && Layout != ConnectionRules.DefaultLayout) v.Fail("layout", Validator.NotValid);
+        }
+        if (!ssh)
+        {
+            if (!string.IsNullOrWhiteSpace(WorkDir)) v.Fail("workDir", Validator.NotValid);
+            if (!string.IsNullOrWhiteSpace(Command)) v.Fail("command", Validator.NotValid);
+            if (KeepAlive) v.Fail("keepAlive", Validator.NotValid);
+            if (!string.IsNullOrEmpty(Program) && Program != "shell") v.Fail("program", Validator.NotValid);
+            if (!string.IsNullOrEmpty(Passphrase)) v.Fail("passphrase", Validator.NotValid);
+        }
+
         // SSH only: what starts (shell, Claude Code, Codex or an own command), where, and whether it lives on in tmux
         SshLaunch launch = SshLaunch.Shell;
         if (ssh)
