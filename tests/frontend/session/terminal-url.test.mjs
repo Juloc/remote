@@ -14,9 +14,9 @@ test('no address gives null', () => {
   assert.equal(findLastUrl([{ text: 'http://plain.example.com', wrapped: false }, { text: 'nothing', wrapped: false }]), null);
   assert.equal(findLastUrl([]), null);
 });
-test('the terminal menu has "Open address" between Search and the vault, at most 8 rows', () => {
+test('the terminal menu has "Open address" between Search and the vault, at most 9 rows', () => {
   const k = terminalMenuKeys({ vault: true });
   assert.ok(k.indexOf('openUrl') === k.indexOf('search') + 1 && k.indexOf('vault') === k.indexOf('openUrl') + 1);
   assert.ok(k.length <= MAX_MENU_ROWS);
-  assert.equal(k.length, 8);
+  assert.equal(k.length, 9);
 });

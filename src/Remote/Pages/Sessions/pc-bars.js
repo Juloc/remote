@@ -1,13 +1,14 @@
 /* =====================================================================
- * The bands of a computer (docs/PLAN-SESSION-UI.md, Version 2): the top row of 34 px (the connection menu, icon buttons with a tooltip, the message line, the info) and the taskbar below the picture (centred program icons, a line under a
- * running one, a longer line under the active one, a count for several windows, the window titles on hover, "+" for the program list). Built from the kit's classes like docs/mockups/session-ui.html; every text comes from the caller (t) and
- * everything the machine reports is set with textContent or as the src of an image (SEC-05).
+ * The bands of a computer (docs/PLAN-SESSION-UI.md, Version 3, decision 22): the top row of 34 px as in JulOS 0.37 - the connection menu, Keys, Combos, View, Windows (a picture with an agent), Sound (RDP), the clipboard, the message line and the info - and
+ * the taskbar below the picture (centred program icons, a line under a running one, a longer line under the active one, a count for several windows, the window titles on hover, "+" for the program list). What the menus hold is described in
+ * pc-menus.js and session-parts.js; this file draws them from the kit's classes. Every text comes from the caller (t) and everything the machine reports is set with textContent or as the src of an image (SEC-05).
+ * A menu closes on a pick and on Escape; nothing stays over the picture.
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { iconSrc, chipLetter } from './remote-apps.js';
-
-const KEYS = [['rs.js.cad', 'ctrl+alt+delete'], ['Win', 'win'], ['Esc', 'esc'], ['Tab', 'tab'], ['Alt+Tab', 'alt+tab'], ['rs.js.keyrows.l_ctrl_c', 'ctrl+c'], ['rs.js.keyrows.l_ctrl_v', 'ctrl+v']];
+import { bandMenus, connectionMenuKeys, keysMenuKeys } from './session-parts.js';
+import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
 
 /** A menu or list that opens under/over an anchor, one at a time; a tap outside, Escape or a choice closes it. */
 export function createPopups() {
@@ -22,6 +23,7 @@ export function createPopups() {
   };
 }
 
+const noFocus = (b) => b.addEventListener('pointerdown', (e) => e.preventDefault());
 const menuItem = (it, close) => {
   if (it.sep) return el('div', 'menu-sep');
   if (it.head) return el('div', 'menu-label', it.head);
@@ -30,78 +32,136 @@ const menuItem = (it, close) => {
   b.append(el('span', '', it.label));
   if (it.checked !== undefined) b.setAttribute('aria-checked', String(!!it.checked));
   if (it.disabled) b.disabled = true;
-  if (it.trail) b.append(it.trail);
-  b.addEventListener('pointerdown', (e) => e.preventDefault());
-  b.addEventListener('click', () => { close(); it.run(); });
+  const trail = it.value !== undefined ? it.value : it.trail;
+  if (trail !== undefined && trail !== null) b.append(trail instanceof Node ? trail : el('span', 'menu-value', String(trail)));
+  noFocus(b);
+  b.addEventListener('click', () => { if (!it.keep) close(); it.run(); });
   return b;
 };
 
 /**
  * @param {object} frame  buildSessionFrame()
- * @param {object} a      { t, info, name, vault, reconnect, fullscreen, end, chord, zoom: {step, fit, percent}, sound: {toggle, on}, clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)},
- *                          parts?: { keys, zoom, sound } (all true; a terminal passes false and has no keys panel, no picture zoom and no sound), extra?: [{ label, icon, run }] (rows of the menu after "Full screen") }
+ * @param {object} a      { t, kind ('rdp'|'vnc'|'ssh'), machine, info, name, vault, reconnect, fullscreen, back, end, openUrl? (terminal), rows (KeyRows: the hold keys, the combinations, the editor),
+ *                          view: { zoom: {percent(), fixed(), step, set, fit}, rows(): setting rows, perf: {on, toggle}, font: {smaller, larger, reset, search} }, sound: { rows() }, windows: { state(), refresh(), setMode, loadApps, launch, activate },
+ *                          clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
  */
 export function buildComputerBars(frame, a) {
   const t = a.t, pop = createPopups();
-  const parts = { keys: true, zoom: true, sound: true, ...(a.parts || {}) };
-  const wrap = (cls = '') => el('span', 'menu-wrap ' + cls);
-  const ibtn = (name, label, extra) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); b.addEventListener('pointerdown', (e) => e.preventDefault()); if (extra) extra(b); return b; };
+  const menus = bandMenus({ kind: a.kind, machine: a.machine });
+  const ibtn = (name, label, extra) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); noFocus(b); if (extra) extra(b); return b; };
   const sep = () => el('span', 'vsep');
 
-  // the connection: dot, name, menu
-  const cWrap = wrap(), cBtn = el('button', 'btn cbtn'); cBtn.type = 'button'; cBtn.setAttribute('aria-haspopup', 'menu'); cBtn.setAttribute('aria-expanded', 'false');
-  cBtn.append(a.info.dot, el('b', '', a.name), icon('down'));
-  const cMenu = el('div', 'menu'); cMenu.hidden = true; cMenu.setAttribute('role', 'menu');
-  const fillConn = () => {
-    const rows = a.settings ? a.settings.rows() : [];
-    const setRows = rows.map((r) => (r.kind === 'switch'
-      ? { label: r.label, trail: el('span', 'menu-value', t(r.on() ? 'rs.js.set_on' : 'rs.js.set_off')), checked: !!r.on(), run: r.toggle }
-      : { label: r.label, trail: el('span', 'menu-value', r.value), keep: true, run: () => fillChoice(r) }));
-    cMenu.replaceChildren(...[
-      { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
-      { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen, checked: undefined },
-      ...(a.extra || []),
-      ...setRows,
-      ...(a.vault ? [{ label: t('rs.js.vault_pw'), icon: 'key', run: a.vault }] : []),
-      { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
-    ].map((it) => menuItem(it, it.keep ? () => {} : pop.close)));
+  /**
+   * One menu of the band: a button (label and a small arrow) and the list under it. build() gives the items when it opens; "choice" and "lazy" items replace the list by their choices (the first row leads back), a pick closes it.
+   * custom() gives nodes that are put in as they are (the keys panel).
+   */
+  function dropdown({ label, build, custom, cls = '', before = null, start = null }) {
+    const wrap = el('span', 'menu-wrap ' + cls), btn = el('button', 'btn mbtn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+    if (before) btn.append(before);
+    btn.append(el('span', 'mlabel', label), icon('down'));
+    const menu = el('div', 'menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
+    const draw = (items) => menu.replaceChildren(...items.map((it) => {
+      if (it.zoom) return zoomRow(it.zoom);
+      if (it.choice || it.lazy) {
+        const open = async () => {
+          const list = it.choice ? it.choice.items : await it.lazy();
+          draw([{ label: '‹ ' + (it.choice ? it.choice.title : it.label), keep: true, run: home }, ...list]);
+        };
+        return menuItem({ ...it, keep: true, run: open }, pop.close);
+      }
+      return menuItem(it, pop.close);
+    }));
+    const home = () => draw(build());
+    noFocus(btn);
+    btn.addEventListener('click', async () => {
+      if (start) await start();
+      if (custom) menu.replaceChildren(...custom()); else home();
+      pop.toggle(menu, btn);
+    });
+    wrap.append(btn, menu);
+    return { wrap, btn, menu };
+  }
+  const zoomRow = (z) => {
+    const box = el('div', 'zoombox'), row = el('div', 'zoomrow'), pre = el('div', 'zpresets');
+    const mk = (cls, text, ic, run, dis, label) => { const b = el('button', 'btn sm ' + cls, ic ? '' : text); b.type = 'button'; if (ic) { b.append(icon(ic)); b.setAttribute('aria-label', label); } b.disabled = !!dis; noFocus(b); b.addEventListener('click', () => { pop.close(); run(); }); return b; };
+    row.append(mk('zstep', '', 'zoom-out', () => z.step('out'), z.stepsDisabled, t('rs.js.zoom_out')), el('output', 'zval', z.fixed ? '–' : z.percent + ' %'), mk('zstep', '', 'zoom-in', () => z.step('in'), z.stepsDisabled, t('rs.js.zoom_in')));
+    for (const p of z.presets) { const b = mk('zpre', p.pct + ' %', null, () => z.set(p.pct), p.disabled); b.setAttribute('aria-pressed', String(p.checked)); pre.append(b); }
+    box.append(row, pre); if (z.fixed) box.append(el('p', 'zhint', t('rs.js.zoom_fixed')));
+    return box;
   };
-  /** A setting with a few values: the menu shows the values (the first row leads back), a choice closes it. */
-  const fillChoice = (r) => cMenu.replaceChildren(...[
-    { label: '\u2039 ' + r.label, run: fillConn, keep: true },
-    ...r.items.map((it) => ({ label: it.label, checked: it.checked, run: it.run })),
-  ].map((it) => menuItem(it, it.keep ? () => {} : pop.close)));
-  cBtn.addEventListener('pointerdown', (e) => e.preventDefault());
-  cBtn.addEventListener('click', () => { fillConn(); pop.toggle(cMenu, cBtn); });
-  cWrap.append(cBtn, cMenu);
 
-  // the keys panel
-  const kWrap = wrap(), kBtn = ibtn('keyboard', t('rs.js.keys'));
-  kBtn.setAttribute('aria-haspopup', 'menu'); kBtn.setAttribute('aria-expanded', 'false');
-  const kMenu = el('div', 'menu kmenu'); kMenu.hidden = true;
-  const kpanel = el('div', 'kpanel'), fkeys = el('div', 'fkeys');
-  const kb = (label, chord) => { const b = el('button', 'btn sm', label); b.type = 'button'; b.addEventListener('pointerdown', (e) => e.preventDefault()); b.addEventListener('click', () => { a.chord(chord); }); return b; };
-  for (const [l, c] of KEYS) kpanel.append(kb(l.startsWith('rs.') ? t(l) : l, c));
-  for (let i = 1; i <= 12; i++) fkeys.append(kb('F' + i, 'f' + i));
-  kMenu.append(el('div', 'menu-label', t('rs.js.keys')), kpanel, el('div', 'menu-sep'), fkeys);
-  kBtn.addEventListener('click', () => pop.toggle(kMenu, kBtn));
-  kWrap.append(kBtn, kMenu);
+  // the connection: dot, name, menu
+  const conn = dropdown({
+    label: a.name, before: a.info.dot, cls: 'conn',
+    build: () => {
+      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault }).map((k) => [k, true]));
+      return [
+        has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
+        has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
+        has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
+        has.vault && { label: t('rs.js.vault_pw'), icon: 'key', run: a.vault },
+        has.back && { label: t('rs.js.back'), icon: 'logout', run: a.back },
+        has.disconnect && { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
+      ].filter(Boolean);
+    },
+  });
+  conn.btn.classList.replace('mbtn', 'cbtn'); conn.btn.querySelector('.mlabel').className = 'cname';
 
-  // zoom, sound, clipboard
-  const zOut = ibtn('zoom-out', t('rs.js.zoom_out')), zIn = ibtn('zoom-in', t('rs.js.zoom_in'));
-  const zBtn = el('button', 'btn zbtn'); zBtn.type = 'button'; zBtn.title = t('rs.js.zoom_fit'); zBtn.setAttribute('aria-label', t('rs.js.zoom_fit')); zBtn.addEventListener('pointerdown', (e) => e.preventDefault());
-  zOut.addEventListener('click', () => a.zoom.step('out')); zIn.addEventListener('click', () => a.zoom.step('in')); zBtn.addEventListener('click', () => a.zoom.fit());
-  const sBtn = ibtn('volume', t('rs.js.sound')); sBtn.addEventListener('click', () => a.sound.toggle());
+  // Keys: the keys of the kind, the hold keys with their state, the arrows, the F keys
+  const holdBtns = [];
+  const HOLD_NAME = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', super: 'Win' };
+  const keys = dropdown({
+    label: t('rs.js.keys'),
+    custom: () => {
+      const k = keysMenuKeys({ kind: a.kind }), panel = el('div', 'kpanel'), holds = el('div', 'kpanel holds'), nav = el('div', 'kpanel'), fk = el('div', 'fkeys');
+      const press = (label, chord, box) => { const b = el('button', 'btn sm', label); b.type = 'button'; noFocus(b); b.addEventListener('click', () => { pop.close(); a.rows.run({ type: 'chord', value: chord }); }); box.append(b); };
+      for (const [l, c] of k.keys) press(l, c, panel);
+      for (const [l, c] of k.nav) press(l, c, nav);
+      for (const [l, c] of k.fkeys) press(l, c, fk);
+      holdBtns.length = 0;
+      for (const m of k.holds) {
+        const b = el('button', 'btn sm hold'); b.type = 'button'; b.dataset.mod = m; noFocus(b);
+        b.addEventListener('click', () => { a.rows.run({ type: 'mod', value: m }); paintHolds(); });          // a hold key keeps the menu open: a second quick tap locks it
+        holds.append(b); holdBtns.push(b);
+      }
+      paintHolds();
+      return [el('div', 'menu-label', t('rs.js.keys')), panel, el('div', 'menu-label', t('rs.js.hold_label')), holds, el('div', 'menu-sep'), nav, el('div', 'menu-sep'), fk];
+    },
+  });
+  keys.menu.classList.add('kmenu');
+  function paintHolds() {
+    for (const b of holdBtns) {
+      const st = a.rows.sticky.get(b.dataset.mod);
+      b.className = 'btn sm hold' + (st === 'lock' ? ' lock' : st === 'once' ? ' once' : ''); b.setAttribute('aria-pressed', String(st !== 'off'));
+      b.replaceChildren(document.createTextNode(HOLD_NAME[b.dataset.mod] || b.dataset.mod), ...(st === 'off' ? [] : [el('small', '', t(st === 'lock' ? 'rs.js.hold_locked' : 'rs.js.hold_once'))]));
+    }
+    keys.btn.classList.toggle('held', a.rows.sticky.any());
+  }
+  a.rows.onPaint = paintHolds;
+
+  // Combos: the saved ones of the phone's key store, New, Edit, Reset
+  const combos = dropdown({
+    label: t('rs.js.combos'),
+    build: () => comboMenuItems({ t, combos: a.rows.combos(), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i), reset: () => a.rows.resetAll() }),
+  });
+
+  // View, Windows, Sound
+  const view = dropdown({
+    label: t('rs.js.view'),
+    build: () => viewItems({ kind: a.kind, t, zoom: a.kind === 'ssh' ? null : { percent: a.view.zoom.percent(), fixed: a.view.zoom.fixed(), step: a.view.zoom.step, set: a.view.zoom.set, fit: a.view.zoom.fit }, rows: a.view.rows ? a.view.rows() : [], perf: a.view.perf, font: a.view.font }),
+  });
+  const windows = menus.includes('windows') ? dropdown({
+    label: t('rs.js.m_windows'), cls: 'right', start: () => Promise.race([a.windows.refresh(), new Promise((r) => setTimeout(r, 700))]),
+    build: () => windowsItems({ t, state: a.windows.state(), setMode: a.windows.setMode, loadApps: a.windows.loadApps, launch: a.windows.launch, activate: a.windows.activate }),
+  }) : null;
+  const sound = menus.includes('sound') ? dropdown({ label: t('rs.js.sound'), cls: 'right', build: () => soundItems({ t, rows: a.sound.rows() }) }) : null;
+
   const clBtn = ibtn('clip', t('rs.js.clipboard'), (b) => { b.dataset.sheetToggle = '1'; b.setAttribute('aria-expanded', 'false'); });
   clBtn.addEventListener('click', () => { pop.close(); a.clip.toggle(clBtn); });
 
   const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
   const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  const lead = [cWrap, sep()];
-  if (parts.keys) lead.push(kWrap, sep());
-  if (parts.zoom) lead.push(zOut, zBtn, zIn, sep());
-  if (parts.sound) lead.push(sBtn);
-  frame.top.append(...lead, clBtn, msgwrap, a.info.node, a.info.bars, vaultAnchor);
+  frame.top.append(conn.wrap, sep(), keys.wrap, combos.wrap, view.wrap, ...(windows ? [windows.wrap] : []), ...(sound ? [sound.wrap] : []), sep(), clBtn, msgwrap, a.info.node, a.info.bars, vaultAnchor);
 
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
@@ -148,12 +208,8 @@ export function buildComputerBars(frame, a) {
   }
   return {
     pop, vaultAnchor, renderWindows, showList,
-    /** The state of the buttons: percent of the zoom, sound on/off, the dot. */
-    refresh({ percent, soundOn, soundOk }) {
-      if (!parts.zoom || !parts.sound) return;
-      if (zBtn.textContent !== percent + ' %') zBtn.textContent = percent + ' %';
-      sBtn.setAttribute('aria-pressed', String(!!soundOn)); sBtn.title = sBtn.ariaLabel = soundOn ? t('rs.js.sound_off') : t('rs.js.sound_on'); sBtn.disabled = soundOk === false;
-    },
+    /** Nothing to refresh by the second: the menus read their values when they open. */
+    refresh() {},
     setClipOpen(on) { clBtn.setAttribute('aria-expanded', String(!!on)); },
     clipAnchor: clBtn,
   };

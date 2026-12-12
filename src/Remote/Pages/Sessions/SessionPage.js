@@ -8,7 +8,10 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, loadQuality, saveQuality } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality } from './sizegate.js';
+import { StatusBar } from './statusbar.js';
+import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
+import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
 import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
 import { createAgentBar } from './agent-bar.js';
 import { panelFromWorkarea } from './remote-apps.js';
@@ -58,7 +61,7 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', reconnecting = false, reconnectedAt = 0;
-  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: () => textFieldTapped(), say: (text) => note(text) });
+  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
   const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   let cursor = { ibeam: false }, stopWatch = null;
 
@@ -67,7 +70,20 @@ function RemoteSession(rootEl) {
   k = loadK(localStorage, spec.id, defaultK({ fine: fine(), wide: fine() }));      // remote pixels per screen pixel, kept per connection
   quality = loadQuality(localStorage, spec.id, normalizeQuality);
   // the size to ask for: the stage (layout size) x devicePixelRatio x k; a fixed resolution is exactly that, after every change of the window
-  const stageSize = () => { const f = fixed || parseSize(spec.resolution); return f || vmSize(remoteSize({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, dpr: devicePixelRatio || 1, k }), cutTb); };
+  const stageSize = () => { const f = fixed || parseSize(spec.resolution); const st = stageDims(); return f || vmSize(remoteSize({ stage: st, dpr: devicePixelRatio || 1, k }), cutTb); };
+  /* the on-screen keyboard of a phone (kbpan.js, as in JulOS 0.37): "pan" keeps the picture's size while the keyboard covers part of the stage and moves the picture so that the tapped place stays in view; "follow" lets the machine's resolution follow the smaller stage */
+  const stageBase = new StageBase();
+  let kbMode = normalizeKbMode((() => { try { return localStorage.getItem('rs.kbmode'); } catch { return null; } })()), panOff = 0, focusY = null;
+  const kbOpen = () => document.activeElement === kbInput;
+  const stageDims = () => { const cur = { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }; if (!coarse) return cur; stageBase.note(cur.w, cur.h, { kbOpen: kbOpen() }); return effectiveStage(kbMode, kbOpen(), cur, stageBase.size()); };
+  function applyPan() {
+    if (!coarse || !display) return;
+    const dims = stageDims(), viewH = frame.stage.offsetHeight;
+    panOff = kbMode === 'pan' && kbOpen() ? panOffset({ contentH: dims.h, viewH, focusY, current: panOff }) : 0;
+    frame.view.style.translate = panOff ? '0 ' + (-panOff) + 'px' : '';
+  }
+  let kbTimer = 0;
+  const kbChanged = () => { clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
@@ -81,7 +97,13 @@ function RemoteSession(rootEl) {
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn }, settings: { rows: () => settingRows() } };
+  const common = { t, kind: spec.kind, machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const toConnections = () => { location.href = '/connections'; };
+  /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
+  const perfStore = 'rs.perfline';
+  let perfOn = (() => { try { return localStorage.getItem(perfStore) === '1'; } catch { return false; } })();
+  const statusbar = new StatusBar(frame.perf); statusbar.show(perfOn);
+  const setPerfLine = (on) => { perfOn = !!on; try { localStorage.setItem(perfStore, perfOn ? '1' : '0'); } catch { /* this page only */ } statusbar.show(perfOn); frame.syncBand(); };
 
   /* the keys of a phone: the bottom row and the grid (key-rows.js). A computer has its keys panel in the top row; the rows still hold the hold keys' state. */
   const rows = new KeyRows({
@@ -103,7 +125,12 @@ function RemoteSession(rootEl) {
   const taskbar = agentBar.taskbar;
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows, taskbar })
-    : buildComputerBars(frame, { ...common, name: spec.name, chord, zoom: { ...zoom, percent: () => zoomPercent(k) }, clip: { toggle: () => toggleClip() }, taskbar });
+    : buildComputerBars(frame, {
+      ...common, name: spec.name, rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
+      view: { zoom: { percent: () => zoomPercent(k), fixed: () => !!(fixed || spec.resolution), step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
+      sound: { rows: () => settingRows() },
+      windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
+    });
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
   function syncPanelCut(st) {
     const next = !coarse && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
@@ -150,7 +177,6 @@ function RemoteSession(rootEl) {
     const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: coarse }));
     info.tick(now);
-    if (ui.refresh) ui.refresh({ percent: zoomPercent(k), soundOn: soundOn(), soundOk: !client || !client.audio || client.audio.supported !== false });
   }
   setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
 
@@ -164,6 +190,17 @@ function RemoteSession(rootEl) {
   function sendClip(text) {
     const r = client ? client.sendClipboardText(text) : 'offline';
     note(t('rs.js.clip_' + r));
+  }
+  /** The volume of the sound output (percent of the list, kept on this device): the gain of the audio output. */
+  function setVolume(pct) {
+    saveVolume(localStorage, pct);
+    if (client) client.audio.setVolume(volumeToGain(pct));
+    note(t('rs.js.volume_pct', { n: pct }), 1500);
+  }
+  async function toggleMic() {
+    if (!client || !client.audio) return;
+    const a = client.audio;
+    try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed')); }
   }
   async function toggleSound() {
     if (!client) return;
@@ -192,8 +229,12 @@ function RemoteSession(rootEl) {
     spec.resolution = value; fixedAsked = false; fit();
     if (client && client.connected) pushSize(true);
   }
+  function setKbMode(m) {
+    kbMode = normalizeKbMode(m); try { localStorage.setItem('rs.kbmode', kbMode); } catch { /* this page only */ }
+    note(kbMode === 'pan' ? t('rs.js.kb_pan_note') : t('rs.js.kb_follow_note'), 2200); kbChanged();
+  }
   function setQuality(id) {
-    quality = normalizeQuality(id); saveQuality(localStorage, spec.id, quality);
+    quality = normalizeQuality(id); saveQuality(localStorage, spec.id, quality); statusbar.setQuality(quality);
     if (client) client.setQuality(quality);
     note(t('rs.js.set_saved'), 1200);
   }
@@ -204,11 +245,21 @@ function RemoteSession(rootEl) {
   function settingRows() {
     const has = settingsOf(spec.kind), rows = [];
     const onOff = (v) => t(v ? 'rs.js.set_on' : 'rs.js.set_off');
-    if (has.sound) rows.push({ kind: 'switch', label: t('rs.js.sound'), on: () => soundOn(), toggle: () => toggleSound() });
-    if (has.performance) rows.push({ kind: 'switch', label: t('rs.js.set_perf'), on: () => !!stored.performance, toggle: () => keepSetting('performance', !stored.performance) });
+    if (has.sound) rows.push({ id: 'sound', kind: 'switch', label: t('rs.js.sound'), on: () => soundOn(), toggle: () => toggleSound() });
+    if (has.sound) { const v = loadVolume(localStorage); rows.push({ id: 'volume', kind: 'choice', label: t('rs.js.volume'), value: t('rs.js.volume_pct', { n: v }), items: VOLUMES.map((p) => ({ label: t('rs.js.volume_pct', { n: p }), checked: p === v, run: () => setVolume(p) })) }); }
+    // the microphone: the engine sends it (stream-audio.js startMic), so the Sound menu offers it where the browser can record
+    if (has.sound && client && client.audio && client.audio.micSupported) rows.push({ id: 'mic', kind: 'switch', label: t('rs.js.mic'), on: () => !!(client && client.audio.micOn), toggle: () => toggleMic() });
+    if (has.performance) rows.push({ id: 'performance', kind: 'switch', label: t('rs.js.set_perf'), on: () => !!stored.performance, toggle: () => keepSetting('performance', !stored.performance) });
     const resName = (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window'));
-    if (has.resolution) rows.push({ kind: 'choice', label: t('rs.js.set_res'), value: resName(stored.resolution), items: resolutionEntries(stored.resolution, resName).map((e) => ({ label: e.label, checked: e.checked, run: () => setResolution(e.value) })) });
-    if (has.frameRate) rows.push({ kind: 'choice', label: t('rs.js.set_quality'), value: QUALITIES.find((q) => q.id === quality)?.label || '', items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
+    if (has.resolution) rows.push({ id: 'resolution', kind: 'choice', label: t('rs.js.set_res'), value: resName(stored.resolution), items: resolutionEntries(stored.resolution, resName).map((e) => ({ label: e.label, checked: e.checked, run: () => setResolution(e.value) })) });
+    if (has.frameRate) rows.push({ id: 'frameRate', kind: 'choice', label: t('rs.js.set_quality'), value: QUALITIES.find((q) => q.id === quality)?.label || '', items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
+    if (coarse) {
+      // the touch control and the keyboard of a phone (the sheet; the settings dialog is touch-settings.js)
+      const tm = touchModeRow(touch.config().mode, t);
+      rows.push({ id: 'touchMode', kind: 'choice', label: t('rs.js.touch_mode'), value: tm.value, items: tm.items.map((m) => ({ label: m.label, checked: m.checked, run: () => { touch.setConfig({ mode: m.id }); note(t('rs.js.set_saved'), 1200); } })) });
+      rows.push({ id: 'touchSettings', kind: 'action', label: t('rs.js.touch_settings'), run: () => touch.openSettings() });
+      rows.push({ id: 'keyboardFollows', kind: 'choice', label: t('rs.js.kb_follows'), value: kbModeLabel(kbMode), items: KB_MODES.map((m) => ({ label: kbModeLabel(m), checked: m === kbMode, run: () => setKbMode(m) })) });
+    }
     return rows;
   }
   /** A short note goes to the message line of the top band (nothing lies over the picture). */
@@ -224,6 +275,7 @@ function RemoteSession(rootEl) {
     for (const ch of r.add) tap(charKeysym(ch));
     if (r.reset) { kbInput.value = ''; kbSync.clear(); }
   });
+  kbInput.addEventListener('focus', kbChanged); kbInput.addEventListener('blur', kbChanged);
   kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
   /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
   function textFieldTapped() {
@@ -264,10 +316,11 @@ function RemoteSession(rootEl) {
     if (!display) return;
     const w = display.getWidth(), h = display.getHeight(); if (!w || !h) return;
     // the layout size, not the box on the screen: a transform reports no size event and the box of a scaled stage would be too small
-    const f = fitPicture({ stage: { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }, pic: { w, h }, dpr: devicePixelRatio || 1, fixed: !!(fixed || spec.resolution), tb: cutTb });
+    const f = fitPicture({ stage: stageDims(), pic: { w, h }, dpr: devicePixelRatio || 1, fixed: !!(fixed || spec.resolution), tb: cutTb });
     scale = f.scale;
     display.scale(scale);
     touch.fitted(f.x, f.y);
+    applyPan();
   }
   /** The zoom of the machine's display: another k asks for another resolution (a fixed resolution has none), kept per connection. */
   function setK(v) {
@@ -330,7 +383,7 @@ function RemoteSession(rootEl) {
     display.showCursor(true);          // the pointer of the remote machine is drawn by the page: the browser's own one is hidden over the picture
     display.oncursor = (canvas, hx, hy) => { cursor = cursorInfo(canvas, hx, hy); };
     display.onfirstframe = () => { if (client === c) { frameSeen = true; scheduleSize(0); } };
-    c.quality = quality;
+    c.quality = quality; statusbar.attach(c); statusbar.setQuality(quality);
     if (display.getElement().parentNode !== frame.view) frame.view.append(display.getElement());
     display.onresize = () => fit();
     if (!mouse) {
@@ -347,7 +400,7 @@ function RemoteSession(rootEl) {
     c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());

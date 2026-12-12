@@ -31,13 +31,13 @@ export function buildSessionFrame(root, { phone }) {
   const top = el('header', 'rs-top ' + (phone ? 'phtop' : 'pcrow')), bot = el('footer', 'rs-bot ' + (phone ? 'phbot' : 'pcbot'));
   const stage = el('div', 'rs-stage'); stage.tabIndex = 0;
   const view = el('div', 'rs-view'), overlay = el('div', 'rs-overlay'); overlay.hidden = true; overlay.setAttribute('role', 'status');
-  const sheets = el('div', 'rs-sheets');
-  root.replaceChildren(top, stage, bot, sheets);
+  const sheets = el('div', 'rs-sheets'), perf = el('div', 'rs-perf'); perf.hidden = true;       // the performance line (statusbar.js), a thin row under the picture
+  root.replaceChildren(top, stage, perf, bot, sheets);
   stage.append(view, overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const msg = createMsgLine();
   const api = {
-    top, bot, stage, view, overlay, sheets, msg, phone,
+    top, bot, stage, view, overlay, sheets, perf, msg, phone,
     /** A message with buttons in the stage (only when there is no picture to show, or a question that needs an answer). */
     message(text, buttons = [], busy = false) {
       overlay.replaceChildren();

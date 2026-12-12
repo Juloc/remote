@@ -471,6 +471,7 @@ export class TerminalView {
 
   /** Schriftgroesse (Zoom der Leiste, Zwei-Finger-Geste): Schritte in Punkten. */
   zoom(delta) { this.setFontSize(this.fontSize + delta); }
+  resetFont() { this.setFontSize(DEFAULT_FONT); }
   setFontSize(px) {
     px = clamp(Math.round(px), 8, 30);
     if (px === this.fontSize || !this.term) return;
