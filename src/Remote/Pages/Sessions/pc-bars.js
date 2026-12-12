@@ -50,14 +50,24 @@ export function buildComputerBars(frame, a) {
   const cWrap = wrap(), cBtn = el('button', 'btn cbtn'); cBtn.type = 'button'; cBtn.setAttribute('aria-haspopup', 'menu'); cBtn.setAttribute('aria-expanded', 'false');
   cBtn.append(a.info.dot, el('b', '', a.name), icon('down'));
   const cMenu = el('div', 'menu'); cMenu.hidden = true; cMenu.setAttribute('role', 'menu');
-  const fillConn = () => cMenu.replaceChildren(...[
-    { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
-    { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen, checked: undefined },
-    ...(a.vault ? [{ label: t('rs.js.vault_pw'), icon: 'key', run: a.vault }] : []),
-    ...(a.settings ? a.settings.sections().flatMap((g) => [{ sep: true }, { head: g.head }, ...g.items]) : []),      // what the session sets: kept per connection or per device (decision 19)
-    { sep: true },
-    { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
-  ].map((it) => menuItem(it, pop.close)));
+  const fillConn = () => {
+    const rows = a.settings ? a.settings.rows() : [];
+    const setRows = rows.map((r) => (r.kind === 'switch'
+      ? { label: r.label, trail: el('span', 'menu-value', t(r.on() ? 'rs.js.set_on' : 'rs.js.set_off')), checked: !!r.on(), run: r.toggle }
+      : { label: r.label, trail: el('span', 'menu-value', r.value), keep: true, run: () => fillChoice(r) }));
+    cMenu.replaceChildren(...[
+      { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
+      { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen, checked: undefined },
+      ...setRows,
+      ...(a.vault ? [{ label: t('rs.js.vault_pw'), icon: 'key', run: a.vault }] : []),
+      { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
+    ].map((it) => menuItem(it, it.keep ? () => {} : pop.close)));
+  };
+  /** A setting with a few values: the menu shows the values (the first row leads back), a choice closes it. */
+  const fillChoice = (r) => cMenu.replaceChildren(...[
+    { label: '\u2039 ' + r.label, run: fillConn, keep: true },
+    ...r.items.map((it) => ({ label: it.label, checked: it.checked, run: it.run })),
+  ].map((it) => menuItem(it, it.keep ? () => {} : pop.close)));
   cBtn.addEventListener('pointerdown', (e) => e.preventDefault());
   cBtn.addEventListener('click', () => { fillConn(); pop.toggle(cMenu, cBtn); });
   cWrap.append(cBtn, cMenu);

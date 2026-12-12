@@ -82,7 +82,7 @@ function RemoteSession(rootEl) {
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn }, settings: { sections: () => settingSections() } };
+  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), sound: { toggle: () => toggleSound(), on: soundOn }, settings: { rows: () => settingRows() } };
 
   /* the keys of a phone: the bottom row and the grid (key-rows.js). A computer has its keys panel in the top row; the rows still hold the hold keys' state. */
   const rows = new KeyRows({
@@ -229,20 +229,19 @@ function RemoteSession(rootEl) {
     if (client) client.setQuality(quality);
     note(t('rs.js.set_saved'), 1200);
   }
-  /** The groups the menu shows under the connection's own entries: [{ head, items: [{ label, checked, run }] }]. */
-  function settingSections() {
-    const has = settingsOf(spec.kind), out = [];
-    if (has.performance || has.resolution) {
-      const items = [];
-      if (has.performance) items.push({ label: t('rs.js.set_perf'), checked: !!stored.performance, run: () => keepSetting('performance', !stored.performance) });
-      if (has.resolution) {
-        for (const e of resolutionEntries(stored.resolution, (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window')))) items.push({ label: t('rs.js.set_res') + ': ' + e.label, checked: e.checked, run: () => setResolution(e.value) });
-      }
-      if (reconnectPending) items.push({ label: t('rs.js.set_reconnect_now'), run: () => reconnect() });
-      out.push({ head: t('rs.js.set_head'), items });
-    }
-    if (has.frameRate) out.push({ head: t('rs.js.set_device') + ': ' + t('rs.js.set_quality'), items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
-    return out;
+  /**
+   * The rows of the menu that are settings (at most four, no labels between): { kind: 'switch', label, on, toggle } or { kind: 'choice', label, value, items: [{ label, checked, run }] }.
+   * Sound and speed are switches; resolution and frame rate show their value and open a small list of their choices.
+   */
+  function settingRows() {
+    const has = settingsOf(spec.kind), rows = [];
+    const onOff = (v) => t(v ? 'rs.js.set_on' : 'rs.js.set_off');
+    if (has.sound) rows.push({ kind: 'switch', label: t('rs.js.sound'), on: () => soundOn(), toggle: () => toggleSound() });
+    if (has.performance) rows.push({ kind: 'switch', label: t('rs.js.set_perf'), on: () => !!stored.performance, toggle: () => keepSetting('performance', !stored.performance) });
+    const resName = (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window'));
+    if (has.resolution) rows.push({ kind: 'choice', label: t('rs.js.set_res'), value: resName(stored.resolution), items: resolutionEntries(stored.resolution, resName).map((e) => ({ label: e.label, checked: e.checked, run: () => setResolution(e.value) })) });
+    if (has.frameRate) rows.push({ kind: 'choice', label: t('rs.js.set_quality'), value: QUALITIES.find((q) => q.id === quality)?.label || '', items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
+    return rows;
   }
   /** A short note goes to the message line of the top band (nothing lies over the picture). */
   function note(text, ms) { frame.msg.say(text, ms); }
