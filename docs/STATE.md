@@ -1,5 +1,7 @@
 # State (hand-over)
 
+
+- ut-pages (12 Dec): connection pages fixed for user-test faults 1, 2, 7, 8, 9: the list name leads to `/connections/{id}`, "new for this machine" is a main row action; a failed save of a new connection keeps kind, machine and values (form posts to `?kind=`); kind choice is a stacked row list; the form is in cards (Connection, Sign-in, Screen and sound / Terminal, Notes); shorter switch texts on `/settings/remote`. Test: `ConnectionNewPageTests`.
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
 ## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
