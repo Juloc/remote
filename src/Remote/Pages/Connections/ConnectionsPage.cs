@@ -29,6 +29,9 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     /// <summary>The columns of the list by folder: the machine (or the address) is what stands in the second line of a row.</summary>
     private static readonly Column<ConnectionRow>[] FolderColumns = [Columns[0], Columns[1], new("rs.col.machine", static (ref Html h, ConnectionRow r) => h.Text(r.MachineName ?? Target(r))) { From = ColumnFrom.M }, Columns[3]];
 
+    /// <summary>Quick connect: a session to a typed target without saving it.</summary>
+    private static LinkButton Quick => new("/connections/quick", "rs.quick", ButtonKind.Quiet) { IconName = "play" };
+
     private static string Target(ConnectionRow r) => r.Connection.Address.Length > 0 ? r.Connection.Address + ":" + r.Connection.Port : r.MachineName ?? "";
 
     public override async ValueTask Load(PageContext c)
@@ -96,11 +99,12 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         if (shown.Count == 0 && groups.Count == 0)
         {
             page.Add(_query.Length > 0 ? new EmptyState(Ic.Search, "rs.none.title", "rs.none.text") : new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
+            if (_query.Length == 0) page.Add(new El(Tag.Div, Quick).Class("form-actions"));
             return;
         }
         if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
         if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions, RowMenu = DeleteMenu }));
-        page.Add(new ActionBar(null, null, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 
     /// <summary>The list by folder: one group per folder (A to Z), the connections without one last; the machines that have no connection yet stay below, each with its "New" link.</summary>
@@ -116,7 +120,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), FolderColumns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
         if (free.Count > 0)
             page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>([.. free.Select(m => { var agent = m.Agent?.Online; return new TableGroup<ConnectionRow>(m.Name, []) { Count = 0, Actions = (ref Html h) => MachineHead(ref h, m.Id, agent) }; })]), FolderColumns, "rs.empty.title") { LabelKey = "rs.machines_free" });
-        page.Add(new ActionBar(null, null, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 
     /// <summary>The right of a machine's head: whether its agent is connected, and the link that adds a connection to it.</summary>
