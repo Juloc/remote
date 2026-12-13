@@ -26,6 +26,36 @@ internal static class ConnectionForm
         return posted.Length > 0 ? posted : Kind(query).Length > 0 ? Kind(query) : ConnectionKinds.Rdp;
     }
 
+    /// <summary>The folder: the typed text, else the existing folder picked from the list (the pick works without script; script copies it into the field).</summary>
+    public static string? FolderOf(FormData form) => form.Get("folder").Trim().Length > 0 ? form.Get("folder") : null;
+
+    /// <summary>The folders in use, once each, in the order the list shows them: the suggestions of the folder field.</summary>
+    public static IReadOnlyList<string> FoldersOf(IEnumerable<ConnectionRow> rows) =>
+        [.. rows.Select(r => r.Connection.Folder).Where(f => f.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>The position: empty is none; a text that is not a number is told as wrong (0 fails the range check of the input).</summary>
+    public static int? PositionOf(FormData form) => form.Get("position").Trim() is { Length: > 0 } text ? (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0) : null;
+
+    /// <summary>The programs a terminal connection can be made for in one step (the menu entries "New Claude connection" and "New Codex connection").</summary>
+    public static readonly string[] QuickPrograms = ["claude", "codex"];
+
+    /// <summary>
+    /// The new connection that "New Claude connection" / "New Codex connection" starts from a terminal connection: the same machine, address, port, user, working folder and folder, the program, the name "name · Claude", and none of the login (the person types
+    /// one or ticks "ask each time"), none of the trust and none of the place. Null when the source is no terminal or the program is not one of <see cref="QuickPrograms"/>.
+    /// </summary>
+    public static Connection? Prefill(Connection source, string? program)
+    {
+        if (source.Kind != ConnectionKinds.Ssh || program is null || !QuickPrograms.Contains(program)) return null;
+        var word = program == "claude" ? "Claude" : "Codex";
+        var suffix = " \u00b7 " + word;
+        var name = (source.Name.Length + suffix.Length > ConnectionRules.MaxName ? source.Name[..(ConnectionRules.MaxName - suffix.Length)] : source.Name) + suffix;
+        return source with
+        {
+            Id = Guid.Empty, Name = name, Program = program, Command = "", Icon = "bot", Position = null, Notes = "", VaultItem = null,
+            AskEachTime = false, HasPassword = false, HasKey = false, HostKey = null, CertFingerprint = null,
+        };
+    }
+
     public static Guid? HostOf(FormData form) => Guid.TryParse(form.Get("host"), out var host) ? host : null;
 
     /// <summary>The form posted back as the service takes it. Text fields arrive trimmed by the validator; a checkbox is "1" or absent.</summary>
@@ -42,15 +72,16 @@ internal static class ConnectionForm
         return new ConnectionInput(id, version, form.Get("name"), form.Get("kind"), Guid.TryParse(form.Get("host"), out var host) ? host : null, Opt("address"), port, Opt("user"), Opt("domain"), Opt("notes"),
             Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
-            form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1");
+            form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1",
+            Folder: FolderOf(form), Icon: Opt("icon"), Position: PositionOf(form));
     }
 
     /// <summary>
     /// The form of the page. <paramref name="row"/> is the stored connection (a change: its kind, only its groups) or null (a new one: the kind is the first field and every group is written, the script shows the chosen kind's).
     /// </summary>
-    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state)
+    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null, Connection? prefill = null)
     {
-        var c = row?.Connection;
+        var c = row?.Connection ?? prefill;
         var isNew = row is null;
         bool Has(string k) => isNew || kind == k;
         // the groups: where (with the kind, when new), the login, then one group for each kind that is shown, the notes
@@ -68,6 +99,8 @@ internal static class ConnectionForm
             if (host is { } known && machines.All(m => m.Id != known)) choices.Add(new Choice(known.ToString(), "rs.f.machine_gone"));
             where.Add(new FormSelect("host", "rs.f.machine", state, [.. choices], host?.ToString() ?? "").Hint("rs.f.machine_hint"));
         }
+        // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 733)
+        where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off").Suggestions(folders ?? []));
         where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint("rs.f.address_hint").Raw().Hints("off"));
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
@@ -115,6 +148,8 @@ internal static class ConnectionForm
                 new FormControl("privateKey", "rs.f.key", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxKey).NoEcho().Hint(c?.HasKey == true ? "rs.f.secret_kept" : "rs.f.key_hint"),
                 new FormControl("passphrase", "rs.f.passphrase", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password"))));
         }
+        fields.Add(new Card("rs.g.icon", new MarkChoice(state, ConnectionRules.Icons, icon: c?.Icon ?? "").SymbolsOnly("icon", "rs.f.icon").NoneShows(ConnectionKinds.IconOf(isNew ? kind : c?.Kind ?? kind)),
+            new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint")));
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
         fields.Add(new El(Tag.Div, new LinkButton("/connections", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions"));
         return new Form(action, [.. fields]) { Id = isNew ? "conn-new" : null };

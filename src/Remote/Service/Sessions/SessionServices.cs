@@ -31,6 +31,7 @@ public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPla
         // the number of open sessions of the person is a limit of the app (the registry holds the real one when the socket opens); asking here tells the page at once and with a text
         var slot = SessionRegistry.SlotOf(c.UserId, stored.Value.Connection.Id, c.In.Sid);
         if (!registry.CanOpen(c.UserId, slot)) return new Error(ErrorKind.TooMany, SessionPlanner.TooManyOpen, "Too many sessions are open.", RetryAfter: 5);
+        // The one path to a target, for a saved and a quick connection alike (both come out of book.OpenAsync): a guard of the target (decision 24, from the base) belongs here, before the plan, and covers both.
         return planner.Plan(c.Caller, c.Client, stored.Value, host.Value, c.In, limits);
     }
 }
