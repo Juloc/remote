@@ -29,6 +29,9 @@ internal sealed class FakeRdpServer : IDisposable
     /// <summary>Played on the TLS stream once the Client Info has come (after the licence message, which is sent first).</summary>
     public Func<Stream, Task>? Script { get; init; }
 
+    /// <summary>The fingerprint of the certificate this server shows ("SHA256:AB:...").</summary>
+    public string Fingerprint => Remote.Integrations.Display.CertificateFingerprint.Of(_certificate);
+
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
     /// <summary>The payload of the Client Info message the client sent.</summary>

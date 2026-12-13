@@ -65,7 +65,7 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
         var rdp = new RdpOptions
         {
             Host = host, Port = c.Port, UserName = user, Password = password, Width = w & ~1, Height = h,
-            Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.Decision is CertificateDecision.Known or CertificateDecision.AcceptedChange, Sound = c.Sound, PreferSpeed = c.Performance,
+            Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.WasKnown, Sound = c.Sound, PreferSpeed = c.Performance,
         };
         // a drive only when the connection asks for it and the installation has a folder for it (the setting names the root; the session gets only the person's own subfolder of it, decision 25)
         var drive = c.DriveShare ? limits.Drive.For(userId.ToString("D"), c.DriveWrite) : null;
