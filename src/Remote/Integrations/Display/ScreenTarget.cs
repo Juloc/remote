@@ -50,4 +50,5 @@ public sealed class ScreenTickets(TimeProvider time) : Tickets<ScreenTarget>(tim
 }
 
 /// <summary>Einmal-Tickets fuer Downloads aus der Zwischenablage (der Browser holt sie mit GET /api/remote/clip/Ticket ab; siehe <see cref="ClipDownload"/>).</summary>
-public sealed class ClipDownloads(TimeProvider time) : Tickets<ClipDownload>(time);
+/// <summary>The tickets of prepared clipboard downloads; one nobody collected is abandoned when its ticket goes, so the bridge is free again (review doors 3).</summary>
+public sealed class ClipDownloads(TimeProvider time) : Tickets<ClipDownload>(time, d => d.Abandon());

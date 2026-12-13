@@ -272,7 +272,7 @@ public sealed class ClipboardTransferTests
         using var relay = new ScreenRelay(Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenRelay>.Instance, time: clock);
         bridge.RequestFile(batch, "a.txt");
         var (_, waiting) = Assert.Single(log.Downloads);
-        relay.TrackDownload(waiting);
+        Assert.NotNull(relay.Downloads.Create(Guid.NewGuid(), waiting));
 
         bridge.RequestFile(batch, "a.txt");                                       // the bridge holds one download at a time
         Assert.Equal("Es läuft schon ein Download.", log.States[^1].Text);

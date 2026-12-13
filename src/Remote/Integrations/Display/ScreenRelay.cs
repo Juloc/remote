@@ -53,48 +53,10 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     private readonly Lock _keptGate = new();
 
     /// <summary>Die vorbereiteten Downloads aus der Zwischenablage der fernen Rechner, die der Browser noch abholen kann (30 s, einmal, nur der Benutzer der Sitzung).</summary>
-    public ClipDownloads Downloads { get; } = new(TimeProvider.System);
+    public ClipDownloads Downloads { get; } = new(time ?? TimeProvider.System);
 
-    private readonly List<(ClipDownload Download, DateTimeOffset Due)> _issued = [];
-    private readonly Lock _issuedGate = new();
-
-    /// <summary>Ein Download hat sein Ticket bekommen: merken, bis das Ticket ablaeuft, damit ein nicht abgeholter freigegeben wird (<see cref="SweepDownloads"/>).</summary>
-    internal void TrackDownload(ClipDownload download)
-    {
-        lock (_issuedGate)
-        {
-            _issued.Add((download, _time.GetUtcNow() + ClipDownloads.Lifetime));
-        }
-    }
-
-    /// <summary>
-    /// Raeumt die Download-Tickets auf (jede 15 s vom <c>TicketSweepWorker</c>): ein Ticket, das der Browser nicht abgeholt hat, wird aus dem Speicher genommen, und sein
-    /// Download wird geschlossen, damit die Zwischenablage-Bruecke wieder frei ist (sonst haengt er bis zum naechsten Download irgendeiner Person und 45 s an der Bruecke).
-    /// Ein abgeholter (gestarteter) Download bleibt unberuehrt. Gibt zurueck, wie viele geschlossen wurden.
-    /// </summary>
-    public int SweepDownloads()
-    {
-        Downloads.Sweep();
-        List<ClipDownload> due;
-        var now = _time.GetUtcNow();
-        lock (_issuedGate)
-        {
-            due = _issued.Where(e => e.Due <= now).Select(e => e.Download).ToList();
-            _issued.RemoveAll(e => e.Due <= now || e.Download.Started);
-        }
-
-        var closed = 0;
-        foreach (var download in due)
-        {
-            if (!download.Started)
-            {
-                download.Abandon();
-                closed++;
-            }
-        }
-
-        return closed;
-    }
+    /// <summary>Raeumt die Download-Tickets auf (jede 15 s vom <c>TicketSweepWorker</c>): ein nicht abgeholter Download wird mit seinem Ticket geschlossen (<see cref="ClipDownloads"/>), damit die Zwischenablage-Bruecke wieder frei ist. Gibt zurueck, wie viele Tickets abgelaufen sind.</summary>
+    public int SweepDownloads() => Downloads.Sweep();
 
     /// <summary>Wie lange eine Sitzung ohne Browser weiterlebt; null: gar nicht.</summary>
     public TimeSpan? Keep { get; private set; } = NormalizeKeep(keep);
@@ -1047,7 +1009,6 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                         }
                         else
                         {
-                            TrackDownload(ready.Download);
                             await SendOnceAsync(ws, ScreenProtocol.FileState(ready.Batch, ClipboardBridge.StateReady, 0, ready.Download.Total, ticket), ct).ConfigureAwait(false);
                         }
 
