@@ -77,7 +77,7 @@ internal static class SessionFrame
         var c = row.Connection;
         // a login is typed on the page when the connection asks each time or holds none (a VNC server may have no password at all, so it asks only when told to)
         var typed = c.AskEachTime || (!c.HasSecret && c.Kind != ConnectionKinds.Vnc);
-        var frame = new El(Tag.Div, new WorkspaceStart(workspace, links: [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
+        var frame = new El(Tag.Div, new WorkspaceStart(workspace, links: row.Quick ? [new WorkspaceLink("/connections", new T("rs.back_list"))] : [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
             .Class("rs-session")
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)

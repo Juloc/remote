@@ -53,9 +53,10 @@ public sealed record ConnectionSecret(string Password = "", string PrivateKey = 
 public sealed record StoredConnection(Connection Connection, ConnectionSecret Secret);
 
 /// <summary>A connection as the list and the pages show it: its version in the vault (for a save that must not overwrite another change), when it changed, and the machine it belongs to.</summary>
+/// <param name="Quick">True for a quick connection (typed to connect once, kept in the server's memory only, never in the vault): it has no page of its own to change or delete, and its version is not a version of the vault.</param>
 /// <param name="MachineName">The name of the machine in the JulOS list; null when the connection has an address of its own, or the list was not there.</param>
 /// <param name="AgentOnline">Whether the agent of the machine is connected now; null when there is no machine, no agent, or no list.</param>
-public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline, string? MachineHost = null);
+public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline, string? MachineHost = null, bool Quick = false);
 
 /// <summary>What the list of the connections shows: the connections, the machines of JulOS that have none yet, and what could not be read.</summary>
 /// <param name="Machines">The machines without a connection (empty when the list of machines was not available).</param>

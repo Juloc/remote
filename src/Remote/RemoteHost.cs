@@ -78,6 +78,7 @@ public static class RemoteHost
         builder.Services.AddHttpClient(JulOsClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
         builder.Services.TryAddSingleton<IJulOsDoors, JulOsClient>();      // TryAdd: a test puts JulOS in memory before
         builder.Services.TryAddSingleton<IJulOsLink, JulOsLink>();
+        builder.Services.AddSingleton<QuickConnections>();
         builder.Services.AddSingleton<ConnectionBook>();
         builder.Services.AddSingleton<VaultAddress>();
         AddSessions(builder.Services);
