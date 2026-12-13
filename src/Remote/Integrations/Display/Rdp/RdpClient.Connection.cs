@@ -21,9 +21,6 @@ public sealed partial class RdpClient
     private uint _selectedProtocol;
     private bool _certificateRefused;
     private bool _certificateDeclined;
-    // Credentials were offered for the sign-in before the session, the server chose plain TLS and its certificate is no known one:
-    // the password is not sent in the Client Info (the server shows its own sign-in).
-    private bool _passwordWithheld;
     private string? _presentedFingerprint;
     private ushort _userChannel;
     private ushort _ioChannel = DefaultIoChannel;
@@ -112,8 +109,11 @@ public sealed partial class RdpClient
         }
         else if (HasCredentials && _options.CertificateWasKnown?.Invoke() != true)
         {
-            _passwordWithheld = true;
-            _log?.Invoke("the server chose plain TLS and its certificate is new: the password is not sent");
+            // Decision 29: no password goes to a certificate nobody trusted. Stop before the Client Info; the caller asks the person once
+            // and connects again with this fingerprint accepted (CertificateTrust then counts the certificate as known).
+            var fingerprint = _presentedFingerprint ?? CertificateFingerprint.Of(ssl.RemoteCertificate ?? throw new RdpException("The RDP server showed no certificate."));
+            _log?.Invoke("the server chose plain TLS and its certificate is new: stopped before the password, the person is asked");
+            throw new RdpException("The RDP server has no sign-in before the session and its certificate is new: it has to be trusted first.") { CertificateToTrust = fingerprint };
         }
     }
 
@@ -493,7 +493,7 @@ public sealed partial class RdpClient
     private void SendClientInfo()
     {
         var (domain, user) = Account();
-        var password = _passwordWithheld ? "" : _options.Password;
+        var password = _options.Password;
         const uint Mouse = 0x1, DisableCtrlAltDel = 0x2, AutoLogon = 0x8, Unicode = 0x10, MaximizeShell = 0x20, LogonNotify = 0x40;
         const uint EnableWindowsKey = 0x100, LogonErrors = 0x10000, MouseHasWheel = 0x20000, NoAudioPlayback = 0x80000;
         var flags = Mouse | DisableCtrlAltDel | Unicode | MaximizeShell | LogonNotify | EnableWindowsKey | LogonErrors | MouseHasWheel;

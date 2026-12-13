@@ -1,0 +1,27 @@
+/* =====================================================================
+ * Which layout a session page has (phone bands or computer bands), and a call when it changes (a window made narrower, a device turned): the page builds the
+ * other bands on the same stage and the connection goes on. The test is the one of the vault (decision 12): a screen of 600 px or less or a coarse pointer.
+ * No DOM of its own: `mq` is a MediaQueryList (or anything with `matches` and addEventListener('change')), so a test can drive it.
+ * ===================================================================== */
+// The query itself is MEDIA_QUERY of vault-phone-logic.js (a page of another folder, served flat: the pages import it from there).
+const isPhone = (mq) => !!(mq && mq.matches);
+
+/**
+ * @param {object} mq  a MediaQueryList of MEDIA_QUERY (vault-phone-logic.js)
+ * @param {(phone: boolean) => void} onChange  called only when the answer to "is this a phone?" really changed
+ * @returns {{ phone: () => boolean, stop: () => void }}
+ */
+export function followLayout(mq, onChange) {
+  let phone = isPhone(mq);
+  const handler = () => {
+    const next = isPhone(mq);
+    if (next === phone) return;
+    phone = next;
+    onChange(next);
+  };
+  if (mq.addEventListener) mq.addEventListener('change', handler); else if (mq.addListener) mq.addListener(handler);
+  return {
+    phone: () => phone,
+    stop() { if (mq.removeEventListener) mq.removeEventListener('change', handler); else if (mq.removeListener) mq.removeListener(handler); },
+  };
+}
