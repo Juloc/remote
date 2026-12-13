@@ -36,6 +36,26 @@ internal static class ConnectionForm
     /// <summary>The position: empty is none; a text that is not a number is told as wrong (0 fails the range check of the input).</summary>
     public static int? PositionOf(FormData form) => form.Get("position").Trim() is { Length: > 0 } text ? (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0) : null;
 
+    /// <summary>The programs a terminal connection can be made for in one step (the menu entries "New Claude connection" and "New Codex connection").</summary>
+    public static readonly string[] QuickPrograms = ["claude", "codex"];
+
+    /// <summary>
+    /// The new connection that "New Claude connection" / "New Codex connection" starts from a terminal connection: the same machine, address, port, user, working folder and folder, the program, the name "name · Claude", and none of the login (the person types
+    /// one or ticks "ask each time"), none of the trust and none of the place. Null when the source is no terminal or the program is not one of <see cref="QuickPrograms"/>.
+    /// </summary>
+    public static Connection? Prefill(Connection source, string? program)
+    {
+        if (source.Kind != ConnectionKinds.Ssh || program is null || !QuickPrograms.Contains(program)) return null;
+        var word = program == "claude" ? "Claude" : "Codex";
+        var suffix = " \u00b7 " + word;
+        var name = (source.Name.Length + suffix.Length > ConnectionRules.MaxName ? source.Name[..(ConnectionRules.MaxName - suffix.Length)] : source.Name) + suffix;
+        return source with
+        {
+            Id = Guid.Empty, Name = name, Program = program, Command = "", Icon = "bot", Position = null, Notes = "", VaultItem = null,
+            AskEachTime = false, HasPassword = false, HasKey = false, HostKey = null, CertFingerprint = null,
+        };
+    }
+
     public static Guid? HostOf(FormData form) => Guid.TryParse(form.Get("host"), out var host) ? host : null;
 
     /// <summary>The form posted back as the service takes it. Text fields arrive trimmed by the validator; a checkbox is "1" or absent.</summary>
@@ -59,9 +79,9 @@ internal static class ConnectionForm
     /// <summary>
     /// The form of the page. <paramref name="row"/> is the stored connection (a change: its kind, only its groups) or null (a new one: the kind is the first field and every group is written, the script shows the chosen kind's).
     /// </summary>
-    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null)
+    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null, Connection? prefill = null)
     {
-        var c = row?.Connection;
+        var c = row?.Connection ?? prefill;
         var isNew = row is null;
         bool Has(string k) => isNew || kind == k;
         // the groups: where (with the kind, when new), the login, then one group for each kind that is shown, the notes

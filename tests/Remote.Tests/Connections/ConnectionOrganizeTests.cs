@@ -128,4 +128,32 @@ public class ConnectionOrganizeTests
 
     private static ConnectionRow Row(string name, int? position, Guid? host = null, string folder = "") =>
         new(Ssh().Clean().Value with { Id = Guid.NewGuid(), Name = name, Position = position, HostId = host, Folder = folder }, 1, DateTimeOffset.UnixEpoch, null, null);
+
+    // ---- Claude / Codex from a terminal connection ----
+
+    [Fact]
+    public void A_terminal_gives_a_claude_or_codex_connection_without_its_login_or_trust()
+    {
+        var source = new Connection(Guid.NewGuid(), "Server", "ssh", Guid.NewGuid(), "192.0.2.11", 2222, "bob", "", "private note", "de", "", false, false, true, false, "shell", "~/work", true, "", false, true, true, "SHA256:abc", null, Guid.NewGuid().ToString("D"),
+            Folder: "Work", Position: 3);
+        var claude = ConnectionForm.Prefill(source, "claude")!;
+        Assert.Equal(("Server \u00b7 Claude", "claude", "ssh", source.HostId, "192.0.2.11", 2222, "bob", "~/work"), (claude.Name, claude.Program, claude.Kind, claude.HostId, claude.Address, claude.Port, claude.User, claude.WorkDir));
+        Assert.Equal((false, false, false, null, null, null, "", Guid.Empty), (claude.HasPassword, claude.HasKey, claude.AskEachTime, claude.HostKey, claude.VaultItem, claude.Position, claude.Notes, claude.Id));
+        Assert.Equal("codex", ConnectionForm.Prefill(source, "codex")!.Program);
+        Assert.Equal("Server \u00b7 Codex", ConnectionForm.Prefill(source, "codex")!.Name);
+    }
+
+    [Fact]
+    public void Only_a_terminal_and_only_claude_or_codex_give_a_prefill_and_a_long_name_is_cut_to_fit()
+    {
+        var rdp = Ssh().Clean().Value with { Kind = "rdp" };
+        Assert.Null(ConnectionForm.Prefill(rdp, "claude"));
+        Assert.Null(ConnectionForm.Prefill(Ssh().Clean().Value, "custom"));
+        Assert.Null(ConnectionForm.Prefill(Ssh().Clean().Value, null));
+        var long60 = Ssh().Clean().Value with { Name = new string('n', 60) };
+        var made = ConnectionForm.Prefill(long60, "claude")!;
+        Assert.True(made.Name.Length <= ConnectionRules.MaxName);
+        Assert.EndsWith(" \u00b7 Claude", made.Name);
+        Assert.Null(new ConnectionInput(null, 0, made.Name, "ssh", Address: "192.0.2.11", Program: "claude").Clean().Check.Error);
+    }
 }
