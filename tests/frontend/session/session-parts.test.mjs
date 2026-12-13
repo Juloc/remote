@@ -33,7 +33,7 @@ test('the PC band has the same menus in order; a picture with an agent adds Wind
   assert.deepEqual(bandMenus({ kind: 'ssh', machine: true }), ['connection', 'keys', 'combos', 'view', 'clip']);
 });
 test('the connection menu: the terminal has Open address, both have Back and Disconnect, the vault only with a vault', () => {
-  assert.deepEqual(connectionMenuKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'vault', 'back', 'disconnect']);
+  assert.deepEqual(connectionMenuKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'vault', 'back', 'disconnect']);
   assert.deepEqual(connectionMenuKeys({ kind: 'ssh' }), ['reconnect', 'fullscreen', 'openUrl', 'back', 'disconnect']);
 });
 test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the terminal has not; 12 F keys', () => {
@@ -46,8 +46,8 @@ test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the
   assert.deepEqual(p.nav.map((k) => k[1]).slice(4), ['enter', 'backspace', 'delete', 'home', 'end', 'pageup', 'pagedown']);
 });
 test('the phone sheet: the rows in order by kind, no sections', () => {
-  assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'sound', 'volume', 'performance', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'vault', 'disconnect']);
-  assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'disconnect']);
+  assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'sound', 'volume', 'performance', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'vault', 'disconnect']);
+  assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'extra', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'disconnect']);
   assert.deepEqual(phoneSheetKeys({ kind: 'ssh', vault: true }), ['reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
 });
 test('volume to gain: percent of the list is 0 to 1, a bad value is full; the nearest entry; kept on the device', () => {

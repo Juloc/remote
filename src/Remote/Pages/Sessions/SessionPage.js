@@ -41,6 +41,7 @@ import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { watchKeyLock } from './kb-lock.js';
+import { openExtra } from './extra-session.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
@@ -106,7 +107,7 @@ function RemoteSession(rootEl) {
   watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, kind: spec.kind, machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const common = { t, kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';

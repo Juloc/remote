@@ -838,3 +838,5 @@ rs.js.keyrows.l_ctrl_r = Strg+R
 rs.js.keyrows.l_ctrl_shift_t = Strg+Umschalt+T
 rs.js.kblock_on = Vollbild: Esc, Alt, die Windows-Taste, Strg+W, Strg+T, Strg+N, F4 und F5 gehen jetzt an den Rechner. Esc gedrückt halten beendet das Vollbild.
 rs.js.kblock_off = Vollbild: Dieser Browser behält Esc, Alt, die Windows-Taste und Strg+W, T, N für sich (nur Chrome und Edge können sie weitergeben).
+rs.js.extra = Weitere Sitzung zu diesem Ziel
+rs.js.extra_blocked = Der Browser hat das neue Fenster gesperrt. Erlaube Pop-ups für diese Seite und versuche es noch einmal.
