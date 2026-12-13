@@ -63,12 +63,14 @@ export class VaultSession {
 
   /** The remembered e-mail of THIS person; one remembered for another person (or by an older version, without a person) is not shown (see #dropForeign). */
   get email() {
+    if (!this.person) return '';                  // no person named by the page: the vault stays closed (init and unlock refuse with vault.person_missing)
     const r = readJson(this.#local, KEY_EMAIL);
     return r && r.v === 1 && r.person === this.person && typeof r.email === 'string' ? r.email : '';
   }
 
   /** What the browser keeps for another person (or from before the vault was bound to the person) goes: keys, token, cache, e-mail. The person's own vault is untouched. */
   async #dropForeign() {
+    if (!this.person) return;
     if (this.#local.getItem(KEY_EMAIL) === null || this.email !== '') return;
     await this.forgetDevice();
   }
@@ -86,6 +88,7 @@ export class VaultSession {
    * Kann er nicht geoeffnet werden (nichts im Zwischenspeicher und keine Anmeldung bei Vaultwarden moeglich), bleibt er gesperrt und `lastError` sagt warum.
    */
   async init({ background = true } = {}) {
+    if (!this.person) { this.lastError = new VaultError('vault.person_missing'); return false; }      // fail closed: no signed-in person, no vault
     await this.#dropForeign();
     const email = this.email;
     if (!email) return false;
@@ -117,6 +120,7 @@ export class VaultSession {
    * Fehler als VaultError (vault.login_failed bei falschem Passwort oder unbekanntem Konto, vault.unlock_failed, vault.network, ...).
    */
   async unlock({ email, password }) {
+    if (!this.person) throw new VaultError('vault.person_missing');
     const mail = normalizeEmail(email);
     if (!mail || !password) throw new VaultError('vault.login_failed', 'empty');
     this.cancelPending();

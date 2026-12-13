@@ -227,6 +227,21 @@ test('a session of person A cannot be resumed under the account hash of person B
   assert.equal(d.localStorage.getItem(KEY_SESSION), null, 'same e-mail and server, other person: the entry is dropped');
 });
 
+test('without a person from the page the vault neither opens nor resumes nor unlocks (fail closed)', async () => {
+  const { d, page } = setup();
+  await signIn(page('person-a'));
+  for (const none of ['', null]) {
+    const s = page(none);
+    assert.equal(await s.init(), false);
+    assert.equal(s.unlocked, false);
+    assert.equal(s.lastError.code, 'vault.person_missing');
+    assert.equal(s.email, '');
+    await assert.rejects(signIn(s), { code: 'vault.person_missing' });
+  }
+  assert.notEqual(d.localStorage.getItem(KEY_SESSION), null, 'a page without a person does not wipe the person\'s own vault either');
+  assert.equal(await page('person-a').init(), true);
+});
+
 test('matches and the two-factor code of an item', async () => {
   const { page } = setup();
   const s = page();
@@ -295,7 +310,7 @@ test('a server that asks for weaker key derivation than the last unlock is refus
   const server2 = makeVaultServer({ account: weak, ciphers: [] });
   const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server1.fakeFetch, time: 5_000_000 };
   d.now = () => d.time;
-  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', person: 'person-a', deps: { ...d } });
   await signIn(page());
   assert.equal(JSON.parse(d.localStorage.getItem(KEY_KDF)).iterations, 200000);
   assert.ok(!d.localStorage.getItem(KEY_KDF).includes('password'), 'only numbers are kept');
@@ -321,7 +336,7 @@ test('the same e-mail at another server: its first page drops the token, the PIN
   await signIn(s);
   await s.enablePin('471182');
   assert.notEqual(d.localStorage.getItem(KEY_TOKEN), null);
-  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', deps: { ...d } });
+  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', person: 'person-a', deps: { ...d } });
   assert.equal(await other.init(), false);
   for (const k of [KEY_SESSION, KEY_TOKEN, KEY_KDF, 'remote.vault.pin']) assert.equal(d.localStorage.getItem(k), null, k);
   assert.equal(await page().init(), false, 'and the first server needs the master password again (the entries are gone)');
