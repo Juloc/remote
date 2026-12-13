@@ -174,11 +174,13 @@ function TerminalSession(rootEl) {
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
   const cur = () => layout.tabs[layout.current];
   const focusPane = () => panes.get(cur().focus);
-  const freeNum = () => { const used = new Set([...panes.values()].map((p) => p.num)); for (let n = 0; n < 10; n++) if (!used.has(n)) return n; return -1; };
+  // The number of a pane is its tmux session on the target (the ticket's tab, 0 to 9). A closed pane leaves its session running there, so a number is handed out once in the life of this page: a new tab never lands on the old one's session.
+  let nextNum = 0;
+  const hasNum = () => nextNum < 10;
   const anyUp = () => [...panes.values()].some((p) => p.view && p.view.connected);
 
   function makePane(id) {
-    const num = freeNum();
+    const num = nextNum++;
     const box = el('div', 'term-pane'), over = el('div', 'rs-overlay'); over.hidden = true; over.setAttribute('role', 'status');
     box.append(over); frame.stage.append(box);
     const p = { id, num, sid: num === 0 ? sid : newSid(), box, over, view: null, login: { password: undefined, username: undefined }, reattach: new Reattach(), keep: false, intentional: false, retryTimer: 0, retryText: '', everConnected: false, reconnecting: false, reconnectedAt: 0, title: '' };
@@ -230,13 +232,13 @@ function TerminalSession(rootEl) {
   const limitNote = () => note(t('rs.js.tab_limit', { tabs: MAX_TABS, panes: MAX_PANES }));
   function selectTab(i) { if (i === layout.current || i < 0 || i >= layout.tabs.length) return; layout.current = i; render(); if (view) view.focus(); }
   function newTab() {
-    if (!canAddTab(layout) || freeNum() < 0) return limitNote();
+    if (!canAddTab(layout) || !hasNum()) return limitNote();
     const p = makePane('p' + seq++);
     layout.tabs.push({ tree: leaf(p.id), focus: p.id }); layout.current = layout.tabs.length - 1;
     render(); beginPane(p);
   }
   function splitPane(dir) {
-    if (phone || !canSplit(layout) || freeNum() < 0) return limitNote();
+    if (phone || !canSplit(layout) || !hasNum()) return limitNote();
     const tb = cur(), from = panes.get(tb.focus), d = dir === 'auto' ? autoDir(from.box.clientWidth, from.box.clientHeight) : dir;
     const p = makePane('p' + seq++);
     tb.tree = split(tb.tree, tb.focus, d, p.id); tb.focus = p.id;
@@ -350,7 +352,7 @@ function TerminalSession(rootEl) {
   /** "Disconnect": every pane ends; the Reconnect button starts one new shell. */
   function end() {
     for (const id of [...panes.keys()]) dropPane(id);
-    layout = newTabs('p0'); seq = 1;
+    layout = newTabs('p0'); seq = 1; nextNum = 0;       // a fresh start: the first shell attaches to its own session again
     const p = makePane('p0'); render();
     rows.releaseMods(); agentBar.stop();
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
