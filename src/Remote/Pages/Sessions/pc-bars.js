@@ -101,12 +101,14 @@ export function buildComputerBars(frame, a) {
   const conn = dropdown({
     label: a.name, before: a.info.dot, cls: 'conn',
     build: () => {
-      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk }).map((k) => [k, true]));
+      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk, own: !!a.own }).map((k) => [k, true]));
       return [
         has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
         has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
         has.diagAudio && { label: t('rs.js.diag_audio'), icon: 'volume', run: a.diag.audio },
         has.diagClip && { label: t('rs.js.diag_clip'), icon: 'clip', run: a.diag.clip },
+        has.popout && { label: t('rs.js.popout'), icon: 'monitor', run: a.popOut },
+        has.pinback && { label: t('rs.js.pinback'), icon: 'logout', run: a.pinBack },
         has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
         has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
         { sep: true },

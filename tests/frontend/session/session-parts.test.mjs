@@ -33,7 +33,8 @@ test('the PC band has the same menus in order; a picture with an agent adds Wind
   assert.deepEqual(bandMenus({ kind: 'ssh', machine: true }), ['connection', 'keys', 'combos', 'view', 'clip']);
 });
 test('the connection menu: the terminal has Open address, both have Back and Disconnect, the vault only with a vault', () => {
-  assert.deepEqual(connectionMenuKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'diagAudio', 'diagClip', 'vault', 'back', 'disconnect']);
+  assert.deepEqual(connectionMenuKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'popout', 'diagAudio', 'diagClip', 'vault', 'back', 'disconnect']);
+  assert.ok(connectionMenuKeys({ kind: 'rdp', own: true }).includes('pinback') && !connectionMenuKeys({ kind: 'rdp', own: true }).includes('popout'));
   assert.deepEqual(connectionMenuKeys({ kind: 'ssh' }), ['reconnect', 'fullscreen', 'openUrl', 'back', 'disconnect']);
 });
 test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the terminal has not; 12 F keys', () => {

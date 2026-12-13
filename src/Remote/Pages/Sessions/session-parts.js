@@ -33,9 +33,9 @@ export function bandMenus({ kind, machine = false }) {
 }
 
 /** The rows of the connection menu of a computer, in order. */
-export function connectionMenuKeys({ kind, vault = false, inDesk = false }) {
+export function connectionMenuKeys({ kind, vault = false, inDesk = false, own = false }) {
   // in a desk window the way back to the list is the desk's (the window closes, decision 21), so the row goes
-  return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra', 'diagAudio', 'diagClip']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];
+  return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra', own ? 'pinback' : 'popout', 'diagAudio', 'diagClip']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];
 }
 
 /** The keys menu: which rows a kind has. The picture has the Windows key, Ctrl+Alt+Del and the Win hold key; the terminal does not. */
