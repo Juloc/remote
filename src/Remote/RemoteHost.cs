@@ -115,26 +115,39 @@ public static class RemoteHost
         await app.StartBaseAsync();
         await app.Services.GetRequiredService<VaultAddress>().LoadAsync();     // the vault's address for the content policy, from the settings
         ClipboardBridge.SweepOld(ClipboardOptions.Default.TempRoot, app.Services.GetRequiredService<TimeProvider>());     // what a crashed server left behind
-        LogEncoders(app);
         await app.StartAsync();
+        LogEncoders(app);
     }
 
-    // Which encoder the pictures get is a question people ask the log first: once at start, a few lines (the long report is `diag encoders`).
-    // Never a reason not to start: a failing probe is a line of its own.
+    internal static readonly TimeSpan EncoderProbeLimit = TimeSpan.FromSeconds(5);
+
+    // Which encoder the pictures get is a question people ask the log first: once, a few lines after the start (the long report is `diag encoders`).
+    // The graphics card is probed on a task of its own, so a driver that hangs cannot hold the start (or a request); after EncoderProbeLimit a warning says so.
     private static void LogEncoders(WebApplication app)
     {
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder");
-        try
+        var selector = app.Services.GetRequiredService<EncoderSelector>();
+        _ = Task.Run(async () =>
         {
-            foreach (var line in EncoderReport.Summary(app.Services.GetRequiredService<EncoderSelector>()))
+            var lines = Task.Run(() => EncoderReport.Summary(selector));
+            try
             {
-                log.LogInformation("{Line}", line);
+                if (await Task.WhenAny(lines, Task.Delay(EncoderProbeLimit)).ConfigureAwait(false) != lines)
+                {
+                    log.LogWarning("The encoders did not answer within {Seconds} s (a graphics driver that hangs?); 'diag encoders' says more.", (int)EncoderProbeLimit.TotalSeconds);
+                    return;
+                }
+
+                foreach (var line in await lines.ConfigureAwait(false))
+                {
+                    log.LogInformation("{Line}", line);
+                }
             }
-        }
-        catch (Exception e)
-        {
-            log.LogWarning(e, "The encoders could not be listed; 'diag encoders' says more.");
-        }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "The encoders could not be listed; 'diag encoders' says more.");
+            }
+        });
     }
 }
 
