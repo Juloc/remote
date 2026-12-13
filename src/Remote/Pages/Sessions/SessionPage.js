@@ -132,7 +132,7 @@ function RemoteSession(rootEl) {
       menu: () => ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
       zoomin: () => zoom.step('in'), zoomout: () => zoom.step('out'),
-      sendfile: () => sender.pickFiles(), photo: () => sender.pickPhoto(), fullscreen,
+      sendfile: () => sender.pickFiles(), sendfolder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), fullscreen,
     },
   });
 
@@ -182,7 +182,7 @@ function RemoteSession(rootEl) {
     machineText: () => clipText, copyToDevice: async (text) => (await copyToDevice(text)).ok, incoming,
     sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
-    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(),
+    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(),
   });
   function toggleClip() {
     if (clipSheet.isOpen()) return clipSheet.close();

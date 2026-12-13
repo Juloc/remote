@@ -6,7 +6,7 @@
 
 /** Internal action name -> text key, in the order the select lists them. */
 export const ACTION_LABELS = {
-  keyboard: 'rs.js.keyrows.a_keyboard', pastetext: 'rs.js.keyrows.a_pastetext', clip: 'rs.js.keyrows.a_clip', sendfile: 'rs.js.keyrows.a_sendfile', photo: 'rs.js.keyrows.a_photo',
+  keyboard: 'rs.js.keyrows.a_keyboard', pastetext: 'rs.js.keyrows.a_pastetext', clip: 'rs.js.keyrows.a_clip', sendfile: 'rs.js.keyrows.a_sendfile', sendfolder: 'rs.js.keyrows.a_sendfolder', photo: 'rs.js.keyrows.a_photo',
   fullscreen: 'rs.js.keyrows.a_fullscreen', zoomin: 'rs.js.keyrows.a_zoomin', zoomout: 'rs.js.keyrows.a_zoomout', menu: 'rs.js.keyrows.a_menu', rows: 'rs.js.keyrows.a_rows',
 };
 
