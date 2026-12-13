@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.2.1 (2026-12-13)
 
 - Changed: the README is a product page with pictures (made by `dev/screenshots.sh`, which takes them with the dev host because the connections live in the vault).
 
