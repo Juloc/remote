@@ -3,6 +3,7 @@ using Remote.Integrations.Display.Rdp.Drive;
 namespace Remote.Tests.Engine.DriveTests;
 
 // Decision 25: each person's sessions see only their own subfolder of the root. Real folders and symlinks in a temp directory.
+[System.Runtime.Versioning.SupportedOSPlatform("linux")]
 public sealed class DriveRootPersonTests : IDisposable
 {
     private const string A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
