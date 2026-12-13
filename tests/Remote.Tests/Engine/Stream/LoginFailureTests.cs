@@ -76,7 +76,7 @@ public sealed class LoginFailureTests
 
     private static async Task<RdpException> ConnectAsync(DemandingServer server, string user, string password)
     {
-        var options = new RdpOptions { Host = "127.0.0.1", Port = server.Port, UserName = user, Password = password, ConnectTimeout = TimeSpan.FromSeconds(5) };
+        var options = new RdpOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = server.Port, UserName = user, Password = password, ConnectTimeout = TimeSpan.FromSeconds(5) };
         await using var client = new RdpClient(options, new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         return await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
@@ -121,7 +121,7 @@ public sealed class LoginFailureTests
         using var serverSocket = WebSocket.CreateFromStream(new PipeStream(up.Reader, down.Writer), new WebSocketCreationOptions { IsServer = true });
         using var browser = WebSocket.CreateFromStream(new PipeStream(down.Reader, up.Writer), new WebSocketCreationOptions { IsServer = false });
 
-        var target = new ScreenTarget(new RdpOptions { Host = "127.0.0.1", Port = server.Port, UserName = "", Password = "", ConnectTimeout = TimeSpan.FromSeconds(5) }, "u:c:s1");
+        var target = new ScreenTarget(new RdpOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = server.Port, UserName = "", Password = "", ConnectTimeout = TimeSpan.FromSeconds(5) }, "u:c:s1");
         var run = relay.RunAsync(serverSocket, target, _ => Task.FromResult(true), CancellationToken.None, owner: Guid.NewGuid());
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));

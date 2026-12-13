@@ -24,7 +24,7 @@ public sealed class ScreenRelayKeepTests
     }
 
     private static ScreenTarget Target(string host, string? slot = "u:c:s1") =>
-        new(new RdpOptions { Host = host, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600 }, slot);
+        new(new RdpOptions { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600 }, slot);
 
     // ---- ein WebSocket-Paar im Speicher ----
 

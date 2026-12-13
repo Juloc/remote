@@ -44,7 +44,7 @@ public sealed class RealSshTests
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
         SshHostKey? seen = null;
-        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30), k => { seen = k; return true; }, CancellationToken.None);
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30) { Network = TestNetwork.Loose }, k => { seen = k; return true; }, CancellationToken.None);
         Assert.NotNull(seen);
         Assert.Equal(seen, s.PresentedHostKey);
         Assert.Matches("^SHA256:[A-Za-z0-9+/]{43}$", seen!.Fingerprint);          // wie "ssh-keygen -l", ohne Auffuellung
@@ -62,7 +62,7 @@ public sealed class RealSshTests
     {
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
-        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24), _ => true, CancellationToken.None);
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None);
         s.Resize(132, 43);
         await Task.Delay(300);
         await WriteAsync(s, "stty size; echo ä$((1+1))ö€\n");        // gerechnet, damit nicht die Rueckmeldung der eingetippten Zeile gefunden wird
@@ -76,7 +76,7 @@ public sealed class RealSshTests
     {
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
-        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30), _ => true, CancellationToken.None);
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None);
         await WriteAsync(s, "stty -echo; seq 1 200000; echo ENDE-$((40+2))\n");
         var output = await ReadUntilAsync(s, "ENDE-42");
         Assert.Contains("\r\n199999\r\n200000\r\nENDE-42", output);
@@ -85,7 +85,7 @@ public sealed class RealSshTests
 
         // Ausgabe, die niemand mehr abholt (der Kanal ist voll): Freigeben muss trotzdem sofort gehen
         var second = new SshNetSession();
-        await second.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30), _ => true, CancellationToken.None);
+        await second.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 100, 30) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None);
         await WriteAsync(second, "yes | head -c 50000000\n");
         await Task.Delay(1500);
         var disposing = second.DisposeAsync().AsTask();
@@ -97,7 +97,7 @@ public sealed class RealSshTests
     {
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
-        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24), _ => true, CancellationToken.None);
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None);
         await WriteAsync(s, "exit\n");
         var buf = new byte[4096];
         using var cts = new CancellationTokenSource(Wait);
@@ -109,7 +109,7 @@ public sealed class RealSshTests
     {
         var (host, port, _) = Target();
         await using var s = new SshNetSession();
-        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions(host, port, "tester", "falsches-passwort-123", 80, 24), _ => true, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions(host, port, "tester", "falsches-passwort-123", 80, 24) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None));
         Assert.Equal(SshFailure.LogonFailed, e.Failure);
         Assert.DoesNotContain("falsches-passwort-123", e.ToString().Replace("SshConnectOptions", ""));
     }
@@ -119,7 +119,7 @@ public sealed class RealSshTests
     {
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
-        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24), _ => false, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 80, 24) { Network = TestNetwork.Loose }, _ => false, CancellationToken.None));
         Assert.Equal(SshFailure.HostKeyRejected, e.Failure);
         Assert.NotNull(s.PresentedHostKey);                                       // der Relay zeigt ihn dem Benutzer
     }
@@ -129,12 +129,12 @@ public sealed class RealSshTests
     {
         Target();                                                                 // nur ausfuehren, wo die Test-Instanz laeuft
         await using var s = new SshNetSession();
-        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions("127.0.0.1", 1, "u", "p", 80, 24) { ConnectTimeout = TimeSpan.FromSeconds(5) }, _ => true, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<SshException>(() => s.ConnectAsync(new SshConnectOptions("127.0.0.1", 1, "u", "p", 80, 24) { Network = TestNetwork.Loose, ConnectTimeout = TimeSpan.FromSeconds(5) }, _ => true, CancellationToken.None));
         Assert.Contains(e.Failure, new[] { SshFailure.Unreachable, SshFailure.Timeout });
 
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await using var s2 = new SshNetSession();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s2.ConnectAsync(new SshConnectOptions("127.0.0.1", 1, "u", "p", 80, 24), _ => true, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s2.ConnectAsync(new SshConnectOptions("127.0.0.1", 1, "u", "p", 80, 24) { Network = TestNetwork.Loose }, _ => true, cts.Token));
     }
 
     /// <summary>Runs a line in the shell and reads the number it prints as "n=&lt;digits&gt;." (the echo of the typed line has no digits there).</summary>
@@ -188,7 +188,7 @@ public sealed class RealSshTests
     {
         var (host, port, password) = Target();
         await using var s = new SshNetSession();
-        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 200, 30), _ => true, CancellationToken.None);
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 200, 30) { Network = TestNetwork.Loose }, _ => true, CancellationToken.None);
         const string sftpSessions = "ps -ef | grep -c '[t]ester@notty'";       // the SFTP connection is a second sshd session without a terminal
         const string partFiles = "ls -a ~ | grep -c '^\\.cut\\.bin\\..*\\.part$'";
         await WriteAsync(s, "rm -f ~/.cut.bin.*.part\n");                       // leftovers of an earlier red run

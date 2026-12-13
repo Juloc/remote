@@ -26,7 +26,7 @@ public sealed partial class RdpClient : IScreenSource
     // One message from the server at a time: a TPKT message has at most 65535 bytes, a fast-path one 32767.
     private readonly byte[] _pdu = new byte[65536];
 
-    private TcpClient? _tcp;
+    private Stream? _network;          // the bare connection the base's guard opened (under TLS)
     private Stream? _stream;
     private Task? _writer;
     private bool _channelsOpened;
@@ -184,7 +184,7 @@ public sealed partial class RdpClient : IScreenSource
 
         _closing.Cancel();
         _stream?.Dispose();
-        _tcp?.Dispose();
+        _network?.Dispose();
         if (_writer is not null)
         {
             try
@@ -334,6 +334,10 @@ public sealed partial class RdpClient : IScreenSource
     {
         switch (exception)
         {
+            case Base.Web.Net.OutboundRefusedException refused when refused.Code != "outbound.unresolved":
+                return new RdpException("The address is not allowed for a connection.", false, exception) { Refusal = refused.Code };
+            case Base.Web.Net.OutboundRefusedException:
+                return new RdpException("The host name could not be resolved.", false, exception);
             case OperationCanceledException when cancellationToken.IsCancellationRequested:
                 return new RdpException("The connection was cancelled.", false, exception);
             case OperationCanceledException:

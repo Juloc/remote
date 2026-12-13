@@ -87,23 +87,34 @@ export function itemsFromFiles(files) {
   return [...files].filter((f) => f && f.size !== undefined).map((f) => ({ path: f.webkitRelativePath || f.name, file: f }));
 }
 
-/* Prueft eine Auswahl gegen die Grenzen des Servers und macht daraus die Liste zum Senden: { ok, list } oder { ok: false, error }.
-   list: je { kind: 2 (Datei) oder 3 (leerer Ordner), path, file }, Dateien vor leeren Ordnern. */
+/* Ein relativer Pfad, wie ihn der Server annimmt (ClipboardNames.SafePath): kein fuehrender Trenner, kein Laufwerk, kein ".." und "." und keine leeren Teile. Hier nur, damit der Fehler VOR dem Senden in Worten kommt;
+   der Server prueft jeden Pfad noch einmal und lehnt ab, was hier durchkaeme. */
+export function safeRelativePath(path) {
+  if (typeof path !== 'string' || !path || path.length > 259 || path.includes('\0')) return false;
+  if (path[0] === '/' || path[0] === '\\' || /^[A-Za-z]:/.test(path)) return false;
+  return path.split(/[\\/]/).every((part) => part.length > 0 && part !== '.' && part !== '..' && !/^[. ]+$/.test(part));
+}
+
+/* Prueft eine Auswahl gegen die Grenzen des Servers (die Seite bekommt sie beim Verbinden: ClipboardOptions) und macht daraus die Liste zum Senden: { ok, list } oder { ok: false, error }.
+   Alles wird VOR dem Senden geprueft und in Worten abgelehnt, mit dem Namen der Datei. list: je { kind: 2 (Datei) oder 3 (leerer Ordner), path, file }, Dateien vor leeren Ordnern. */
 export function planSend(items, limits = LIMITS) {
   const files = items.filter((i) => i.file), dirs = items.filter((i) => i.dir);
   if (!files.length && !dirs.length) return { ok: false, error: '' };
+  if (limits.fileBytes === 0 && limits.files === 0) return { ok: false, error: t('clip.noFiles') };
   if (files.length > limits.files) return { ok: false, error: t('clip.tooManyFiles', { max: limits.files }) };
   if (files.length + dirs.length > limits.entries) return { ok: false, error: t('clip.tooManyEntries', { max: limits.entries }) };
   const big = files.find((i) => i.file.size > limits.fileBytes);
+  if (big) return { ok: false, error: t('clip.fileTooBigNamed', { name: big.path, size: fmtSize(big.file.size), max: fmtSize(limits.fileBytes) }) };
   const total = files.reduce((n, i) => n + i.file.size, 0);
-  if (big || total > limits.fileBytes) return { ok: false, error: t('clip.fileTooBig', { max: fmtSize(limits.fileBytes) }) };
+  if (total > limits.fileBytes) return { ok: false, error: t('clip.totalTooBig', { size: fmtSize(total), max: fmtSize(limits.fileBytes) }) };
   if (files.length === 1 && !dirs.length && files[0].file.size === 0) return { ok: false, error: t('clip.fileEmpty') };
   const names = new Set();
   for (const i of items) {
+    if (i.path.length > 259) return { ok: false, error: t('clip.pathTooLong', { path: i.path.slice(0, 40) }) };
+    if (!safeRelativePath(i.path)) return { ok: false, error: t('clip.badPath', { path: i.path.slice(0, 40) }) };
     const key = i.path.toLowerCase();
     if (names.has(key)) return { ok: false, error: t('clip.duplicateName', { path: i.path }) };
     names.add(key);
-    if (i.path.length > 259) return { ok: false, error: t('clip.pathTooLong', { path: i.path.slice(0, 40) }) };
   }
   return { ok: true, list: [...files.map((i) => ({ kind: 2, path: i.path, file: i.file })), ...dirs.map((i) => ({ kind: 3, path: i.path, file: null }))], total };
 }

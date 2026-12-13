@@ -376,6 +376,15 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .sg .btn.mrow.dgo { color: var(--danger); }
 .rs2 .clipbox { padding: 12px; border-radius: var(--r-m); background: var(--surface-2); font-size: 13px; line-height: 1.4; margin-bottom: 8px; max-height: 96px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rs2 .clipbox.empty { color: var(--text-2); }
+/* what the machine copied besides text (clip-incoming.js): a picture with a preview, files with a save button each */
+.rs2 .sgs > .sg:first-child { margin-top: var(--s2); }
+.rs2 .sg .btn.togl { width: 100%; justify-content: flex-start; margin-top: 8px; }
+.rs2 .clipimg { display: block; max-width: 100%; max-height: 160px; margin: 0 auto 8px; border-radius: var(--r-m); background: var(--surface-2); object-fit: contain; }
+.rs2 .clipfiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rs2 .clipfiles li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; border-radius: var(--r-m); background: var(--surface-2); font-size: 13px; }
+.rs2 .clipfiles .nm { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.rs2 .clipfiles .sz { color: var(--text-2); font-size: 12px; }
+.rs2 .clipfiles .btn { flex: 0 0 auto; }
 .cacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .cacts .btn { flex: 1 1 auto; }
 .rs2 .sheet .textarea { min-height: 52px; height: 52px; }

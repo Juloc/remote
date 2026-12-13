@@ -104,8 +104,10 @@ public static class RemoteHost
         services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogger<ScreenRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), encoders: sp.GetRequiredService<EncoderSelector>(),
             keep: TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), time: sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>()));
+        services.TryAddSingleton<IOutboundPolicy, RemoteOutboundPolicy>();     // what a connection may reach (decision 24); a test may register its own first
         services.AddSingleton<SessionSettings>();
         services.AddSingleton<TrustWriter>();
+        services.AddSingleton<TransferAudit>();
         services.AddSingleton<SessionPlanner>();
         services.AddSingleton<AgentDoor>();
         services.AddSingleton<ISftpConnector, SshNetSftpConnector>();
