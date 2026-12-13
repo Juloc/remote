@@ -21,6 +21,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
     /// <summary>So lange darf die Pumpe nach einem gescheiterten Schreiben noch die letzte Ausgabe der Shell senden</summary>
     public static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan HoldTimeout = TimeSpan.FromSeconds(3);          // how long the end waits for a send that runs (a browser that reads nothing holds it)
 
     /// <summary>Whether a file may be put on the host over a terminal session (the setting; read when a session opens, SessionSettings).</summary>
     public volatile bool UploadEnabled;
@@ -141,7 +142,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             else if (first == send && !ct.IsCancellationRequested) last = SshProtocol.End(SshProtocol.EndShellClosed, "Die Sitzung wurde beendet.");
             else if (first == watch) last = SshProtocol.End(SshProtocol.EndSessionExpired, "Die Sitzung der App ist abgelaufen.");
 
-            // Zuerst sagen, warum es endet (ein abgebrochenes Senden reisst den WebSocket ein), dann die Schleifen beenden
+            // Zuerst sagen, warum es endet (ein abgebrochenes Senden reisst den WebSocket ein), dann die Schleifen beenden. Vorher darf ein laufendes Senden fertig werden
+            // und kein neues beginnt (der Browser hat eine Antwort oft schon, waehrend ihr SendAsync noch laeuft: es abzubrechen risse den WebSocket ohne Close-Rahmen ein)
+            await flow.HoldAsync(HoldTimeout).ConfigureAwait(false);
             if (last is not null) await FinishAsync(ws, last, ct).ConfigureAwait(false);
             await stop.CancelAsync().ConfigureAwait(false);
             foreach (var task in new[] { send, receive, watch, silent })
@@ -398,6 +401,10 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             try { await ws.SendAsync(message, WebSocketMessageType.Binary, true, ct).ConfigureAwait(false); }
             finally { _send.Release(); }
         }
+
+        /// <summary>Waits until no send runs (at most <paramref name="timeout"/>) and keeps every later send from starting: they wait until their token ends.
+        /// Called once, when the relay ends, so that cancelling the loops never cuts a send in half.</summary>
+        public Task<bool> HoldAsync(TimeSpan timeout) => _send.WaitAsync(timeout);
 
         private readonly object _lock = new();
 
