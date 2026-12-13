@@ -305,6 +305,16 @@ An app is a PWA without writing a file: the base serves `/manifest.webmanifest`,
 - **An app's own file wins:** a `manifest.webmanifest`, `icon.svg`, PNG or `sw.js` in its `wwwroot` is served instead of the base's (the base maps no endpoint for it), so an app with its own artwork keeps it; for the installed app it brings the PNGs too, since the base cannot draw them from an SVG. An old `sw.js` that calls `skipWaiting()` keeps working, but gets no "new version" offer.
 - Not checked by a browser in the base's tests: installing itself (it needs a real device or Chrome's tools); `PwaTests` check what is served, the icons' pixels and the worker's text.
 
+## Your own icons in the one icon file (2.0.1)
+
+An app that needs a symbol the base lacks (its own mark, a thing of its trade) adds it to the one icon file; it never draws one with CSS or ships a second sprite (KIT-01, decision 677).
+
+- **Where:** `Assets/icons.app.svg` beside `app.css` (embedded as `assets/icons.app.svg` like the app's other assets): `<svg xmlns="http://www.w3.org/2000/svg">` with `<symbol id="name" viewBox="0 0 24 24">` and `<symbol id="name-filled" viewBox="0 0 24 24">`, both packs for every name. At start the base merges the file into the served `icons.svg` (the build id changes with it) and never serves it alone.
+- **How to draw:** a 24 grid, lines with the stroke the pack gives (2, round caps and joins; the page's CSS sets them, so draw no stroke width), `fill="none"` or `var(--icon-area,none)` for an area, `currentColor` for a dot; no colour of your own. The filled pack fills the areas (copy the `defs`, `clipPath`, `mask` pattern of the base's `-filled` symbols if a line must cut a gap).
+- **What is allowed:** path, circle, ellipse, rect, line, polyline, polygon, g, defs, clipPath, mask, with the attributes `d cx cy r rx ry x y x1 y1 x2 y2 width height points class`, `id` (only in `defs`), `maskUnits`, `fill`, `stroke`, `mask` and `clip-path` (only the `url(#id)` of the same symbol's defs). A name of the base, a missing `-filled`, another viewBox, script, style, href, `on*`, entities or another `url(` stops the start with the symbol's name in the message (the file is served as same-origin SVG, SEC-02).
+- **Use:** `new Icon("name")`, `AppInfo.Icon = "name"`, a menu place's icon and the desk glyph take it like a base name; `IconSprite.Require` checks it.
+- **Finanzen's switch:** draw its logo from `Assets/fullworth-logo.svg` as `fullworth` and `fullworth-filled` in `Assets/icons.app.svg` (lines, no fill colour); set `Icon = "fullworth"` in `FinanzenHost`; delete lines 9 to 12 of its `app.css` (the mask over `.btile`) and `fullworth-logo.svg`; replace its decision 110.
+
 ## A token interface next to the session
 
 An app that serves a device or another app (a bearer key, no cookie, no `Origin`, paths with ids such as `/api/v1/assets/{id}`) declares a door in `BaseAppOptions.Doors`: `new ApiDoor("/api/v1", ctx => CheckKey(ctx), maxBodyBytes: 1 << 20)`. The check is required. Under a door the base asks for no `X-Base` header, never reads the session cookie and sets no identity; it only limits the body and answers 401 when the check says no. Everything else of `UseBase` stays. The base's own paths cannot be a door (SEC-07).
@@ -759,6 +769,7 @@ Move the existing rows by a migration of the app: `google_connection` to `outsid
 
 - **`[ServiceEndpoint("GET", "/api/v1/items")]`** on a service that something other than a page calls (a phone app): the host maps it with the guard of a page (session and permission; for a changing request the `Origin` of the app and `X-Base: 1`; a body of 64 KiB, more only behind the session; a step-up the service declares answers `403 stepup.needed` with its purpose). Input and output are JSON (`System.Text.Json`, camel case); a GET reads its input from the query. A path may carry route values (`/api/routes/{id}`): each is a whole segment that binds to the property of the same name (any case) of the input record, typed by it (string, `Guid`, whole numbers, `decimal`, `bool`, `DateOnly`, an enum by its name); a value that does not parse is a `404`, a body or query that names it too must carry the same value (else `400`), and a `{name}` with no such property stops the start. The list a test compares keeps the plain pattern (`PUT /api/routes/{id}`). An error is `{"error": code, "message": English, "fields": ...}`. A service of the area `Door` (`ServiceInfo.Door(op)`) runs only behind a key of `BaseAppOptions.Doors` (no cookie, no `Origin`); a `System` service is only called from inside and never mapped (the attribute on it stops the start). Every mapped address is on the list a test compares (`RawDoors`, `ServiceEndpoints.Declared`, `LiveStreams.Mapped`).
 - **Formats:** `h.Num(1234.5, 1)`, `h.Compact(n)`, `h.Bytes(n)`, `h.Percent(f)`, `h.At(time)`, `h.On(time)`, `h.Clock(time)`, `h.Ago(time)`, `h.DayName(time)` write in the language of the request; the times are `<time datetime>` elements. They are in the zone of the person (below), and `datetime` stays UTC. `h.When(time)` is the same words as a string for a text with a moment in it (a frame that is made before the writer exists uses `new SayAt(key, "when", time)`). The words and patterns are the `fmt.*` texts (a new language is a text file). The pure functions are in `Format`.
+- **Rates, durations and formats as strings (decisions 650, 651):** `h.Rate(bytesPerSecond)` writes `12 MB/s`, `h.Duration(span)` the largest whole unit, floored (`41 d`, German `41 Tg.`, `2 h`, `5 min`, `59 s`; a negative span is 0 s); the words are the texts `fmt.rate` and `fmt.dur.s`, `.m`, `.h`, `.d`. For a text value (`h.T("key", "n", value)`, a cell, an attribute) the class `Fmt` gives the same as strings: `Fmt.Number(ref h, v, decimals)`, `Percent(ref h, fraction, decimals)`, `Bytes`, `Rate`, `Duration`, `Compact`. `new Markup((ref Html h) => ...)` (`WriteTo`) is a part made of one function, for a cell or a few lines. **An app that had its own `Fmt.cs` and `Markup.cs` switches:** `Fmt.Gb(x)` + " GB" to `Fmt.Bytes(ref h, (long)(x * 1e9))`, `Fmt.Mb(x)` to `Fmt.Bytes(ref h, (long)(x * 1e6))`, `Fmt.Kb(x)` to `Fmt.Bytes(ref h, (long)(x * 1e3))`, `Fmt.Mbs(x)` to `Fmt.Rate(ref h, x * 1e6)`, `Fmt.Percent(v)` to `Fmt.Percent(ref h, v / 100)`, `Fmt.Percent1(v)` to `Fmt.Percent(ref h, v / 100, 1)`, `Fmt.Uptime(minutes)` to `h.Duration(TimeSpan.FromMinutes(m))` (the "–" for null stays the app's); then delete `Components/Fmt.cs` and `Components/Markup.cs`, and the app's `uptime.*` texts go.
 - **Counts in texts:** `key.one` and `key.other` with `{n}`, written by `h.Plural("key", n)`. A key a server code chooses: `h.TryT("err." + code)` writes it and says whether there was one.
 - **Table:** `OwnLine = true` on a column puts it on a line of its own in a phone row; groups (`new Table<R>(new TableGroups<R>(groups), columns, key)`), `Children` (a tree of two blocks), `Detail` (a row folds open, no script), `Active` (a switch column, one small form per row), `Off`; `Hideable = true` on a column lets the person hide it by a right click on the header, `Hidden = true` hides it at first (decision 445, kept per `Key` in the browser); `Live = new TableLive<R>(stream, row => id)` with `LiveKey` on a column makes its cells follow `LiveHub.PublishCell` (decision 446). See the catalogue.
 - **Small parts:** `CopyText`, `DialogCols` in a `DialogCard` of size `'l'`, `page.Badge("/inbox", MenuBadge.Of(n))` (from what the page has read, no trip), `SettingsGroup` (drawn from `SettingField`s; `SettingsGroup.Read` gives the changes for `SaveInstallationSettings`).
@@ -868,6 +879,8 @@ page.Add(new ActionBar(null, null,
 
 A bar without `Pill` is as before: on a phone folded into the pill of the places ("+" and "..."). For a list with check boxes: `SelectionForm = "bulk-items"` (the id of the form the boxes belong to) and `SelectionActions = [new Button("common.delete", ButtonKind.QuietDanger) { FormId = "bulk-items", Name = "action", Value = "delete" }]`; with script the pill turns into "N selected, actions, clear" while a box is ticked, without script the pill stays and the form keeps its own bulk buttons.
 
+**A gap around every tag (KIT-06).** A tag, badge, chip or pill never sits glued to a word: the kit parts write `h.Gap()` (one collapsible space) before themselves, and after when text may follow. A part of your own that writes such an element by hand starts with `h.Gap()` too; the walkthrough reports one that touches its neighbour.
+
 **Tags.** `new Badge("state.open", "wait")` has its icon by itself (`ok` check-circle, `warn` alert, `danger` x-circle, `wait` clock, `no` pause, `info` info); a badge without a kind is a label and has none. `IconName` names another, `IconName = ""` takes it away. A column of tags is even with `Fixed = true` (or `Badge.Write(ref h, key, kind, fixedWidth: true)` in a cell); `StateTag` has `Fixed` too. **Tabs** (`Tabs`) are links in a pill track, the active tab raised; no script.
 
 ## The patterns of the family sheet: dialog over the page, undo, confirm, details (decisions 483 to 490)
@@ -889,6 +902,47 @@ A bar without `Pill` is as before: on a phone folded into the pill of the places
 **Page actions in the head on a computer (decision 489).** `new ActionBar(...) { Pill = true, InHeadWide = true }`: on a computer its own actions are written in the page head at the right of the title and the bar floats only while rows are chosen; on a phone the pill and its round button stay.
 
 **The foot of a dialog (decision 490).** Delete as a danger button in the first group of the foot, Cancel and the main button in the second: one row on every width.
+
+## A round mark in a form: colour and symbol (decision 680, KIT-01)
+
+For a thing that carries a small round mark (a category, a collection): `new MarkChoice(state, symbols, color, icon)` in the form writes two radio rows, the ten category colours and the app's symbols, "none" first in each, with no script. `symbols` is the app's list (sorted by the app; every name must be in the icon sprite, else the page's write throws); `color` is `"0"` to `"9"` or empty and `icon` a symbol or empty. After a failed post the part shows what was entered. The post names are `MarkChoice.ColorName` (`color`) and `MarkChoice.IconName` (`icon`).
+
+```csharp
+new MarkChoice(state, CategoryDefaults.Symbols.Order(StringComparer.Ordinal).ToList(), c?.Color?.ToString(CultureInfo.InvariantCulture) ?? "", c?.Icon ?? "")
+// when the form is posted:
+var (colour, icon, valid) = MarkChoice.Read(form, symbols);   // colour null = none, icon null = none
+if (!valid) return /* the page's own error, FORM-02 */;
+```
+
+*An app that has its own copy (Finanzen) switches over:* use the line above on its three pages (categories, collections, merchants), call `MarkChoice.Read` where each page reads the post, then delete `Components/MarkChoice.cs`, the four `.swatch-dot.swatch-cat / .none / .swatch-symbol` lines of `app.css` and its `mark.color`, `mark.symbol`, `mark.none` texts.
+
+## An item bar over the pages of one thing (decision 652)
+
+**`ItemBar`** is the bar over the pages that belong to one item (a machine, a site, a drive): the switch between the items, a line of what the item is, the Live mark and a few icon buttons. All parts are optional and an empty part is not written.
+
+```csharp
+new ItemBar
+{
+    Switch = new Chips("machine.switch", items.Select(m => new Chip(path + "?host=" + m.Id, null, m.Id == current.Id, m.Name, "monitor")).ToArray()),
+    Facts = [new BarFact("mb.cores", ("n", "8")), new BarFact("mb.memory", ("gb", "16"))],   // a wrapped line, hidden below 900 px
+    Live = true,                                                                              // a dot and the word bar.live
+    Buttons = [new BarButton("/soon/restart", "refresh", "mb.restart")],                      // links; label and tip from the key
+}
+```
+
+- **Without a switch** (the page of all items): `NameIcon = "monitor"`, `Name = new BarFact("mb.all", ("n", "3"))` and `Summary = new BarFact("mb.count", ...)`; the summary is the one fact that stays on a phone, right after the name.
+- **The words are the app's** (`BarFact(key, (name, value)...)`: every value is encoded). The base brings only `bar.live`.
+- **The switch is links** (`Chips`), so it works without script; the bar adds no script.
+- **Look:** the Live dot is a static mark in `--ok`, never colour alone (the word stands next to it); the buttons are 44 px on a phone (MOBILE-01).
+- **Rechner's change:** `MachineBar` builds an `ItemBar` (`Switch` = the chips it built, `Facts` = the `mb.*` items as `BarFact`, `Summary` = `mb.count`, `Name` = `mb.all` with the icon `monitor`, `Live` as before, `Buttons` = restart and shut down); `Components/MachineBar.cs` stays only as the app's mapper from `Machines` to an `ItemBar`, its stopgap comment and markup go, and `.mbar` and `.mb-*` leave its `app.css` (the base has `.item-bar` and `.ib-*`).
+
+## A long job on its page: `JobPanel` (decision 679)
+
+`JobPanel(JobProgress? job, string then, string retry)` shows a long job: while it runs the step in words and "n of m" with a bar, when done the way on (`then`), when failed the reason (`err.<Error>` when the text exists, else `err.failed`) and "try again" (`retry`), when gone (state not `running`, `done` or `failed`) a way to start again. `then` and `retry` must be paths of this server (`ArgumentException` otherwise). `JobProgress(State, Step, Done, Total, Error)` is what the page reads; the registry of jobs stays the app's.
+
+- **The step text is the app's:** key `StepPrefix + step` (`StepPrefix` default `job.step.`), and `+ ".n"` with `{done}` and `{total}` when `Total > 0`. The base ships only `job.step.starting` (no step given); the app drops its own copy of that key and keeps the others.
+- **Live:** `JobPanel.Region(name, partAddress, stream, job, then, retry)` is a `LiveRegion` around the panel; the app's part at `partAddress` answers `new JobPanel(...)`, the registry calls `hub.PublishRegion(topic, name)` when a step moves. The panel is written inside a `<b-job>` element (`JobPanel.js`, no shadow DOM): a new one that says `done` reloads the page (one that was there at load does not), one that says `running` asks its region every 3 seconds, so a lost stream costs seconds only. Without script `NoScriptRefresh(3)` (inside `noscript`, 2 to 60 s) refreshes the page; its `meta` sits in the body on purpose: browsers honour it there, and it is only for no-script. `Region` refuses a null or empty stream (the region would never update), and a job without a step shows the base's `job.step.starting` whatever the `StepPrefix`.
+- **The switch of an app that had its own panel** (Finanzen): `JobView` -> `JobProgress(State, Step, Done, Total, Error)`; `JobAddress.Region(id, view, then, retry)` -> `JobPanel.Region(JobRegistry.Region, "/jobs/panel?job=...&then=...&retry=...", "/api/live/jobs", progress, then, retry)`; the app's `JobPart` keeps its address and `Define()` returns the base `JobPanel`; delete the app's `JobPanel` and `NoScriptRefresh` classes, `Pages/JobPanel.js` and `.css`, and the texts `job.title`, `job.done`, `job.go_on`, `job.retry`, `job.gone`, `job.progress`, `job.meter`, `job.leave` and `job.step.starting` (keep the other `job.step.*`). The part's `TitleKey` then needs a text of the app's own.
 
 ## Small parts that apps had copied (decisions 582 to 584)
 

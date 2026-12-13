@@ -72,6 +72,9 @@ common.search = Suchen
 common.edit = Bearbeiten
 color.app = Farbe der App
 color.custom = Eigene Farbe wählen
+markchoice.color = Farbe
+markchoice.symbol = Symbol
+markchoice.none = Keine
 
 # the pages that say something went wrong (403, 404, ...)
 error.home = Zur Startseite
@@ -159,6 +162,11 @@ period.m12 = Dez.
 fmt.decimal = ,
 fmt.group = .
 fmt.percent = {n} %
+fmt.rate = {n}/s
+fmt.dur.s = {n} Sek.
+fmt.dur.m = {n} Min.
+fmt.dur.h = {n} Std.
+fmt.dur.d = {n} Tg.
 fmt.compact.k = {n} Tsd.
 fmt.compact.m = {n} Mio.
 fmt.compact.b = {n} Mrd.
@@ -477,3 +485,13 @@ months.label = In {n} der letzten 12 Monate erledigt
 shell.tag_admin = Admin
 shell.head_more = Menü
 shell.tabs_more = Mehr
+bar.live = Live
+# the job panel (decision 679): the words of a long job on its page; the steps (job.step.*) are the app's
+jobpanel.done = Fertig.
+jobpanel.go_on = Weiter
+jobpanel.retry = Erneut versuchen
+jobpanel.gone = Dieser Vorgang ist nicht mehr da. Er ist beendet oder abgelaufen.
+jobpanel.progress = Fortschritt
+jobpanel.meter = {value} von {max}
+jobpanel.leave = Du kannst die Seite offen lassen oder später wiederkommen: der Vorgang läuft weiter.
+job.step.starting = Wird gestartet

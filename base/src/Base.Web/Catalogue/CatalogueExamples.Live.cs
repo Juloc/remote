@@ -96,6 +96,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Job panel", "What a long job looks like on its page: the step in words, n of m with a bar, the way on when it is done, the reason and \"try again\" when it failed, and a way to start again when it is gone (JobPanel, decision 679). Inside JobPanel.Region it follows the app's stream and the page reloads itself when the job is done; without script a refresh every 3 seconds does the same. The registry of jobs and the step texts (StepPrefix + step) are the app's; these examples use made-up steps.", typeof(JobPanel), typeof(JobProgress), typeof(NoScriptRefresh))]
+    private static IComponent JobPanels()
+    {
+        // show
+        return new El(Tag.Div,
+            new JobPanel(new JobProgress("running", "copy", 3, 5, null), "/base/catalog", "/base/catalog") { StepPrefix = "catalog.job.step." },
+            new JobPanel(new JobProgress("running", "check", 0, 0, null), "/base/catalog", "/base/catalog") { StepPrefix = "catalog.job.step." },
+            new JobPanel(new JobProgress("done", null, 5, 5, null), "/base/catalog", "/base/catalog"),
+            new JobPanel(new JobProgress("failed", null, 2, 5, null), "/base/catalog", "/base/catalog"),
+            new JobPanel(null, "/base/catalog", "/base/catalog")).Class("stack");
+        // a page with a stream: JobPanel.Region("job", "/jobs/panel?job=" + id, "/api/live/jobs", progress, "/result", "/start"), and the app's registry publishes hub.PublishRegion(topic, "job") when a step moves
+        // end
+    }
+
     private sealed record Spend(Guid Id, DateOnly Day, string Name, string Place, decimal Amount);
 
     // the example's own "today" (made-up data; an app takes it from its TimeProvider in the person's zone)
