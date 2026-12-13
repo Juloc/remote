@@ -4,6 +4,13 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: a picture session can be opened in its own browser window ("Open in its own window" in the connection menu of a computer); the first page lets go of the session and the window takes it over without signing in again. "Pin back" (or closing the window) hands it back to the first page.
+- Added: "Check sound and microphone" and "Check the clipboard" in the session menu (computer and phone): a small sheet that says in words what works (the machine's channels, what the browser allowed, what went each way and when, the last problem). It shows counts and times, never the content.
+- Added: the connection menu of a session lists your own actions (texts, shortcuts, page actions from the key editor), each kept for the whole device or for one connection, with "New action" and "Edit actions".
+- Added: the phone's menu has a switch "Open the keyboard on a text field", the keyboard type (with images and suggestions, with suggestions, without suggestions), display size steps (60 to 160 %), the performance line, and the microphone; while the microphone is on, a small "Microphone on" button in the info line ends it.
+- Added: when a session to a connection is still kept on the server (after a reload, or opened on another device), the page asks "Take back" or "Start new" before it opens a new one; one that is open on another device is taken only after that yes.
+- Added: "Another session to this target" in the connection menu (computer) and the menu sheet (phone) opens the same connection in a new tab as a second session; when the per-person limit of sessions is reached the new tab says so.
+- Added: in full screen a session passes Esc, Alt, the Windows key, Ctrl+W/T/N, F4 and F5 to the machine (Chrome and Edge, over https); it says so once, and other browsers get a hint that they keep these keys. Holding Esc still leaves full screen.
 - Added: quick connect (a link on the connection list): type kind, address, port, user and password and connect once without saving; the login stays in the server's memory for four hours of no use (never in the vault), the session page works as for a saved connection but has no link to change it. Like every session it needs the JulOS connection.
 - Added: a terminal connection has "New Claude connection" and "New Codex connection" in its row menu (and on its page): the new-connection form comes filled in from it (machine, address, port, user, working folder, the program, the name "name · Claude"); the stored login is not copied.
 - Added: connections can be put in order by hand: an optional place in the form, and "Move up" / "Move down" in the row menu of the list; the list sorts by place, then name.

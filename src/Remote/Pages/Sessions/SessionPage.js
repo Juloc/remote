@@ -40,6 +40,15 @@ import { coverPage } from './cover.js';
 import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
+import { watchKeyLock } from './kb-lock.js';
+import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
+import { createDiagSheet } from './diag-sheet.js';
+import { audioLines, micPermission } from './audiodiag.js';
+import { ClipDiag } from './clipdiag.js';
+import { browserKind, queryState } from './clipperm.js';
+import { openExtra, isExtra } from './extra-session.js';
+import { popUrl, isOwn, popFeatures, watchWindow } from './popout.js';
+import { offerKept, minutesSince } from './kept-take.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
@@ -67,7 +76,8 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
-  let clipText = '', reconnecting = false, reconnectedAt = 0;
+  const clipDiag = new ClipDiag();
+  let keptAsked = false, clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
   const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   let cursor = { ibeam: false }, stopWatch = null;
@@ -102,9 +112,14 @@ function RemoteSession(rootEl) {
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
+  watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, kind: spec.kind, machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const diagAudio = createDiagSheet(frame, { title: t('rs.js.diag_audio'), close: t('rs.js.diag_close'), lines: async () => audioLines({ audio: client && client.audio, vnc: spec.kind === 'vnc', secure: window.isSecureContext !== false, micPerm: await micPermission(), kind: browserKind() }) });
+  const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
+  const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
+  let popped = null, stopPopWatch = null, autoTake = own;
+  const common = { t, own, popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -154,7 +169,8 @@ function RemoteSession(rootEl) {
     ui = buildBands();
     if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
-    agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
+    if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
+        agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
   }
   followLayout(layoutQuery, relayout);
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
@@ -171,7 +187,7 @@ function RemoteSession(rootEl) {
   const clip = buildClipSheet({
     t, sheet: clipSheet, say: (text) => note(text),
     machineText: () => clipText, copyToDevice,
-    sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
+    sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); return r; },
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
     pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(),
   });
@@ -227,6 +243,7 @@ function RemoteSession(rootEl) {
     if (!client || !client.audio) return;
     const a = client.audio;
     try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed')); }
+    if (ui.setMicLive) ui.setMicLive(!!a.micOn);
   }
   async function toggleSound() {
     if (!client) return;
@@ -284,6 +301,10 @@ function RemoteSession(rootEl) {
       const tm = touchModeRow(touch.config().mode, t);
       rows.push({ id: 'touchMode', kind: 'choice', label: t('rs.js.touch_mode'), value: tm.value, items: tm.items.map((m) => ({ label: m.label, checked: m.checked, run: () => { touch.setConfig({ mode: m.id }); note(t('rs.js.set_saved'), 1200); } })) });
       rows.push({ id: 'touchSettings', kind: 'action', label: t('rs.js.touch_settings'), run: () => touch.openSettings() });
+      rows.push({ id: 'keyboardMode', kind: 'choice', label: t('rs.js.kbm_title'), value: t(INPUT_MODE_TEXT[inputMode]), items: INPUT_MODES.map((m) => ({ label: t(INPUT_MODE_TEXT[m]), checked: m === inputMode, run: () => setInputMode(m) })) });
+      rows.push({ id: 'autoKb', kind: 'switch', label: t('rs.js.autokb'), on: () => autoKb, toggle: () => setAutoKb(!autoKb) });
+      if (!(fixed || spec.resolution)) { const now = nearestStep(zoomPercent(k)); rows.push({ id: 'dispSize', kind: 'choice', label: t('rs.js.dispsize'), value: now + ' %', items: DISP_STEPS.map((p) => ({ label: p + ' %', checked: p === now, run: () => setK(kForPercent(p)) })) }); }
+      rows.push({ id: 'perfLine', kind: 'switch', label: t('rs.js.perf_line'), on: () => perfOn, toggle: () => setPerfLine(!perfOn) });
       rows.push({ id: 'keyboardFollows', kind: 'choice', label: t('rs.js.kb_follows'), value: kbModeLabel(kbMode), items: KB_MODES.map((m) => ({ label: kbModeLabel(m), checked: m === kbMode, run: () => setKbMode(m) })) });
     }
     return rows;
@@ -292,20 +313,35 @@ function RemoteSession(rootEl) {
   function note(text, ms) { frame.msg.say(text, ms); }
 
   /* ---------- the keyboard of a phone: a field that holds no text, so the keys of the device reach the remote machine ---------- */
-  const kbInput = el('input', 'rs-kbin'); kbInput.type = 'text'; kbInput.autocomplete = 'off'; kbInput.autocapitalize = 'off'; kbInput.spellcheck = false; kbInput.setAttribute('aria-label', t('rs.js.device_keyboard'));
-  rootEl.append(kbInput);
-  kbInput.addEventListener('input', (e) => {
-    const r = kbSync.feed(kbInput.value, { composing: e.isComposing });
+  /* two fields, one in use (kb-mode.js): a plain one (type text, or password = no suggestions) and one that takes images from the keyboard */
+  const kbPlain = el('input', 'rs-kbin'); kbPlain.autocomplete = 'off'; kbPlain.autocapitalize = 'off'; kbPlain.spellcheck = false;
+  const kbRich = el('div', 'rs-kbin'); kbRich.contentEditable = 'true'; kbRich.setAttribute('role', 'textbox'); kbRich.autocapitalize = 'off'; kbRich.spellcheck = false;
+  for (const n of [kbPlain, kbRich]) n.setAttribute('aria-label', t('rs.js.device_keyboard'));
+  let inputMode = loadInputMode(localStorage), autoKb = loadAutoKb(localStorage), kbInput = kbPlain;
+  function applyInputMode() {
+    if (document.activeElement === kbInput) kbInput.blur();
+    kbInput = fieldOf(inputMode) === 'rich' ? kbRich : kbPlain; kbPlain.type = inputTypeOf(inputMode);
+    setKbValue(kbInput, ''); kbSync.clear();
+  }
+  rootEl.append(kbPlain, kbRich); applyInputMode();
+  function onKbInput(e) {
+    if (e.currentTarget !== kbInput) return;
+    const r = kbSync.feed(kbValue(kbInput), { composing: e.isComposing });
     if (!client) return;
     for (let i = 0; i < r.back; i++) tap(KS.backspace);
     for (const ch of r.add) tap(charKeysym(ch));
-    if (r.reset) { kbInput.value = ''; kbSync.clear(); }
-  });
-  kbInput.addEventListener('focus', kbChanged); kbInput.addEventListener('blur', kbChanged);
-  kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
+    if (r.reset) { setKbValue(kbInput, ''); kbSync.clear(); }
+  }
+  for (const n of [kbPlain, kbRich]) {
+    n.addEventListener('input', onKbInput); n.addEventListener('focus', kbChanged); n.addEventListener('blur', kbChanged);
+    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { setKbValue(kbInput, ''); kbSync.clear(); } } });
+  }
+  kbRich.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); } });      // an image from the keyboard goes as a file
+  function setInputMode(m) { inputMode = normalizeInputMode(m); saveInputMode(localStorage, inputMode); applyInputMode(); note(t(INPUT_MODE_TEXT[inputMode]), 2000); }
+  function setAutoKb(on) { autoKb = !!on; saveAutoKb(localStorage, autoKb); note(t(autoKb ? 'rs.js.autokb_on' : 'rs.js.autokb_off'), 2200); }
   /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
   function textFieldTapped() {
-    if (!phone) return;
+    if (!phone || !autoKb) return;
     if (stopWatch) stopWatch();
     if (document.activeElement === kbInput) return;
     if (cursor.ibeam) { kbInput.blur(); kbInput.focus(); return; }
@@ -380,6 +416,12 @@ function RemoteSession(rootEl) {
     clearTimeout(retryTimer);
     fatal = false; intentional = false;
     if (!(await StreamClient.supported())) return frame.message(t('app.errNoDecoder'), [back()]);
+    if (!keptAsked && !everConnected && !resume.usable() && !isExtra(location.search)) {      // (a window of a session, or the first page after it was closed, takes the kept one without a question)      // a kept session of this person: take it back or start new (kept-take.js)
+      keptAsked = true;
+      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), auto: autoTake, say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
+        ask: (c) => new Promise((res) => frame.message(t(c.watched ? 'rs.js.kept_watched' : 'rs.js.kept_text', { device: c.item.device || '?', n: minutesSince(c.item.since, Date.now()) }), [{ label: t('rs.js.kept_take'), primary: true, run: () => { frame.message(t('app.connecting'), [], true); res('take'); } }, { label: t('rs.js.kept_new'), run: () => res('new') }])) });
+      if (gen !== generation || r === 'taken') return;
+    }
     if (spec.ask && login.password === undefined && !resume.usable()) return askLogin('');
     frame.message(t('app.connecting'), [], true);
     let ticket = null, query;
@@ -423,10 +465,11 @@ function RemoteSession(rootEl) {
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
+    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).then((r) => clipDiag.vmText(text.length, r)).catch(() => {}); };
+    c.onclipnote = (n) => { if (client === c) clipDiag.serverNote(n); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
@@ -475,6 +518,16 @@ function RemoteSession(rootEl) {
     if (code) loginTries++;
     loginForm(frame, { kind: spec.kind, user: login.username ?? spec.user, domain: login.domain ?? spec.domain, error: step.text, withUser: spec.kind !== 'vnc',
       onSubmit: (v) => { login = { password: v.password, username: v.username, domain: v.domain }; start(); }, onCancel: () => end() });
+  }
+  /** The session goes to its own window: this page lets go but keeps it on the server, the window takes it (kept-take.js); when the window is closed ("pin back") this page takes it again. */
+  function popOut() {
+    const w = window.open(popUrl(location.pathname), '_blank', popFeatures(screen));
+    if (!w) return note(t('rs.js.extra_blocked'), 4000);
+    popped = w; intentional = true; clearTimeout(retryTimer); generation++;
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(true); }
+    stopWindowBar(); rows.releaseMods(); resume.reset(); frame.msg.release('reconnect');
+    frame.message(t('rs.js.popped'), [{ label: t('rs.js.pinback'), primary: true, run: () => { if (popped) popped.close(); } }]);
+    stopPopWatch = watchWindow({ win: w, onClosed: () => { popped = null; autoTake = true; keptAsked = false; everConnected = false; start(); } });
   }
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
   /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */
