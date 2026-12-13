@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: each person's shared drive is now their own subfolder of the drive folder (named by their account id, created on first use); sessions no longer see the whole folder or other people's files.
+- Changed: a VNC server that offers both encryption (VeNCrypt) and the old password method is now connected with encryption, and the certificate is asked about on first use; when its encryption has no certificate, Remote reconnects once with the old password method.
 - Fixed: a browser that sent an impossible picture acknowledgement could freeze a session and lock a processor core of the server for good; such a number is now ignored.
 - Fixed: a remote machine that sent mouse pointers or clipboard pictures in a flood could fill the server's memory while a slow browser was watching; only the newest pointer and the newest clipboard text and picture are held now.
 - Fixed: after the picture path fell back to the own encoder, the reconnect no longer accepts a different certificate of the target as if it were the first; it is checked against the one just saved.

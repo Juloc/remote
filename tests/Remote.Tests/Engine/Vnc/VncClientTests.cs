@@ -201,7 +201,8 @@ public sealed class VncClientTests
     [Theory]
     [InlineData(new byte[] { 1, 2 }, true, 2)]       // with a password the password sign-in wins
     [InlineData(new byte[] { 1, 2 }, false, 1)]      // without one: none
-    [InlineData(new byte[] { 19, 2 }, true, 2)]
+    [InlineData(new byte[] { 19, 2 }, true, 19)]     // decision 27: with a password VeNCrypt (TLS) wins over the VNC password
+    [InlineData(new byte[] { 19, 2, 1 }, true, 19)]
     [InlineData(new byte[] { 19, 1 }, true, 19)]
     [InlineData(new byte[] { 19 }, false, 19)]
     [InlineData(new byte[] { 5, 19, 1 }, true, 19)]
@@ -256,6 +257,48 @@ public sealed class VncClientTests
         await using var client = new VncClient(Options(server), new Recorder());
         var error = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(CancellationToken.None));
         Assert.Contains("without a certificate", error.Message);
+    }
+
+    [Fact]
+    public void After_a_fallback_the_password_method_is_chosen_and_not_VeNCrypt_again()
+    {
+        Assert.Equal(2, VncClient.ChooseSecurity(new byte[] { 19, 2 }, true, avoidVeNCrypt: true));
+    }
+
+    [Fact]
+    public async Task VeNCrypt_with_only_anonymous_tls_leads_to_one_reconnect_with_the_vnc_password()
+    {
+        var lines = new List<string>();
+        using var server = new FakeVncServer { Types = [19, 2], SubTypes = [257, 258, 259], Accepts = 2, Password = "geheim" };
+        await using var client = new VncClient(Options(server, "geheim"), new Recorder(), lines.Add);
+        await client.ConnectAsync(CancellationToken.None);
+        await server.Ready;
+        Assert.Equal([19, 2], server.ChosenTypes);                                  // the second connection took the old method
+        Assert.Equal(2, client.SecurityType);
+        Assert.True(server.PasswordAccepted);
+        Assert.Single(lines, l => l.Contains("reconnecting", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task VeNCrypt_without_a_certificate_and_without_the_password_method_is_not_retried()
+    {
+        using var server = new FakeVncServer { Types = [19], SubTypes = [258], Accepts = 2 };
+        await using var client = new VncClient(Options(server), new Recorder());
+        var error = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(CancellationToken.None));
+        Assert.Contains("without a certificate", error.Message);
+        Assert.Equal([19], server.ChosenTypes);
+    }
+
+    [Fact]
+    public async Task A_server_with_only_the_vnc_password_still_works()
+    {
+        using var server = new FakeVncServer { Types = [2], Password = "geheim" };
+        await using var client = new VncClient(Options(server, "geheim"), new Recorder());
+        await client.ConnectAsync(CancellationToken.None);
+        await server.Ready;
+        Assert.Equal(2, client.SecurityType);
+        Assert.Equal([2], server.ChosenTypes);
+        Assert.True(server.PasswordAccepted);
     }
 
     // ---- pictures ----
