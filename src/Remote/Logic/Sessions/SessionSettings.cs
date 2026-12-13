@@ -55,8 +55,7 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshR
         try
         {
             var lines = JsonSerializer.Deserialize<string[]>(json) ?? [];
-            var parsed = Outbound.ParseNetworks(string.Join('
-', lines));
+            var parsed = Outbound.ParseNetworks(string.Join('\n', lines));
             if (parsed.Ok) return parsed.Value;
         }
         catch (JsonException) { /* falls through: nothing is allowed */ }
