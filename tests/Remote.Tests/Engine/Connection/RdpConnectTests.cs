@@ -92,4 +92,31 @@ public sealed class RdpConnectTests
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(20));
         Assert.False(cts.IsCancellationRequested);
     }
+
+    [Fact]
+    public async Task A_Font_Map_before_any_Demand_Active_is_a_protocol_error()
+    {
+        using var server = new FakeRdpServer { Script = async tls => await tls.WriteAsync(FakeRdpServer.Data(0x28)) };
+        await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+
+        Assert.Contains("does not understand", failure.Message);
+        Assert.False(client.IsActive);
+        Assert.Equal(0, client.Width);
+    }
+
+    [Fact]
+    public async Task A_Font_Map_after_the_Demand_Active_activates_the_session()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await client.ConnectAsync(cts.Token);
+
+        Assert.True(client.IsActive);
+        Assert.Equal(1280, client.Width);
+    }
 }
