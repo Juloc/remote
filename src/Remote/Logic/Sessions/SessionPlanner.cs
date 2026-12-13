@@ -67,8 +67,8 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
             Host = host, Port = c.Port, UserName = user, Password = password, Width = w & ~1, Height = h,
             Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.Decision is CertificateDecision.Known or CertificateDecision.AcceptedChange, Sound = c.Sound, PreferSpeed = c.Performance,
         };
-        // a drive only when the connection asks for it and the installation has a folder for it (the setting names the folder; the request never does)
-        var drive = c.DriveShare ? limits.Drive.For(c.DriveWrite) : null;
+        // a drive only when the connection asks for it and the installation has a folder for it (the setting names the root; the session gets only the person's own subfolder of it, decision 25)
+        var drive = c.DriveShare ? limits.Drive.For(userId.ToString("D"), c.DriveWrite) : null;
         var mode = drive is null ? null : drive.Writable ? "rw" : "ro";
         var ticket2 = screens.Create(userId, new ScreenTarget(rdp, slot, Trust: certificate, Drive: drive, Info: info with { Drive = mode }), session: caller.SessionId);
         return ticket2 is null ? Error.Conflict(TooManyOpen, "Too many open connections.") : new TicketReply(ticket2, c.Kind, w & ~1, h & ~1, "stream", mode, layout);
