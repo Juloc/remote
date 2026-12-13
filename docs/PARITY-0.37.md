@@ -42,7 +42,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Terminal | Tabs | w/terminal-session.js | missing | W5 |
 | Terminal | Split panes | w/term-layout.js | missing | W5 |
 | Terminal | Program quick keys | w/terminal-programs.js | left out (decision 20) | |
-| Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | partly (only Reconnect) | W5 |
+| Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | built | W5 |
 | Terminal | Share with an AI agent (MCP) | w/terminal-share.js | left out (IDEAS) | |
 | Files | Text clipboard both ways, paste, send or type text | w/clip-sync.js | same (decision 26) | |
 | Files | Send files (picker, drop, paste) | w/app.js | same | |

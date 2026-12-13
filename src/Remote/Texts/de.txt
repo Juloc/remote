@@ -142,6 +142,7 @@ rs.js.back = Zu den Verbindungen
 rs.js.session_ended = Deine Anmeldung ist abgelaufen. Melde dich neu an.
 rs.js.connected = Verbunden
 rs.js.connecting = Verbinde …
+rs.js.reattaching = Verbindung weg. Hänge mich wieder an die laufende Sitzung an ({n} von {max}) …
 rs.js.host_key = Schlüssel des Rechners:
 rs.js.paste = Einfügen
 rs.js.copy = Kopieren
