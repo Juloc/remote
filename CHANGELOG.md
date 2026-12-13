@@ -2,6 +2,16 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: a browser that sent an impossible picture acknowledgement could freeze a session and lock a processor core of the server for good; such a number is now ignored.
+- Fixed: a remote machine that sent mouse pointers or clipboard pictures in a flood could fill the server's memory while a slow browser was watching; only the newest pointer and the newest clipboard text and picture are held now.
+- Fixed: after the picture path fell back to the own encoder, the reconnect no longer accepts a different certificate of the target as if it were the first; it is checked against the one just saved.
+- Fixed: opening a waiting session from two places at once no longer leaves the second one stuck on "connecting"; the newest one wins and the other is told the session was taken.
+- Fixed: the free disk space is checked for every file of a clipboard upload, not only for the first one.
+- Fixed: the text for a too large clipboard picture names the real limit (32 MB, it said 14 MB).
+- Fixed: a clipboard download that the browser never fetched is closed after 30 seconds, so the next download is possible at once.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
