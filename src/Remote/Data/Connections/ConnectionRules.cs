@@ -10,6 +10,9 @@ public static partial class ConnectionRules
 
     public const int MaxName = 60, MaxNotes = 500, MaxUser = 64, MaxPassword = 256, MaxKey = 16 * 1024, MaxFolder = 60;
 
+    /// <summary>The icons a connection may choose (names of the base's icon sprite); empty means the icon of its kind.</summary>
+    public static readonly string[] Icons = ["monitor", "laptop", "terminal", "globe", "folder", "cpu", "database", "bot", "star", "home", "cloud", "disk", "phone", "shield", "key", "bolt"];
+
     public const string DefaultLayout = "de";
 
     /// <summary>The keyboard layouts an RDP connection may report to the target.</summary>
@@ -25,6 +28,9 @@ public static partial class ConnectionRules
     /// <summary>The name of a Windows domain: NetBIOS or DNS.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9._\-]{0,64}$")]
     public static partial Regex Domain();
+
+    /// <summary>An icon as it is kept at a connection: one of <see cref="Icons"/>, else empty (a name that is not in the list is dropped, never drawn).</summary>
+    public static string IconOf(string? text) => text is not null && Icons.Contains(text, StringComparer.Ordinal) ? text : "";
 
     /// <summary>The id of a Vaultwarden item as it is kept at a connection: a UUID in its lower-case form, or null for anything else (an id is only a pointer, so a wrong one is dropped and never stored).</summary>
     public static string? VaultItemId(string? text) => Guid.TryParse(text, out var id) ? id.ToString("D") : null;
