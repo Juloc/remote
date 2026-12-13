@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Changed: the README is a product page with pictures (made by `dev/screenshots.sh`, which takes them with the dev host because the connections live in the vault).
+
 ## 0.2.0 (2026-12-13)
 
 - Changed: base 2.0.0-dev.72. Deleting a connection opens a small dialog over the list or the edit page that names the connection (without script it is the page); it stays final, there is no bin. The settings are one page in the app's own menu, the sessions' installation settings sit under Administration. "New connection" stands in the head on a computer.
