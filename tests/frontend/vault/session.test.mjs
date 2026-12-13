@@ -113,6 +113,39 @@ test('login in two steps: the code is asked for, a wrong code can be tried again
   await assert.rejects(s.unlockTwoFactor({ token: '123456' }), { code: 'vault.login_failed' });   // nothing pending any more
 });
 
+test('a pending two-step login is dropped at its deadline, on a lock, and on a lock in another tab', async () => {
+  const { d, page } = setup({ twoFactorCode: '123456' });
+  const pendingGone = async (s) => assert.rejects(s.unlockTwoFactor({ token: '123456' }), { code: 'vault.login_failed' });   // the clock is back at the start: only a dropped login fails
+
+  let s = page();
+  await signIn(s);
+  s.expirePending();
+  d.time += 1000;
+  s.expirePending();
+  d.time -= 1000;
+  assert.equal((await s.unlockTwoFactor({ token: '000000' }).catch((e) => e)).code, 'vault.two_factor_failed', 'before the deadline it still waits');
+  const t0 = d.time;
+  d.time += 5 * 60 * 1000 + 1;
+  s.expirePending();
+  d.time = t0;
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.lockNow();
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.storageChanged({ key: KEY_SESSION, newValue: null });
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.storageChanged({ key: 'something.else', newValue: null });
+  assert.equal((await s.unlockTwoFactor({ token: '000000' }).catch((e) => e)).code, 'vault.two_factor_failed', 'an unrelated key changes nothing');
+});
+
 test('a refresh token that Vaultwarden refuses is dropped; the cached items still open', async () => {
   const { server, d, page } = setup();
   await signIn(page());

@@ -131,7 +131,11 @@ export class VaultSession {
   }
 
   /** Bricht eine begonnene Anmeldung in zwei Schritten ab (der Master-Key im Speicher wird genullt). */
-  cancelPending() { this.#pending?.masterKey?.fill(0); this.#pending = null; }
+  cancelPending() { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; this.#pending?.masterKey?.fill(0); this.#pending = null; }
+  #pendingTimer = null;
+
+  /** Drops a half-done two-step login whose 5 minutes are over (the master key in it is zeroed). Called by the timer set with the login and by the tick of the page. */
+  expirePending() { if (this.#pending && this.#now() > this.#pending.until) this.cancelPending(); }
 
   /** Der zweite Schritt, wenn Vaultwarden einen Code verlangt hat. `token`: der Code; `provider` (Standard: App-Code). */
   async unlockTwoFactor({ token, provider, remember = false }) {
@@ -153,6 +157,9 @@ export class VaultSession {
       const provider = res.providers.includes(TWO_FACTOR.authenticator) ? TWO_FACTOR.authenticator : res.providers.includes(TWO_FACTOR.email) ? TWO_FACTOR.email : res.providers[0];
       if (provider !== TWO_FACTOR.authenticator && provider !== TWO_FACTOR.email && provider !== TWO_FACTOR.recoveryCode) { masterKey.fill(0); throw new VaultError('vault.two_factor_unsupported'); }
       this.#pending = { mail, masterKey, hash, params, provider, until: this.#now() + PENDING_MS };
+      clearTimeout(this.#pendingTimer);
+      this.#pendingTimer = setTimeout(() => this.expirePending(), PENDING_MS + 1000);       // the clock of the page may differ a little: expirePending checks the deadline itself
+      this.#pendingTimer?.unref?.();
       return { status: 'two_factor', providers: res.providers, provider };
     }
     this.#pending = null;
@@ -191,7 +198,7 @@ export class VaultSession {
   biometricAvailable() { return !!this.email && this.lock.biometricAvailable(); }
 
   // --- Sperren -------------------------------------------------------------------------------------------------
-  #wipeMemory() { this.vault.lock(); this.#access = null; this.#pending?.masterKey?.fill(0); this.#pending = null; this.syncedAt = null; }
+  #wipeMemory() { this.vault.lock(); this.#access = null; this.cancelPending(); this.syncedAt = null; }
 
   lockNow() {
     this.lock.lockNow();
@@ -220,8 +227,8 @@ export class VaultSession {
 
   /** Das `storage`-Ereignis eines anderen Tabs: Sitzung oder PIN geloescht (oder alles geleert) heisst hier sperren. `key` null: der Speicher wurde geleert. */
   storageChanged({ key, newValue } = {}) {
-    if (!this.vault.unlocked) return;
-    if (key === null || ((key === KEY_SESSION || key === KEY_PIN) && newValue === null)) this.lockNow();
+    if (!(key === null || ((key === KEY_SESSION || key === KEY_PIN) && newValue === null))) return;
+    if (this.vault.unlocked) this.lockNow(); else this.cancelPending();            // a lock elsewhere also ends a two-step login that is waiting for its code
   }
 
   /** Millisekunden bis zur Sperre, oder null (nie von selbst). */

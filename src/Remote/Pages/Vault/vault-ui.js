@@ -161,6 +161,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     tickTimer = setInterval(tick, state.open || toastEl ? 1000 : SLOW_TICK_MS);
   }
   function tick() {
+    s.expirePending();                                // a half-done two-step login does not outlive its 5 minutes, locked or not
     if (!s.unlocked) return;
     if (s.checkLock()) return;                        // locked in another tab, or the entry is gone: a missing entry never means "never"
     const ms = s.msUntilLock();
@@ -779,7 +780,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     body.append(line, left);
     const codeEl = el('div', 'vt-toast-code');
     const code = first.code;                                                       // kept in this closure, not in the DOM (no data attribute for a script or an extension to read)
-    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
+    const again = iconButton('copy', vt('copy_again'), async () => { if (!(await guard())) return; const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
     t.append(body, codeEl, again);
     let until = Date.now() + first.secondsLeft * 1000;
     const paint = () => {
@@ -794,7 +795,7 @@ export function mountVault({ root, button, config, target, remember, session, st
 
   // ---------- the session of the vault ----------
   s.on((kind) => {
-    if (kind === 'locked') clip.clear();
+    if (kind === 'locked') { clip.clear(); endToast(); }          // the 2FA code goes with the lock: no toast, no "copy again"
     if (kind === 'locked') { state.view = 'locked'; state.item = null; state.edit = null; state.step = 'login'; state.mode = s.pinAvailable() ? 'pin' : 'master'; state.error = ''; pinBuf = ''; closeMenu(); if (state.open) rerender(); }
     if (kind === 'unlocked' && state.open && state.view === 'locked' && !state.busy) unlockedNow();
     if (kind === 'items' && state.open && state.view !== 'locked' && state.view !== 'detail' && state.view !== 'edit') rerender();
