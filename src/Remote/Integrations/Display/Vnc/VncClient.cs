@@ -29,6 +29,7 @@ public sealed partial class VncClient : IScreenSource
     private RfbCanvas _back = new(0, 0);
     private int _disposed;
     private int _overflowed;
+    private bool _canFallBack;
     private bool _certificateRefused;
     private bool _certificateDeclined;
     private string? _presentedFingerprint;
