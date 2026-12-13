@@ -45,8 +45,10 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     {
         RowAction.Link(ref h, "/session/", r.Connection.Id, "", "rs.open", Ic.Monitor, RowKind.Main);
         RowAction.Link(ref h, "/connections/", r.Connection.Id, "", "rs.edit", Ic.Edit);
-        RowAction.Link(ref h, "/connections/", r.Connection.Id, "/delete", "rs.delete", Ic.Trash, RowKind.Danger);
     }
+
+    /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin: the connections are in the JulOS vault, so it stays final (docs/DECISIONS.md 23).</summary>
+    private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id, MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
 
     public override void Define(PageBody page)
     {
@@ -88,9 +90,9 @@ public sealed class ConnectionsPage(ListConnections read) : Page
             page.Add(_query.Length > 0 ? new EmptyState(Ic.Search, "rs.none.title", "rs.none.text") : new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
             return;
         }
-        if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions });
-        if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions }));
-        page.Add(new ActionBar(null, null, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }));
+        if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
+        if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions, RowMenu = DeleteMenu }));
+        page.Add(new ActionBar(null, null, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 
     /// <summary>The right of a machine's head: whether its agent is connected, and the link that adds a connection to it.</summary>

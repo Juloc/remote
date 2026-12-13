@@ -26,6 +26,6 @@ public sealed class ConnectionDeletePage(ReadConnection read, DeleteConnection d
     public override void Define(PageBody page)
     {
         var c = _row?.Connection;
-        page.Title("rs.delete_title").AddDialog(new Confirm("rs.delete_title", "rs.delete_text", "name", c?.Name ?? "", "rs.delete", $"/connections/{c?.Id}/delete", $"/connections/{c?.Id}") { IconName = Ic.Trash });
+        page.Title("rs.delete").AddDialog(new Confirm("rs.delete_title", "rs.delete_text", "name", c?.Name ?? "", "rs.delete", $"/connections/{c?.Id}/delete", $"/connections/{c?.Id}") { IconName = Ic.Trash, TitleValues = [("name", c?.Name ?? "")] });
     }
 }
