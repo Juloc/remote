@@ -2,6 +2,14 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: the open vault belongs to the person signed in to Remote. Someone else who signs in in the same browser no longer gets the first person's vault entries, e-mail, token or saved copy.
+- Fixed: an address entry written as a regular expression can no longer freeze the session page; more kinds of heavy patterns (for example ten `.*` in a row, or an optional part repeated many times) are refused and the entry simply does not match.
+- Fixed: the PIN of the vault allows one try at a time, so pressing Enter again while a check runs no longer gives extra guesses, and a used-up PIN is never checked again.
+- Fixed: locking the vault now also removes the shown 2FA code and its copy button, and drops a half-done sign-in that waits for a code.
+- Fixed: the PIN fields in the device settings are marked so that browsers and password managers do not offer to save the PIN.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
