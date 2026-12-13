@@ -37,6 +37,7 @@ import { loginStep, isLoginError } from './login.js';
 import { attachTouch } from './touch-session.js';
 import { KeyRows } from './key-rows.js';
 import { createSender } from './remote-send.js';
+import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer } from './clip-send.js';
 import { coverPage } from './cover.js';
 import { followLayout } from './layout-follow.js';
@@ -71,7 +72,8 @@ function RemoteSession(rootEl) {
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
-  const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
+  let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: () => chord('ctrl+v'), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
     getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clip.refresh(),
@@ -132,7 +134,7 @@ function RemoteSession(rootEl) {
       menu: () => ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
       zoomin: () => zoom.step('in'), zoomout: () => zoom.step('out'),
-      sendfile: () => sender.pickFiles(), sendfolder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), fullscreen,
+      sendfile: () => sender.pickFiles(), sendfolder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), pasteimg: () => pasteImageKey(), fullscreen,
     },
   });
 
@@ -182,8 +184,14 @@ function RemoteSession(rootEl) {
     machineText: () => clipText, copyToDevice: async (text) => (await copyToDevice(text)).ok, incoming,
     sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
-    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(),
+    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
   });
+  /** The key "paste image": the picture of the device's clipboard goes to the machine; where the page may not read it, the sheet opens with its field, and a picture pasted there goes. */
+  async function pasteImageKey() {
+    if ((await sender.pasteImage()) !== 'fallback') return;
+    if (!clipSheet.isOpen()) toggleClip();
+    setTimeout(() => { const f = clip.field(); if (f) f.focus(); }, 60);
+  }
   function toggleClip() {
     if (clipSheet.isOpen()) return clipSheet.close();
     clip.open();

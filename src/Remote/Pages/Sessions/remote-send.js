@@ -4,10 +4,11 @@
  * (client.limits); the server checks everything again.
  * ===================================================================== */
 import { t } from './i18n.js';
-import { el } from './session-core.js';
+import { el, sleep } from './session-core.js';
 import { LIMITS, bmpFromImage, itemsFromFiles, planSend, progressText } from './clip-send.js';
+import { PASTE_DELAY_MS, afterImage, canReadImage, imageFromClipboardItems } from './photo-paste.js';
 
-/** @param {{getClient: () => any, say: (text:string)=>void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void}} o */
+/** @param {{getClient: () => any, say: (text:string)=>void, autoPaste?: () => boolean, pasteKey?: () => Promise<void> | void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void}} o */
 export function createSender(o) {
   let abort = null;
   // the progress is shown in the message line of the top band (nothing lies over the picture): o.progress(text, cancel) while it lasts, o.progress(null) when it is over
@@ -53,8 +54,23 @@ export function createSender(o) {
       if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
     finally { hide(); }
-    o.say(t('rs.js.send.sent_file'));
+    // the picture is in the machine's clipboard: pasted there at once (the switch, as in 0.37), or left for the person
+    if (o.pasteKey && afterImage(o.autoPaste ? o.autoPaste() : true) === 'paste') { await sleep(PASTE_DELAY_MS); await o.pasteKey(); o.say(t('rs.js.send.image_pasted')); }
+    else o.say(t('rs.js.send.image_in_clipboard'), 3500);
     return true;
+  }
+
+  /**
+   * The key "paste image": the picture the device's clipboard holds goes to the machine (copy a picture, then press). Returns 'sent', 'none' (nothing there, the gallery opens) or 'fallback' (no secure page or no permission: the caller opens the paste field).
+   */
+  async function pasteImage(nav = globalThis.navigator) {
+    if (!canReadImage(globalThis.window, nav)) { o.say(t('rs.js.send.paste_no_https'), 3200); return 'fallback'; }
+    let found;
+    try { found = await imageFromClipboardItems(await nav.clipboard.read()); }
+    catch { o.say(t('rs.js.send.paste_not_allowed'), 3200); return 'fallback'; }
+    if (!found) { o.say(t('rs.js.send.paste_no_image'), 3200); pick({ accept: 'image/*', multiple: false }); return 'none'; }
+    await send([{ path: 'clipboard', file: new File([found.blob], 'clipboard', { type: found.type }) }]);
+    return 'sent';
   }
 
   /** The file dialog of the device; accept 'image/*' makes it the photo picker of a phone, folder makes it a folder picker (webkitdirectory: every file comes with its path inside the folder). */
@@ -75,5 +91,5 @@ export function createSender(o) {
   }
   /** Whether this browser can pick a folder (Chrome, Edge, Firefox, Safari; on a phone where the system allows it). */
   const canPickFolder = () => typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype;
-  return { send, sendFiles: (files) => send(itemsFromFiles(files)), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), pickFolder: () => pick({ folder: true }), canPickFolder, busy: () => !!abort };
+  return { send, sendFiles: (files) => send(itemsFromFiles(files)), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), pickFolder: () => pick({ folder: true }), canPickFolder, pasteImage, busy: () => !!abort };
 }
