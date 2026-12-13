@@ -12,7 +12,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | Domain, keyboard layout, fixed resolution, speed over looks | Logic/ConnectionRules.cs | same | |
 | Connection form | Drive folder, writable | w/index.html `connDrive` | same (own subfolder, decision 25) | |
 | Connection form | SSH program, work folder, keep alive, notes | w/index.html | same | |
-| Connection form | Connection in a folder | w/folders.js | missing (grouped by machine) | W2 |
+| Connection form | Connection in a folder | w/folders.js | built (W2): optional folder field with the existing folders to pick; the list groups by folder when any has one | W2 |
 | Connection form | Own icon | w/icon-picker.js | missing | W2 |
 | Connection form | Order by hand (up, down) | w/index.html `connUp` | missing (by name) | W2 |
 | Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | missing | W2 |

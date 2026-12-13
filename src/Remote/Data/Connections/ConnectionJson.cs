@@ -33,6 +33,7 @@ public static class ConnectionJson
         };
         // additive (v stays 1): an entry without it is as valid as before, and a version of the app that does not know it leaves it out of what it reads
         if (!string.IsNullOrEmpty(c.VaultItem)) doc["vaultItem"] = c.VaultItem;
+        if (c.Folder.Length > 0) doc["folder"] = c.Folder;
         return doc;
     }
 
@@ -53,7 +54,7 @@ public static class ConnectionJson
                 Text(o["domain"]), Text(o["notes"]), Text(o["layout"], ConnectionRules.DefaultLayout), Text(o["resolution"]),
                 Bool(o["driveShare"]), Bool(o["driveWrite"]), Bool(o["sound"], true), Bool(o["performance"]),
                 Text(ssh?["program"], "shell"), Text(ssh?["workDir"]), Bool(ssh?["keepAlive"]), Text(ssh?["command"]),
-                Bool(o["askEachTime"]), password.Length > 0, key.Length > 0, Null(trust?["hostKey"]), Null(trust?["cert"]), ConnectionRules.VaultItemId(Null(o["vaultItem"])));
+                Bool(o["askEachTime"]), password.Length > 0, key.Length > 0, Null(trust?["hostKey"]), Null(trust?["cert"]), ConnectionRules.VaultItemId(Null(o["vaultItem"])), Text(o["folder"]));
             return new StoredConnection(connection, new ConnectionSecret(password, key, Text(secret?["passphrase"])));
         }
         catch (InvalidOperationException) { return null; }
