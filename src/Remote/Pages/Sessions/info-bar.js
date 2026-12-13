@@ -19,6 +19,8 @@ export function createInfo({ phone = false } = {}) {
   let at = 0;
   return {
     node, bars: wrap, dot,
+    /** The other layout (a width change): a phone shows the dot in front of the text; a computer's bar takes the dot into its connection button when it is built. */
+    setPhone(on) { node.classList.toggle('phinfo-conn', !!on); if (on) node.prepend(dot); else dot.remove(); },
     setConn(level, line) { dot.className = 'sdot' + (level === 'ok' ? '' : ' ' + level); if (text.textContent !== line) text.textContent = line; },
     /** loads = { cpu, ram, disk } (null: no agent / nothing yet). */
     setLoad(loads, now = Date.now()) {
