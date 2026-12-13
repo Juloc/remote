@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
 - Changed: base 2.0.0-dev.72. Deleting a connection opens a small dialog over the list or the edit page that names the connection (without script it is the page); it stays final, there is no bin. The settings are one page in the app's own menu, the sessions' installation settings sit under Administration. "New connection" stands in the head on a computer.
 - Added: inside the JulOS desk, "Open" of a connection opens the session in a window of its own (the taskbar lists the sessions); the window is named like the connection, a terminal adds its shell title, and its name menu has no "Back to the connections". Closing the window ends the session as before.
