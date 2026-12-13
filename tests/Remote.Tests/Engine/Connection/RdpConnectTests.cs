@@ -1,4 +1,5 @@
 using System.Text;
+using Remote.Integrations.Display;
 using Remote.Integrations.Display.Rdp;
 
 namespace Remote.Tests.Engine.ConnectionTests;
@@ -50,18 +51,97 @@ public sealed class RdpConnectTests
         return (flags, passwordBytes, info.AsSpan().IndexOf(Encoding.Unicode.GetBytes(Password)) >= 0);
     }
 
+    // The options the way the session planner makes them: the trust object decides, and says afterwards whether the certificate was known.
+    private static RdpOptions Trusting(FakeRdpServer server, CertificateTrust trust, string password = Password) => new()
+    {
+        Host = "127.0.0.1",
+        Port = server.Port,
+        UserName = "anna",
+        Password = password,
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        SignInTimeout = TimeSpan.FromSeconds(30),
+        CertificateCheck = trust.Check,
+        CertificateWasKnown = () => trust.WasKnown,
+    };
+
+    private static Task NothingSaved(string fingerprint, CancellationToken ct) => Task.CompletedTask;
+
     [Fact]
-    public async Task A_server_that_picks_plain_TLS_after_NLA_was_offered_gets_no_password_from_an_unknown_certificate()
+    public async Task A_server_that_picks_plain_TLS_after_NLA_was_offered_and_shows_an_unknown_certificate_gets_no_password_and_the_fingerprint_comes_back()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        var trust = new CertificateTrust(null, null, NothingSaved);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        RdpException failure;
+        await using (var client = new RdpClient(Trusting(server, trust), new NoHandler()))
+        {
+            failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+        }
+
+        Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
+        Assert.Null(failure.CertificateFingerprint);
+        Assert.False(failure.IsLogonFailure);
+        // The server never got to read a Client Info: nothing with the password went out.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.ClientInfo.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task Without_a_certificate_check_the_certificate_counts_as_unknown_and_the_fingerprint_is_still_named()
     {
         using var server = new FakeRdpServer { Script = Activation };
         await using var client = new RdpClient(Options(server), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+
+        Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
+    }
+
+    [Fact]
+    public async Task The_password_is_sent_over_plain_TLS_once_the_person_has_trusted_exactly_that_fingerprint()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        string? remembered = null;
+        var trust = new CertificateTrust(null, server.Fingerprint, (fp, _) => { remembered = fp; return Task.CompletedTask; });
+        await using var client = new RdpClient(Trusting(server, trust), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await client.ConnectAsync(cts.Token);
 
         var (flags, passwordBytes, inClear) = LookAt(await server.ClientInfo);
+        Assert.NotEqual(0u, flags & AutoLogon);
+        Assert.Equal(Password.Length * 2, passwordBytes);
+        Assert.True(inClear);
+        // The certificate is remembered once the sign-in went through (the stream commits it; here the trust object itself).
+        Assert.True(await trust.CommitAsync(cts.Token));
+        Assert.Equal(server.Fingerprint, remembered);
+    }
+
+    [Fact]
+    public async Task A_different_fingerprint_than_the_one_shown_does_not_open_the_way_for_the_password()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        var trust = new CertificateTrust(null, "SHA256:00:11", NothingSaved);
+        await using var client = new RdpClient(Trusting(server, trust), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+
+        Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
+    }
+
+    [Fact]
+    public async Task Without_credentials_a_plain_TLS_connect_with_an_unknown_certificate_goes_on_as_before()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        var trust = new CertificateTrust(null, null, NothingSaved);
+        await using var client = new RdpClient(Trusting(server, trust, password: ""), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await client.ConnectAsync(cts.Token);
+
+        var (flags, passwordBytes, _) = LookAt(await server.ClientInfo);
         Assert.Equal(0u, flags & AutoLogon);
         Assert.Equal(0, passwordBytes);
-        Assert.False(inClear);
     }
 
     [Fact]

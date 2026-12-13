@@ -32,7 +32,8 @@ public sealed class RdpOptions
 
     // Asked after the handshake: is the certificate the server showed one this machine already knew (a stored or confirmed fingerprint)?
     // Only used when the client offered the sign-in before the session (it had credentials) and the server chose plain TLS: then the
-    // password goes in the Client Info only for a known certificate. Unset means "not known": a first use is no proof that the server
+    // password goes in the Client Info only for a known certificate; for an unknown one the connect stops with RdpException.CertificateToTrust
+    // (decision 29: the person trusts the fingerprint once, then it is known). Unset means "not known": a first use is no proof that the server
     // is the one the person meant, and whoever answered could have talked the client out of the safer sign-in.
     public Func<bool>? CertificateWasKnown { get; init; }
 

@@ -7,6 +7,8 @@ public enum CertificateDecision
 {
     /// <summary>Noch kein Zertifikat gemerkt: dieses wird gemerkt (Vertrauen bei erster Nutzung).</summary>
     FirstUse,
+    /// <summary>Noch kein Zertifikat gemerkt, aber genau dieses wurde ausdruecklich bestaetigt (Entscheidung 29: "Vertrauen und anmelden").</summary>
+    TrustedFirstUse,
     /// <summary>Dasselbe wie beim letzten Mal.</summary>
     Known,
     /// <summary>Anderes Zertifikat, aber genau dieses wurde ausdruecklich bestaetigt.</summary>
@@ -22,7 +24,7 @@ public static class CertificatePolicy
     {
         if (string.IsNullOrEmpty(stored))
         {
-            return CertificateDecision.FirstUse;
+            return string.Equals(accepted, presented, StringComparison.Ordinal) ? CertificateDecision.TrustedFirstUse : CertificateDecision.FirstUse;
         }
 
         if (string.Equals(stored, presented, StringComparison.Ordinal))
@@ -57,6 +59,9 @@ public sealed class CertificateTrust(string? stored, string? accepted, Func<stri
 
     public CertificateDecision? Decision { get; private set; }
 
+    /// <summary>War das gezeigte Zertifikat schon bekannt oder ausdruecklich bestaetigt? Erst dann darf ein Passwort ohne Anmeldung vor der Sitzung hinaus (Entscheidung 29).</summary>
+    public bool WasKnown => Decision is CertificateDecision.Known or CertificateDecision.TrustedFirstUse or CertificateDecision.AcceptedChange;
+
     /// <summary>Darf die Verbindung mit diesem Zertifikat weitergehen?</summary>
     public bool Check(string fingerprint)
     {
@@ -68,7 +73,7 @@ public sealed class CertificateTrust(string? stored, string? accepted, Func<stri
     /// <summary>Merkt das gezeigte Zertifikat, wenn es neu oder bestaetigt war. True, wenn etwas geschrieben wurde.</summary>
     public async Task<bool> CommitAsync(CancellationToken ct)
     {
-        if (Presented is null || Decision is not (CertificateDecision.FirstUse or CertificateDecision.AcceptedChange))
+        if (Presented is null || Decision is not (CertificateDecision.FirstUse or CertificateDecision.TrustedFirstUse or CertificateDecision.AcceptedChange))
         {
             return false;
         }

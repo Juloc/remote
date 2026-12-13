@@ -418,6 +418,7 @@ function RemoteSession(rootEl) {
     const code = err && err.code;
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
     if (code === 800) { fatal = true; return certWarning(err); }
+    if (code === 801) { fatal = true; return certAsk(err); }
     if (isLoginError(code)) return askLogin(err.message, code);
     // 778 says the target ended the session: only when the server names the other connection as the reason is it "given to another connection"; otherwise the line to the machine was lost (fault 16)
     const gaveAway = code === 778 && err && err.message === TAKEN_OVER;
@@ -432,6 +433,14 @@ function RemoteSession(rootEl) {
       title: t('app.certTitle'), text: t('app.certText'), before: err.previous, now: err.fingerprint, hint: t('app.certHint'), trustLabel: t('app.certTrust'),
       onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
       onCancel: () => end(t('app.certCancelled')),
+    });
+  }
+  // Decision 29: a first-use certificate on a target that does not sign in before the session: nothing was sent; "Trust and sign in" connects again with this fingerprint accepted.
+  function certAsk(err) {
+    trustWarning(frame, {
+      title: t('app.certNewTitle'), text: t('app.certNewText'), before: '', now: err.fingerprint, hint: t('app.certNewHint'), trustLabel: t('app.certNewTrust'),
+      onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
+      onCancel: () => end(t('app.certNewCancelled')),
     });
   }
   function askLogin(text, code) {
