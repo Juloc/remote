@@ -4,7 +4,7 @@
  * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
  * ===================================================================== */
 import { t, tk } from './i18n.js';
-import { inDeskWindow, readDeskPage, deskTitle } from '../Connections/desk-open.js';
+import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';

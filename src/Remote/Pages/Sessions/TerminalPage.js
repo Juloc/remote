@@ -5,7 +5,7 @@
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
 import { t, fmtNumber } from './i18n.js';
-import { inDeskWindow, readDeskPage, deskTitle } from '../Connections/desk-open.js';
+import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { readSpec, loginForm, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { TerminalView } from './terminal.js';
