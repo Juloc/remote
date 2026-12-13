@@ -37,6 +37,8 @@ import { KeyRows } from './key-rows.js';
 import { createSender } from './remote-send.js';
 import { filesFromTransfer } from './clip-send.js';
 import { coverPage } from './cover.js';
+import { followLayout } from './layout-follow.js';
+import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
@@ -51,8 +53,9 @@ if (root) RemoteSession(root);
 function RemoteSession(rootEl) {
   const spec = readSpec(rootEl);
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21)
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const frame = buildSessionFrame(rootEl, { phone: coarse });
+  const layoutQuery = matchMedia(MEDIA_QUERY);
+  let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
+  const frame = buildSessionFrame(rootEl, { phone });
   const sid = newSid();
   const resume = new Resume();
   const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
@@ -77,9 +80,9 @@ function RemoteSession(rootEl) {
   const stageBase = new StageBase();
   let kbMode = normalizeKbMode((() => { try { return localStorage.getItem('rs.kbmode'); } catch { return null; } })()), panOff = 0, focusY = null;
   const kbOpen = () => document.activeElement === kbInput;
-  const stageDims = () => { const cur = { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }; if (!coarse) return cur; stageBase.note(cur.w, cur.h, { kbOpen: kbOpen() }); return effectiveStage(kbMode, kbOpen(), cur, stageBase.size()); };
+  const stageDims = () => { const cur = { w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }; if (!phone) return cur; stageBase.note(cur.w, cur.h, { kbOpen: kbOpen() }); return effectiveStage(kbMode, kbOpen(), cur, stageBase.size()); };
   function applyPan() {
-    if (!coarse || !display) return;
+    if (!phone || !display) return;
     const dims = stageDims(), viewH = frame.stage.offsetHeight;
     panOff = kbMode === 'pan' && kbOpen() ? panOffset({ contentH: dims.h, viewH, focusY, current: panOff }) : 0;
     frame.view.style.translate = panOff ? '0 ' + (-panOff) + 'px' : '';
@@ -90,10 +93,10 @@ function RemoteSession(rootEl) {
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
   rootEl.classList.add('rs-full', 'rs2');
-  rootEl.classList.toggle('rs-phone', coarse); rootEl.classList.toggle('rs-pc', !coarse);
+  rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
   const cover = coverPage(rootEl);                           // the page behind (top bar, bottom navigation) takes no focus while the session covers it (fault 17)
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
-  const info = createInfo({ phone: coarse });
+  const info = createInfo({ phone });
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
@@ -123,19 +126,38 @@ function RemoteSession(rootEl) {
   });
 
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
-  const agentBar = createAgentBar({ spec, coarse, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => syncPanelCut(st) });
+  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => syncPanelCut(st) });
   const taskbar = agentBar.taskbar;
-  const ui = coarse
+  /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
+  const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, rows, taskbar })
     : buildComputerBars(frame, {
       ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
       view: { zoom: { percent: () => zoomPercent(k), fixed: () => !!(fixed || spec.resolution), step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
       sound: { rows: () => settingRows() },
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
-    });
+    }));
+  let ui = buildBands();
+  /**
+   * The phone test changed (the window made wider or narrower, the device turned): the bands are built again for the other layout on the same stage, so the picture and the
+   * connection stay. Open sheets and menus close; the vault's button moves to the new top band; the taskbar or the chips are drawn from what the window bar knows.
+   */
+  function relayout(next) {
+    phone = next;
+    if (ui.pop) ui.pop.close();
+    rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
+    info.setPhone(phone);
+    frame.reset(phone);
+    const anchor = hasVault ? ui.vaultAnchor : null;
+    ui = buildBands();
+    if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
+    if (!phone) { panOff = 0; frame.view.style.translate = ''; }
+    agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
+  }
+  followLayout(layoutQuery, relayout);
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
   function syncPanelCut(st) {
-    const next = !coarse && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
+    const next = !phone && st.available ? normalizeTb(panelFromWorkarea(st.workarea)) : null;
     if (next && cutTb && next.side === cutTb.side && Math.abs(next.p - cutTb.p) <= 1) return;       // a pixel of rounding is no new cut
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize();
@@ -143,7 +165,7 @@ function RemoteSession(rootEl) {
   const stopWindowBar = () => agentBar.stop();
 
   /* the clipboard sheet (both) */
-  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
   const clip = buildClipSheet({
     t, sheet: clipSheet, say: (text) => note(text),
     machineText: () => clipText, copyToDevice,
@@ -154,7 +176,7 @@ function RemoteSession(rootEl) {
   function toggleClip() {
     if (clipSheet.isOpen()) return clipSheet.close();
     clip.open();
-    if (!coarse && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
+    if (!phone && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
   }
 
   /* the vault (Vaultwarden): the anchor sits in the top band; "password from the vault" in the menu opens it, typing a password into this session without dead keys */
@@ -177,7 +199,7 @@ function RemoteSession(rootEl) {
     const now = Date.now(), c = client;
     const sample = c && c.perf ? c.perf.sample(performance.now()) : { fps: 0, kbps: 0, reaction: null };
     const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
-    info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: coarse }));
+    info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }));
     info.tick(now);
   }
   setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
@@ -255,7 +277,7 @@ function RemoteSession(rootEl) {
     const resName = (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window'));
     if (has.resolution) rows.push({ id: 'resolution', kind: 'choice', label: t('rs.js.set_res'), value: resName(stored.resolution), items: resolutionEntries(stored.resolution, resName).map((e) => ({ label: e.label, checked: e.checked, run: () => setResolution(e.value) })) });
     if (has.frameRate) rows.push({ id: 'frameRate', kind: 'choice', label: t('rs.js.set_quality'), value: QUALITIES.find((q) => q.id === quality)?.label || '', items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
-    if (coarse) {
+    if (phone) {
       // the touch control and the keyboard of a phone (the sheet; the settings dialog is touch-settings.js)
       const tm = touchModeRow(touch.config().mode, t);
       rows.push({ id: 'touchMode', kind: 'choice', label: t('rs.js.touch_mode'), value: tm.value, items: tm.items.map((m) => ({ label: m.label, checked: m.checked, run: () => { touch.setConfig({ mode: m.id }); note(t('rs.js.set_saved'), 1200); } })) });
@@ -281,7 +303,7 @@ function RemoteSession(rootEl) {
   kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
   /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
   function textFieldTapped() {
-    if (!coarse) return;
+    if (!phone) return;
     if (stopWatch) stopWatch();
     if (document.activeElement === kbInput) return;
     if (cursor.ibeam) { kbInput.blur(); kbInput.focus(); return; }
