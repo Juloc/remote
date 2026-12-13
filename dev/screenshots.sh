@@ -71,10 +71,10 @@ for (const [w, h, touch, name] of [[1440, 900, false, 'wide'], [375, 812, true, 
   await go('/connections'); await shot('list');
   if (!touch) { await go('/connections/new'); await shot('new'); }
   if (host.desk) {
-    await go(`/session/${host.desk}`, 8000);
-    if (touch) await run('sheet', async () => { if (!(await click('[aria-label="Menu"], [data-act=menu]'))) throw new Error('no menu button'); await shot('session-sheet'); });
+    await go(`/session/${host.desk}`, 15000);
+    if (touch) await run('sheet', async () => { if (!(await click('[data-act=menu]'))) throw new Error('no menu button'); await shot('session-sheet'); });
     else await run('menu', async () => {
-      const ok = await js(`(() => { const b = [...document.querySelectorAll('.cbtn')].find((x) => /^View/.test(x.textContent.trim())) || document.querySelector('.cbtn'); if (!b) return false; b.click(); return true; })()`);
+      const ok = await js(`(() => { const b = [...document.querySelectorAll('.mbtn')].find((x) => /^View/.test(x.textContent.trim())); if (!b) return false; b.click(); return true; })()`);
       if (!ok) throw new Error('no menu button'); await shot('session-menu'); });
   }
   if (host.term && !touch) {
