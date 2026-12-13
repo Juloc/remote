@@ -35,12 +35,14 @@ export function buildPhoneBars(frame, a) {
   const fillMenu = () => {
     const sg = el('div', 'sg'), rowsById = a.settings ? a.settings.rows() : [];
     const known = {
+      copy: () => mrow('copy', t('rs.js.copy'), a.edit.copy), paste: () => mrow('clip', t('rs.js.paste'), a.edit.paste),
       reconnect: () => mrow('refresh', t('rs.js.reconnect'), a.reconnect), fullscreen: () => mrow('monitor', t('rs.js.fullscreen'), a.fullscreen),
       fontSmaller: () => mrow('zoom-out', t('rs.js.font_smaller'), a.font.smaller), fontLarger: () => mrow('zoom-in', t('rs.js.font_larger'), a.font.larger), fontReset: () => mrow('refresh', t('rs.js.font_reset'), a.font.reset),
       search: () => mrow('search', t('rs.js.search'), a.font.search), openUrl: () => mrow('globe', t('term.openUrl'), a.openUrl),
       vault: () => mrow('key', t('rs.js.vault_pw'), a.vault), disconnect: () => mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'),
     };
     for (const key of phoneSheetKeys({ kind: a.kind, vault: !!a.vault })) {
+      if ((key === 'copy' || key === 'paste') && !a.edit) continue;
       if (known[key]) { sg.append(known[key]()); continue; }
       const r = rowsById.find((x) => x.id === key);
       if (r) sg.append(settingRow(r));

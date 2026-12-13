@@ -38,7 +38,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session phone | Clipboard chip over the picture | w/clip-panel.js | left out (decision 16) | |
 | Session phone | Install as an app, colours | w/pwa.js, theme | not Remote's (base: manifest, look) | |
 | Terminal | xterm, scrollback, font size, search, host key dialog, OSC 52, paste confirm | w/terminal.js | same | |
-| Terminal | Copy and paste as menu rows | w/desktop-remote.js | partly | W5 |
+| Terminal | Copy and paste as menu rows | w/desktop-remote.js | built | W5 |
 | Terminal | Tabs | w/terminal-session.js | missing | W5 |
 | Terminal | Split panes | w/term-layout.js | missing | W5 |
 | Terminal | Program quick keys | w/terminal-programs.js | left out (decision 20) | |
