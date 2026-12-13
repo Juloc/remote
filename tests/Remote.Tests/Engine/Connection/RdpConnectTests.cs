@@ -52,6 +52,24 @@ public sealed class RdpConnectTests
         return (flags, passwordBytes, info.AsSpan().IndexOf(Encoding.Unicode.GetBytes(Password)) >= 0);
     }
 
+    private static string ClientAddress(byte[] info)
+    {
+        var at = 22 + BitConverter.ToUInt16(info, 12) + 2 + BitConverter.ToUInt16(info, 14) + 2 + BitConverter.ToUInt16(info, 16) + 2 + 2 + 2;   // after the five strings and their terminators
+        var length = BitConverter.ToUInt16(info, at + 2);
+        return Encoding.Unicode.GetString(info, at + 4, length - 2);
+    }
+
+    [Fact]
+    public async Task The_client_info_carries_the_real_local_address_of_the_connection()
+    {
+        using var server = new FakeRdpServer { Script = Activation };
+        await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await client.ConnectAsync(cts.Token);
+
+        Assert.Equal("127.0.0.1", ClientAddress(await server.ClientInfo));
+    }
+
     // The options the way the session planner makes them: the trust object decides, and says afterwards whether the certificate was known.
     private static RdpOptions Trusting(FakeRdpServer server, CertificateTrust trust, string password = Password) => new()
     {
