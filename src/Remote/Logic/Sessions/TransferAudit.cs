@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Base.Accounts;
 using Remote.Integrations;
 
@@ -24,20 +25,36 @@ public sealed class TransferAudit(AuditStore audit, ILogger<TransferAudit> log)
         var conn = r.ConnectionId == Guid.Empty ? "none" : r.ConnectionId.ToString("D");
         var via = r.Via is "sftp" ? "sftp" : "clipboard";
         var result = Results.Contains(r.Result) ? r.Result : "failed";   // a word of the fixed list: free text (it could carry a name) never reaches the log
-        return $"conn={conn} files={Math.Max(0, r.Files)} bytes={Math.Max(0, r.Bytes)} via={via} result={result}";
+        return $"conn={conn} files={Math.Max(0, r.Files)} bytes={Math.Max(0, r.Bytes)} via={via} result={result}{(r.Count > 1 ? $" n={r.Count}" : "")}";
     }
 
     /// <summary>Writes the line of one transfer (awaited): for the person <paramref name="userName"/> from the address <paramref name="ip"/>.</summary>
     public Task WriteAsync(string userName, string? ip, TransferRecord record, CancellationToken ct = default) =>
         audit.AddAsync(userName, EventOf(record.Direction), ip, Detail(record), ct);
 
-    /// <summary>The call a door gives the engine for the browser that is attached now: it writes the line later and never throws.</summary>
+    private const int QueueSize = 256;
+    private readonly Channel<(string User, string? Ip, TransferRecord Record)> _queue = Channel.CreateBounded<(string, string?, TransferRecord)>(new BoundedChannelOptions(QueueSize) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
+    private readonly object _gate = new();
+    private Task? _writer;
+    private long _lastDropLog;
+
+    /// <summary>The call a door gives the engine for the browser that is attached now: it queues the line and never throws or waits. One writer takes the lines in turn; when the queue is full the line is dropped with a log line (a flood cannot grow memory or crowd out the database).</summary>
     public Action<TransferRecord> For(string userName, string? ip) => record =>
     {
-        _ = Task.Run(async () =>
+        lock (_gate) { _writer ??= Task.Run(WriteLoopAsync); }
+        if (!_queue.Writer.TryWrite((userName, ip, record)) && Environment.TickCount64 - Interlocked.Read(ref _lastDropLog) > 10_000)
         {
-            try { await WriteAsync(userName, ip, record).ConfigureAwait(false); }
-            catch (Exception e) { log.LogWarning(e, "The audit line of a transfer could not be written"); }
-        });
+            Interlocked.Exchange(ref _lastDropLog, Environment.TickCount64);
+            log.LogWarning("The audit queue of the transfers is full: lines are dropped");
+        }
     };
+
+    private async Task WriteLoopAsync()
+    {
+        await foreach (var (user, ip, record) in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            try { await WriteAsync(user, ip, record).ConfigureAwait(false); }
+            catch (Exception e) { log.LogWarning(e, "The audit line of a transfer could not be written"); }
+        }
+    }
 }

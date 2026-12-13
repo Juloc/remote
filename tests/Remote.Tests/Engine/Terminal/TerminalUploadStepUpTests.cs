@@ -60,6 +60,24 @@ public sealed class TerminalUploadStepUpTests
     }
 
     [Fact]
+    public async Task A_proof_that_throws_counts_as_not_proven_and_the_terminal_goes_on()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SshRelayTests.SocketPairAsync();
+        var records = new List<TransferRecord>();
+        var run = RunAsync(session, server, upload: true, _ => throw new InvalidOperationException("the database is away"), records);
+        await SshRelayTests.ReceiveAsync(browser);
+        await SshRelayTests.SendAsync(browser, Begin(1, "a.txt", 3));
+        Assert.Equal(SshUploadRules.StepUp, (await ResultAsync(browser)).GetProperty("code").GetString());
+        await SshRelayTests.SendAsync(browser, Begin(2, "b.txt", 3));              // the session is still there
+        Assert.Equal(SshUploadRules.StepUp, (await ResultAsync(browser)).GetProperty("code").GetString());
+        Assert.Equal(0, session.UploadCalls);
+        await CloseAsync(browser, run);
+        Assert.Single(records);                                                    // two refusals in a row: one line
+        Assert.Equal("stepup", records[0].Result);
+    }
+
+    [Fact]
     public async Task The_proof_is_asked_at_every_file_so_a_confirmation_that_runs_out_stops_the_next_one()
     {
         var session = new FakeSshSession();

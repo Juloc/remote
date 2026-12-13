@@ -290,6 +290,22 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         /// <summary>One line for the audit of the transfers (a file that went up: files 1; one that did not: 0), never the name or the path.</summary>
         private void Log(int files, long bytes, string result) => log?.Invoke(new TransferRecord(TransferDirection.Up, Guid.Empty, files, Math.Max(0, bytes), result, "sftp"));
 
+        private readonly RefusalThrottle _refusals = new();
+
+        /// <summary>A refused begin is written at most once a minute per socket, with the count (a client must not fill the history).</summary>
+        private void LogRefused(long bytes, string result)
+        {
+            if (log is not null && _refusals.Take(new TransferRecord(TransferDirection.Up, Guid.Empty, 0, Math.Max(0, bytes), result, "sftp"), Environment.TickCount64) is { } record) log(record);
+        }
+
+        /// <summary>The question to the base can fail (database, a stopped service): that is "not proven", the terminal goes on.</summary>
+        private static async Task<bool> ProvenAsync(Func<CancellationToken, Task<bool>> proof, CancellationToken ct)
+        {
+            try { return await proof(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) { return false; }
+        }
+
         public async Task BeginAsync(ReadOnlyMemory<byte> json, CancellationToken ct)
         {
             int id; string dir, name; long size; bool overwrite;
@@ -304,10 +320,10 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             }
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return; }
             // the step-up (AUTH-15): a fresh confirmation of the person is asked of base at every begin (the door gives the question); without one the file is refused before anything is written
-            var proven = !enabled || proof is null || await proof(ct).ConfigureAwait(false);
+            var proven = !enabled || proof is null || await ProvenAsync(proof, ct).ConfigureAwait(false);
             string? fail = !enabled ? SshUploadRules.Off : !proven ? SshUploadRules.StepUp : id < 0 ? SshUploadRules.Failed : _busy ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
                 : size < 0 || size > SshUploadRules.MaxBytes ? SshUploadRules.TooLarge : null;
-            if (fail is not null) { Log(0, size, fail); await ReplyAsync(SshProtocol.FileFailed(id, fail), ct).ConfigureAwait(false); return; }
+            if (fail is not null) { LogRefused(size, fail); await ReplyAsync(SshProtocol.FileFailed(id, fail), ct).ConfigureAwait(false); return; }
             _busy = true; _id = id; _size = size; _got = 0;
             var channel = _channel = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true });
             var cts = _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);

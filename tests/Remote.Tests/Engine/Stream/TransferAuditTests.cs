@@ -18,6 +18,20 @@ public sealed class TransferAuditTests
     }
 
     [Fact]
+    public void Refusals_are_written_once_and_then_at_most_once_a_minute_with_their_count()
+    {
+        var throttle = new RefusalThrottle(60_000);
+        var refusal = new TransferRecord(TransferDirection.Up, Guid.Empty, 1, 5, "not_allowed");
+        Assert.Equal(1, throttle.Take(refusal, 1_000)!.Count);
+        Assert.Null(throttle.Take(refusal, 2_000));
+        Assert.Null(throttle.Take(refusal, 30_000));
+        var later = throttle.Take(refusal, 61_001)!;
+        Assert.Equal(3, later.Count);
+        Assert.EndsWith("result=not_allowed n=3", TransferAudit.Detail(later));
+        Assert.Null(throttle.Take(refusal, 62_000));
+    }
+
+    [Fact]
     public void A_result_that_carries_a_name_or_a_path_is_cut_to_a_word()
     {
         var detail = TransferAudit.Detail(new TransferRecord(TransferDirection.Up, Conn, 1, 5, "failed secret-plan.docx"));
