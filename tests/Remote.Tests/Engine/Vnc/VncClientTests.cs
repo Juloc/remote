@@ -352,8 +352,36 @@ public sealed class VncClientTests
         await handler.WaitAsync(() => handler.Sizes.Count == 1);
         Assert.Equal((16, 10), handler.Sizes[0]);
         Assert.Equal((16, 10), (client.Width, client.Height));
-        Assert.Equal(16 * 10 * 4, client.Framebuffer.Length);
+        Assert.True(client.Framebuffer.Length >= 16 * 10 * 4);
         await server.WaitForAsync(m => m[0] == 3 && m[1] == 0 && BinaryPrimitives.ReadUInt16BigEndian(m.AsSpan(6)) == 16 && m.Length > requests);
+        cts.Cancel();
+    }
+
+    [Fact]
+    public async Task Switching_between_two_desktop_sizes_reuses_the_buffers_within_their_capacity()
+    {
+        using var server = new FakeVncServer { Width = 8, Height = 4 };
+        var (client, handler, _, cts) = await StartAsync(server);
+        await using var guard = client;
+        server.Send(Update(Rect(0, 0, 32, 20, -223)));
+        await handler.WaitAsync(() => handler.Sizes.Count == 1);
+        var big = client.Framebuffer;
+        // Shrink, grow back to the same size, shrink again: the same array every time
+        for (var i = 0; i < 3; i++)
+        {
+            server.Send(Update(Rect(0, 0, 16, 10, -223)));
+            await handler.WaitAsync(() => handler.Sizes.Count == 2 + i * 2);
+            Assert.Same(big, client.Framebuffer);
+            server.Send(Update(Rect(0, 0, 32, 20, -223)));
+            await handler.WaitAsync(() => handler.Sizes.Count == 3 + i * 2);
+            Assert.Same(big, client.Framebuffer);
+        }
+
+        // Only a size that needs more pixels allocates anew
+        server.Send(Update(Rect(0, 0, 40, 30, -223)));
+        await handler.WaitAsync(() => handler.Sizes.Count == 8);
+        Assert.NotSame(big, client.Framebuffer);
+        Assert.Equal((40, 30), (client.Width, client.Height));
         cts.Cancel();
     }
 
