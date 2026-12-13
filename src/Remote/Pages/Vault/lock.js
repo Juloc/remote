@@ -306,12 +306,25 @@ export class VaultLock {
 
   disablePin() { this.#local.removeItem(KEY_PIN); }
 
+  /**
+   * Entsperren mit der PIN. Es laeuft nie zwei Versuche zugleich (`vault.pin_busy`): jeder liest den Eintrag und zaehlt, bevor die 600000 Runden laufen,
+   * und mehrere gleichzeitige Versuche gaeben mehr Versuche als PIN_TRIES. Ein Eintrag, dessen Zaehler schon aufgebraucht ist, wird nicht mehr geprueft.
+   */
   async unlockWithPin(pin) {
     this.#needAccount();
+    if (this.#pinBusy) throw new VaultError('vault.pin_busy');
+    this.#pinBusy = true;
+    try { await this.#unlockWithPin(pin); } finally { this.#pinBusy = false; }
+  }
+  #pinBusy = false;
+
+  async #unlockWithPin(pin) {
     const e = this.#entry(KEY_PIN);
     if (!e) throw new VaultError('vault.pin_missing');
     if (!this.#restartOk()) throw new VaultError('vault.master_first');
-    const used = (Number.isInteger(e.tries) ? e.tries : 0) + 1;
+    const before = Number.isInteger(e.tries) ? e.tries : 0;
+    if (before >= PIN_TRIES) { this.disablePin(); throw new VaultError('vault.pin_reset'); }   // used up: nothing is derived
+    const used = before + 1;
     // Der Versuch wird vor der Pruefung gezaehlt, damit ein Abbruch mittendrin ihn nicht umgeht.
     this.#local.setItem(KEY_PIN, JSON.stringify({ ...e, tries: used }));
     let raw = null;
@@ -337,7 +350,9 @@ export class VaultLock {
       raw?.fill(0);
       throw err;
     }
-    this.#local.setItem(KEY_PIN, JSON.stringify({ ...e, tries: 0 }));
+    const now = this.#entry(KEY_PIN);                           // the entry may be gone meanwhile (another tab used the tries up): then a right PIN does not bring it back
+    if (!now || now.salt !== e.salt || now.wrapped !== e.wrapped) { raw.fill(0); throw new VaultError('vault.pin_missing'); }
+    this.#local.setItem(KEY_PIN, JSON.stringify({ ...now, tries: 0 }));
     await this.#openWith(raw);
   }
 

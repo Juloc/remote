@@ -235,11 +235,11 @@ export function mountVault({ root, button, config, target, remember, session, st
     go.addEventListener('click', () => submitPin());
     box.append(dots, err, pad, go, link(vt('use_master'), () => { state.mode = 'master'; state.error = ''; pinBuf = ''; rerender(); pop.querySelector('input')?.focus(); }));
     pop.onkeydown = (e) => {                                                   // a keyboard with the sheet: digits, backspace, enter
-      if (/^\d$/.test(e.key)) { press(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { press('back'); e.preventDefault(); } else if (e.key === 'Enter' && pinBuf.length >= 4) { submitPin(); e.preventDefault(); }
+      if (/^\d$/.test(e.key)) { press(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { press('back'); e.preventDefault(); } else if (e.key === 'Enter') { if (!state.busy && pinBuf.length >= 4) submitPin(); e.preventDefault(); }
     };
     return [box];
   }
-  function submitPin() { const pin = pinBuf; pinBuf = ''; return run(() => s.unlockWithPin(pin)); }
+  function submitPin() { if (state.busy) return null; const pin = pinBuf; pinBuf = ''; return run(() => s.unlockWithPin(pin)); }
 
   // --- locked ---
   function lockedView() {
