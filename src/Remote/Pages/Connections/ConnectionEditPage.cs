@@ -14,6 +14,7 @@ public sealed class ConnectionEditPage(ReadConnection read, ListConnections list
 {
     private ConnectionRow? _row;
     private IReadOnlyList<HostRow> _machines = [];
+    private IReadOnlyList<string> _folders = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -21,7 +22,9 @@ public sealed class ConnectionEditPage(ReadConnection read, ListConnections list
         var result = await c.Run(read, id);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
+        if (_row.Quick) { c.Fail(Error.NotFound()); return; }       // a quick connection is not saved: there is nothing to change
         var all = await c.Run(list, default);
+        if (all.Ok) _folders = ConnectionForm.FoldersOf(all.Value.Connections);
         if (all.Ok) _machines = [.. all.Value.Machines, .. all.Value.Connections.Where(r => r.Connection.HostId is not null && r.MachineName is not null).DistinctBy(r => r.Connection.HostId).Select(r => new HostRow(r.Connection.HostId!.Value, r.MachineName!, null, null, null))];
     }
 
@@ -45,6 +48,10 @@ public sealed class ConnectionEditPage(ReadConnection read, ListConnections list
         page.Add(new El(Tag.Div,
             new LinkButton("/session/" + c.Id, "rs.open", ButtonKind.Primary) { IconName = Ic.Monitor },
             new LinkButton($"/connections/{c.Id}/delete", "rs.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }).Class("form-actions"));
-        page.Add(ConnectionForm.Build($"/connections/{c.Id}", c.Kind, _row, _row.Version, _machines, null, Form));
+        if (c.Kind == ConnectionKinds.Ssh)
+            page.Add(new El(Tag.Div,
+                new LinkButton($"/connections/new?from={c.Id}&as=claude", "rs.new_claude", ButtonKind.Quiet) { IconName = "bot" },
+                new LinkButton($"/connections/new?from={c.Id}&as=codex", "rs.new_codex", ButtonKind.Quiet) { IconName = "bot" }).Class("form-actions"));
+        page.Add(ConnectionForm.Build($"/connections/{c.Id}", c.Kind, _row, _row.Version, _machines, null, Form, _folders));
     }
 }

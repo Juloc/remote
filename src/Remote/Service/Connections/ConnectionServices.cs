@@ -54,6 +54,71 @@ public sealed class SaveConnection(IJulOsLink link, ConnectionBook book) : Servi
     }
 }
 
+/// <summary>
+/// What quick connect posts: the kind, the address, the port and the login typed to connect once. It is checked as a saved connection is (<see cref="ConnectionInput"/>): the same kinds, address pattern, port range and lengths. An empty password asks on the
+/// session page ("ask each time"), as a saved connection that asks each time does.
+/// </summary>
+public sealed record QuickInput(string Kind, string? Address = null, int? Port = null, string? User = null, string? Password = null)
+{
+    public ConnectionInput ToInput()
+    {
+        var address = (Address ?? "").Trim();
+        var name = address.Length == 0 ? "Quick" : address.Length > ConnectionRules.MaxName ? address[..ConnectionRules.MaxName] : address;
+        return new ConnectionInput(null, 0, name, Kind, Address: Address, Port: Port, User: User, Password: Password, AskEachTime: string.IsNullOrEmpty(Password));
+    }
+}
+
+/// <summary>The answer of a quick connect: the id the session pages open it by, and its kind. No address, no login.</summary>
+public sealed record QuickReply(Guid Id, string Kind);
+
+/// <summary>
+/// Quick connect: opens a session to a target typed now, without saving anything. The target and the login are kept in the server's memory only (<see cref="QuickConnections"/>, for this person), and the answer is the id the session pages open it by: the
+/// session page and the ticket read it like a saved connection. Nothing reaches the vault, the database or a log. Same permission as every session.
+/// </summary>
+[NoTool("it holds a login of the person (TOOL-04)")]
+public sealed class QuickConnect(IJulOsLink link, ConnectionBook book) : Service<QuickInput, QuickReply>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { Secret = true };
+
+    protected override Error? Validate(QuickInput input) => input.ToInput().Clean().Check.Error;
+
+    protected override async ValueTask<Result<QuickReply>> Run(Call<QuickInput> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        if (!access.Ok) return access.Error!;
+        var (value, typed, _) = c.In.ToInput().Clean();
+        var made = book.AddQuick(access.Value, new StoredConnection(value, typed));
+        return made.Ok ? new QuickReply(made.Value, value.Kind) : made.Error!;
+    }
+}
+
+/// <summary>Which connection moves and which way: -1 up, +1 down.</summary>
+public sealed record MoveInput(Guid Id, int Direction)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Id == Guid.Empty) v.Fail("id", Validator.Required);
+        if (Direction is not (-1 or 1)) v.Fail("direction", Validator.NotValid);
+        return v.Error;
+    }
+}
+
+/// <summary>"Move up" or "Move down" of a row of the list: swaps the connection with its neighbour in its group (see <see cref="ConnectionBook.MoveAsync"/>). Only the person's own connections can be moved.</summary>
+[NoTool("it changes the connections of the person (TOOL-04)")]
+public sealed class MoveConnection(IJulOsLink link, ConnectionBook book) : Service<MoveInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override Error? Validate(MoveInput input) => input.Check();
+
+    protected override async ValueTask<Result<None>> Run(Call<MoveInput> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        return access.Ok ? await book.MoveAsync(access.Value, c.In.Id, c.In.Direction, c.Ct) : access.Error!;
+    }
+}
+
 /// <summary>Takes a connection and its stored login out of the vault for good.</summary>
 [NoTool("it deletes the logins of the person (TOOL-04)")]
 public sealed class DeleteConnection(IJulOsLink link, ConnectionBook book) : Service<Guid, None>
