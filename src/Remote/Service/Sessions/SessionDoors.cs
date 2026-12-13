@@ -132,6 +132,8 @@ public static class SessionDoors
         var path = ctx.Request.Query["path"].ToString();
         if (op is not ("list" or "get" or "zip")) { await HttpErrors.WriteAsync(ctx, Error.Invalid("files.bad_op", "Unknown operation.")); return; }
         var files = ctx.RequestServices.GetRequiredService<SftpFiles>();
+        using var place = SftpFiles.TryEnter(caller.UserId);        // a few requests at a time per person: each holds a login on the target
+        if (place is null) { await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.TooMany, SftpFiles.TooMany, "Too many file requests at once.", RetryAfter: 5)); return; }
         await scope.Sql.ReleaseAsync();         // the login on the target and the transfer are slow: no read connection is held meanwhile
         var opened = await files.OpenAsync(caller.UserId, id, ctx.RequestAborted);
         if (!opened.Ok) { await HttpErrors.WriteAsync(ctx, opened.Error!); return; }
@@ -146,8 +148,10 @@ public static class SessionDoors
         }
         var found = await files.StatAsync(login, path, ct);
         if (found is not var (abs, entry)) { await HttpErrors.WriteAsync(ctx, Error.NotFound(SftpFiles.NotFound, "Not found.")); return; }
+        if (entry.IsLink) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "A link is not downloaded.")); return; }
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        long count = 0, bytes = 0;
+        var counter = new TransferCount();
+        var finished = false;
         try
         {
             if (op == "zip")
@@ -155,8 +159,8 @@ public static class SessionDoors
                 if (!entry.IsDirectory) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "This is not a folder.")); return; }
                 ctx.Response.ContentType = "application/zip";
                 ctx.Response.Headers.ContentDisposition = ContentDisposition(entry.Name + ".zip");
-                var (n, b) = await files.WriteZipAsync(login, abs, entry.Name, ctx.Response.Body, ct);
-                count = n; bytes = b;
+                await files.WriteZipAsync(login, abs, entry.Name, ctx.Response.Body, counter, ct);
+                finished = true;
                 return;
             }
             if (entry.IsDirectory) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "This is a folder.")); return; }
@@ -177,19 +181,20 @@ public static class SessionDoors
                 ctx.Response.Headers.ContentRange = $"bytes {start}-{start + length - 1}/{entry.Size}";
             }
             ctx.Response.ContentLength = length;
-            bytes = await files.CopyRangeAsync(login, abs, start, length, ctx.Response.Body, ct);
-            count = 1;
+            await files.CopyRangeAsync(login, abs, start, length, ctx.Response.Body, counter, ct);
+            finished = counter.Bytes == length;
         }
-        catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException)
+        catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException or Renci.SshNet.Common.SshException)
         {
             if (ctx.Response.HasStarted) ctx.Abort();      // an incomplete file or archive must look like a fault, not like a whole one
             else await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.BadGateway, "files.failed", "The download is not possible."));
         }
         finally
         {
-            if (count > 0 || bytes > 0)
+            // what went out is written whether the transfer ended or was cut: direction, connection, files, bytes and the result; never a name or content
+            if (counter.Files > 0 || counter.Bytes > 0)
                 await ctx.RequestServices.GetRequiredService<Base.Accounts.AuditStore>().AddAsync(caller.Name, "files.download", ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx).Ip,
-                    $"direction=down connection={id:D} count={count} bytes={bytes}", CancellationToken.None);
+                    $"direction=down connection={id:D} count={counter.Files} bytes={counter.Bytes} result={(finished ? "done" : "cut")}", CancellationToken.None);
         }
     }
 

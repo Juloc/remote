@@ -91,9 +91,9 @@ public sealed class SftpFilesTests
     private sealed class FakeSource(params (string Dir, SftpEntry Entry, byte[]? Data)[] items) : ISftpSource
     {
         public string Home => "/data/bob";
-        public IReadOnlyList<SftpEntry> List(string directory) => [.. items.Where(i => i.Dir == directory).Select(i => i.Entry)];
+        public IReadOnlyList<SftpEntry> List(string directory, int max) => [.. items.Where(i => i.Dir == directory).Select(i => i.Entry).Take(max)];
         public SftpEntry? Stat(string path) => items.Where(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Select(i => i.Entry).FirstOrDefault();
-        public Stream OpenRead(string path) => new MemoryStream(items.First(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Data ?? []);
+        public Stream OpenRead(string path) => path.EndsWith("/secret") ? throw new UnauthorizedAccessException() : new MemoryStream(items.First(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Data ?? []);
         public void Dispose() { }
     }
 
@@ -178,22 +178,69 @@ public sealed class SftpFilesTests
         Assert.Equal(SftpFiles.BadPath, (await files.ListAsync(login, "../etc", default)).Error!.Code);
     }
 
+    /// <summary>A stream like the one of the web server: a synchronous write is a fault.</summary>
+    private sealed class AsyncOnlyStream : Stream
+    {
+        public MemoryStream Inner { get; } = new();
+        public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => Inner.WriteAsync(buffer, cancellationToken);
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Inner.WriteAsync(buffer, offset, count, cancellationToken);
+        public override void Flush() => throw new InvalidOperationException("Synchronous operations are disallowed.");
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     [Fact]
-    public async Task A_folder_as_ZIP_holds_only_safe_names_below_the_folder_and_leaves_links_out()
+    public async Task A_folder_as_ZIP_goes_out_with_awaited_writes_only_holds_safe_names_leaves_links_and_unreadable_files_out()
     {
         var source = new FakeSource(
             ("/data/bob/pics", F("a.txt", 2), [1, 2]), ("/data/bob/pics", D("sub"), null), ("/data/bob/pics", new SftpEntry("lnk", false, true, 0, DateTimeOffset.UnixEpoch), null),
-            ("/data/bob/pics", F("..", 1), [9]), ("/data/bob/pics/sub", F("b.txt", 1), [3]), ("/data/bob/pics/sub", F("x/y", 1), [4]));
+            ("/data/bob/pics", F("secret", 5), [7]), ("/data/bob/pics", F("..", 1), [9]), ("/data/bob/pics/sub", F("b.txt", 1), [3]), ("/data/bob/pics/sub", F("x/y", 1), [4]));
         var files = new SftpFiles(null!, null!, null!);
         using var login = new SftpLogin(source, Guid.NewGuid(), "Box");
-        using var output = new MemoryStream();
-        var (count, bytes) = await files.WriteZipAsync(login, "/data/bob/pics", "pics", output, default);
-        Assert.Equal((2, 3L), (count, bytes));
-        output.Position = 0;
-        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var output = new AsyncOnlyStream();
+        var counter = new TransferCount();
+        await files.WriteZipAsync(login, "/data/bob/pics", "pics", output, counter, default);
+        Assert.Equal((2, 3L), (counter.Files, counter.Bytes));
+        output.Inner.Position = 0;
+        using var zip = new ZipArchive(output.Inner, ZipArchiveMode.Read);
         var names = zip.Entries.Select(e => e.FullName).Order().ToArray();
         Assert.Equal(["pics/a.txt", "pics/sub/b.txt"], names);
         Assert.All(names, n => { Assert.DoesNotContain("..", n); Assert.False(n.StartsWith('/')); });
+    }
+
+    [Fact]
+    public async Task A_cut_transfer_keeps_its_count_for_the_audit_line()
+    {
+        var source = new FakeSource(("/data/bob/f", F("one", 4), [1, 2, 3, 4]));
+        var files = new SftpFiles(null!, null!, null!);
+        using var login = new SftpLogin(source, Guid.NewGuid(), "Box");
+        using var cts = new CancellationTokenSource();
+        var counter = new TransferCount();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => { cts.Cancel(); await files.WriteZipAsync(login, "/data/bob/f", "f", new AsyncOnlyStream(), counter, cts.Token); });
+        Assert.Equal(0, counter.Files);
+    }
+
+    [Fact]
+    public void A_person_has_two_places_for_file_requests_at_once()
+    {
+        var who = Guid.NewGuid();
+        var a = SftpFiles.TryEnter(who); var b = SftpFiles.TryEnter(who);
+        Assert.NotNull(a); Assert.NotNull(b);
+        Assert.Null(SftpFiles.TryEnter(who));
+        Assert.NotNull(SftpFiles.TryEnter(Guid.NewGuid()));      // another person is not held up
+        a!.Dispose();
+        using var c = SftpFiles.TryEnter(who);
+        Assert.NotNull(c);
+        b!.Dispose();
     }
 
     [Fact]
@@ -203,8 +250,9 @@ public sealed class SftpFilesTests
         var files = new SftpFiles(null!, null!, null!);
         using var login = new SftpLogin(source, Guid.NewGuid(), "Box");
         using var output = new MemoryStream();
-        var sent = await files.CopyRangeAsync(login, "/data/bob/f.bin", 3, 4, output, default);
-        Assert.Equal(4, sent);
+        var counter = new TransferCount();
+        await files.CopyRangeAsync(login, "/data/bob/f.bin", 3, 4, output, counter, default);
+        Assert.Equal((1, 4L), (counter.Files, counter.Bytes));
         Assert.Equal(new byte[] { 3, 4, 5, 6 }, output.ToArray());
     }
 

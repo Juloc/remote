@@ -206,6 +206,7 @@ err.files.unreachable = Der Rechner ist nicht erreichbar.
 err.files.logon_failed = Die Anmeldung wurde abgelehnt.
 err.files.not_ssh = Dateien gibt es nur für eine SSH-Verbindung.
 err.files.bad_op = Unbekannte Aktion.
+err.files.too_many = Zu viele Datei-Anfragen gleichzeitig. Versuche es gleich noch einmal.
 err.files.own_network = Diese Adresse gehört zum Server selbst oder zu seinen eigenen Netzen. Ein Administrator kann sie in den Einstellungen erlauben.
 err.files.not_allowed = Diese Adresse ist für Verbindungen nicht erlaubt.
 err.files.failed = Der Download ist nicht möglich.
