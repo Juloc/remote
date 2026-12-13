@@ -504,6 +504,32 @@ public sealed class ClipboardTransferTests
     }
 
     [Fact]
+    public void A_client_that_is_refused_again_and_again_leaves_one_audit_record_a_minute()
+    {
+        var (_, _, bridge, log) = Started();
+
+        for (uint id = 1; id <= 20; id++) Upload(bridge, id, ClipboardBridge.KindFile, 0, 1, [1, 2, 3], "x.exe");
+
+        Assert.Equal(20, log.Results.Count);                                    // every one is still answered
+        Assert.Single(log.Transfers);
+    }
+
+    [Fact]
+    public void A_file_and_a_folder_of_the_same_path_are_refused_in_either_order_and_without_regard_to_case()
+    {
+        var (_, _, bridge, log) = Started();
+
+        Upload(bridge, 1, ClipboardBridge.KindFile, 0, 3, [1], "x");
+        Upload(bridge, 2, ClipboardBridge.KindFile, 1, 3, [2], "X\\y.txt");        // under the file x
+        Assert.Equal([(1u, ClipboardBridge.ResultOk, ""), (2u, ClipboardBridge.ResultNotAllowed, "Doppelter Name in der Auswahl.")], log.Results.Select(r => (r.Id, r.Code, r.Message)));
+
+        var (_, _, second, log2) = Started();
+        Upload(second, 1, ClipboardBridge.KindFile, 0, 3, [1], "a\\b.txt");
+        Upload(second, 2, ClipboardBridge.KindFile, 1, 3, [2], "A");                // the file a above the file a\b.txt
+        Assert.Equal(ClipboardBridge.ResultNotAllowed, log2.Results[1].Code);
+    }
+
+    [Fact]
     public void An_image_a_file_batch_and_a_cancelled_transfer_each_leave_one_audit_record_without_names()
     {
         var (_, _, bridge, log) = Started();

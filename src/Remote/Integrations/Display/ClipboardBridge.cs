@@ -100,6 +100,8 @@ public sealed class ClipboardBridge : IDisposable
     /// <summary>Das Wort fuer das Protokoll zu einem Ergebnis-Code (nie der Text, der kann einen Namen tragen).</summary>
     internal static string ResultWord(byte code) => code switch { ResultOk => "ok", ResultTooBig => "too_big", ResultNotAllowed => "not_allowed", ResultNoClipboard => "no_clipboard", _ => "failed" };
 
+    private readonly RefusalThrottle _refusals = new();
+
     internal void Audit(TransferDirection direction, int files, long bytes, string result) => _sink.Transfer?.Invoke(new TransferRecord(direction, Guid.Empty, files, Math.Max(0, bytes), result));
     public const byte StateReady = 0, StateRunning = 1, StateDone = 2, StateFailed = 3;
     public const byte ImagePng = 1, ImageBmp = 2;
@@ -126,6 +128,8 @@ public sealed class ClipboardBridge : IDisposable
         public readonly string Directory;
         public readonly List<LocalEntry> Entries = [];
         public readonly HashSet<string> Paths = new(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> FilePaths = new(StringComparer.OrdinalIgnoreCase);     // the entries that are files
+        public readonly HashSet<string> Parents = new(StringComparer.OrdinalIgnoreCase);       // every folder above an entry
         public long Bytes;
         public int Files;
 
@@ -419,7 +423,12 @@ public sealed class ClipboardBridge : IDisposable
 
         if (error is not null)
         {
-            Audit(TransferDirection.Up, kind == KindFolder ? 0 : 1, size, ResultWord(code));
+            // a refused begin: at most one line a minute for the socket, with the count
+            if (_sink.Transfer is { } transfer && _refusals.Take(new TransferRecord(TransferDirection.Up, Guid.Empty, kind == KindFolder ? 0 : 1, Math.Max(0, size), ResultWord(code)), Environment.TickCount64) is { } refused)
+            {
+                transfer(refused);
+            }
+
             _sink.Result?.Invoke(id, code, error);
         }
     }
@@ -484,6 +493,12 @@ public sealed class ClipboardBridge : IDisposable
             {
                 return (ResultNotAllowed, "Doppelter Name in der Auswahl.");
             }
+
+            // a file and a folder of the same path (file x, then x\y; or x\y, then file x) cannot both be laid down
+            if (CollidesWithFolder(batch, kind, key, parts!))
+            {
+                return (ResultNotAllowed, "Doppelter Name in der Auswahl.");
+            }
         }
         else if (kind == KindFile && ClipboardOptions.MaxFiles < 1)
         {
@@ -491,6 +506,25 @@ public sealed class ClipboardBridge : IDisposable
         }
 
         return (ResultOk, null);
+    }
+
+    // a file and a folder of the same path: file x then x\y (or x\y then file x), regardless of case
+    private static bool CollidesWithFolder(Stash batch, byte kind, string key, IReadOnlyList<string> parts)
+    {
+        if (kind == KindFile && batch.Parents.Contains(key))
+        {
+            return true;
+        }
+
+        for (var i = 1; i < parts.Count; i++)
+        {
+            if (batch.FilePaths.Contains(string.Join('\\', parts.Take(i))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string FormatLimit(long bytes) => bytes % (1024L * 1024 * 1024) == 0 ? $"{bytes / (1024L * 1024 * 1024)} GB" : $"{bytes / (1024 * 1024)} MB";
@@ -622,6 +656,9 @@ public sealed class ClipboardBridge : IDisposable
             {
                 batch.Entries.Add(new LocalEntry(upload.Path, upload.Size, upload.Kind == KindFolder, upload.FilePath));
                 batch.Paths.Add(upload.Path);
+                var segments = upload.Path.Split('\\');
+                if (upload.Kind == KindFile) batch.FilePaths.Add(upload.Path);
+                for (var i = 1; i < segments.Length; i++) batch.Parents.Add(string.Join('\\', segments.Take(i)));
                 batch.Bytes += upload.Size;
                 if (upload.Kind == KindFile)
                 {
