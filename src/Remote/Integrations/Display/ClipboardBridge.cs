@@ -62,6 +62,9 @@ public sealed class ClipboardSink
 
     /// <summary>Ein Ereignis der Text-Zwischenablage (Art und eine Zahl, siehe <see cref="ClipNote"/>); ohne Inhalt.</summary>
     public Action<ClipNote, int>? Note { get; init; }
+
+    /// <summary>Eine Uebertragung von Dateien oder einem Bild ist zu Ende (gelungen, abgebrochen, abgelehnt): fuer das Protokoll, nie mit Namen oder Inhalt (<see cref="TransferRecord"/>; die Verbindung traegt der Aufrufer ein).</summary>
+    public Action<TransferRecord>? Transfer { get; init; }
 }
 
 /// <summary>
@@ -93,6 +96,13 @@ public sealed class ClipboardBridge : IDisposable
 
     public const byte KindImage = 1, KindFile = 2, KindFolder = 3;
     public const byte ResultOk = 0, ResultTooBig = 1, ResultNotAllowed = 2, ResultNoClipboard = 3, ResultOther = 4;
+
+    /// <summary>Das Wort fuer das Protokoll zu einem Ergebnis-Code (nie der Text, der kann einen Namen tragen).</summary>
+    internal static string ResultWord(byte code) => code switch { ResultOk => "ok", ResultTooBig => "too_big", ResultNotAllowed => "not_allowed", ResultNoClipboard => "no_clipboard", _ => "failed" };
+
+    private readonly RefusalThrottle _refusals = new();
+
+    internal void Audit(TransferDirection direction, int files, long bytes, string result) => _sink.Transfer?.Invoke(new TransferRecord(direction, Guid.Empty, files, Math.Max(0, bytes), result));
     public const byte StateReady = 0, StateRunning = 1, StateDone = 2, StateFailed = 3;
     public const byte ImagePng = 1, ImageBmp = 2;
 
@@ -118,6 +128,8 @@ public sealed class ClipboardBridge : IDisposable
         public readonly string Directory;
         public readonly List<LocalEntry> Entries = [];
         public readonly HashSet<string> Paths = new(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> FilePaths = new(StringComparer.OrdinalIgnoreCase);     // the entries that are files
+        public readonly HashSet<string> Parents = new(StringComparer.OrdinalIgnoreCase);       // every folder above an entry
         public long Bytes;
         public int Files;
 
@@ -411,6 +423,12 @@ public sealed class ClipboardBridge : IDisposable
 
         if (error is not null)
         {
+            // a refused begin: at most one line a minute for the socket, with the count
+            if (_sink.Transfer is { } transfer && _refusals.Take(new TransferRecord(TransferDirection.Up, Guid.Empty, kind == KindFolder ? 0 : 1, Math.Max(0, size), ResultWord(code)), Environment.TickCount64) is { } refused)
+            {
+                transfer(refused);
+            }
+
             _sink.Result?.Invoke(id, code, error);
         }
     }
@@ -475,6 +493,12 @@ public sealed class ClipboardBridge : IDisposable
             {
                 return (ResultNotAllowed, "Doppelter Name in der Auswahl.");
             }
+
+            // a file and a folder of the same path (file x, then x\y; or x\y, then file x) cannot both be laid down
+            if (CollidesWithFolder(batch, kind, key, parts!))
+            {
+                return (ResultNotAllowed, "Doppelter Name in der Auswahl.");
+            }
         }
         else if (kind == KindFile && ClipboardOptions.MaxFiles < 1)
         {
@@ -482,6 +506,25 @@ public sealed class ClipboardBridge : IDisposable
         }
 
         return (ResultOk, null);
+    }
+
+    // a file and a folder of the same path: file x then x\y (or x\y then file x), regardless of case
+    private static bool CollidesWithFolder(Stash batch, byte kind, string key, IReadOnlyList<string> parts)
+    {
+        if (kind == KindFile && batch.Parents.Contains(key))
+        {
+            return true;
+        }
+
+        for (var i = 1; i < parts.Count; i++)
+        {
+            if (batch.FilePaths.Contains(string.Join('\\', parts.Take(i))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string FormatLimit(long bytes) => bytes % (1024L * 1024 * 1024) == 0 ? $"{bytes / (1024L * 1024 * 1024)} GB" : $"{bytes / (1024 * 1024)} MB";
@@ -503,6 +546,8 @@ public sealed class ClipboardBridge : IDisposable
     {
         string? error = null;
         byte code = ResultOther;
+        long received = 0;
+        var auditFiles = 1;
         lock (_gate)
         {
             if (_upload is not { } upload || upload.Id != id)
@@ -510,6 +555,7 @@ public sealed class ClipboardBridge : IDisposable
                 return;
             }
 
+            (received, auditFiles) = (upload.Received, upload.Kind == KindFolder ? 0 : 1);
             if (data.Length > MaxChunkBytes || upload.Received + data.Length > upload.Size)
             {
                 DropUpload();
@@ -541,18 +587,26 @@ public sealed class ClipboardBridge : IDisposable
 
         if (error is not null)
         {
+            Audit(TransferDirection.Up, auditFiles, received, ResultWord(code));
             _sink.Result?.Invoke(id, code, error);
         }
     }
 
     public void CancelTransfer(uint id)
     {
+        (int Files, long Bytes)? cancelled = null;
         lock (_gate)
         {
             if (_upload is { } upload && upload.Id == id)
             {
+                cancelled = (upload.Kind == KindFolder ? 0 : 1, upload.Received);
                 DropUpload();
             }
+        }
+
+        if (cancelled is { } c)
+        {
+            Audit(TransferDirection.Up, c.Files, c.Bytes, "cancelled");
         }
     }
 
@@ -563,6 +617,7 @@ public sealed class ClipboardBridge : IDisposable
         string message = "";
         List<ClipFormat>? announce = null;
         Stash? old = null;
+        TransferRecord? record = null;         // one line per picture or per whole batch of files, and one for a failure; never a line for a file in the middle of a batch
         lock (_gate)
         {
             if (_upload is not { } upload || upload.Id != id)
@@ -574,6 +629,7 @@ public sealed class ClipboardBridge : IDisposable
             if (upload.Received != upload.Size)
             {
                 (code, message) = (ResultOther, "Die Übertragung war unvollständig.");
+                record = new TransferRecord(TransferDirection.Up, Guid.Empty, upload.Kind == KindFolder ? 0 : 1, upload.Received, "failed");
             }
             else if (upload.Kind == KindImage)
             {
@@ -581,9 +637,11 @@ public sealed class ClipboardBridge : IDisposable
                 if (dib is null)
                 {
                     (code, message) = (ResultNotAllowed, "Kein gültiges Bild.");
+                    record = new TransferRecord(TransferDirection.Up, Guid.Empty, 1, upload.Size, "not_allowed");
                 }
                 else
                 {
+                    record = new TransferRecord(TransferDirection.Up, Guid.Empty, 1, upload.Size, "ok");
                     old = _localFiles;
                     _dib = dib;
                     _local = null;
@@ -598,6 +656,9 @@ public sealed class ClipboardBridge : IDisposable
             {
                 batch.Entries.Add(new LocalEntry(upload.Path, upload.Size, upload.Kind == KindFolder, upload.FilePath));
                 batch.Paths.Add(upload.Path);
+                var segments = upload.Path.Split('\\');
+                if (upload.Kind == KindFile) batch.FilePaths.Add(upload.Path);
+                for (var i = 1; i < segments.Length; i++) batch.Parents.Add(string.Join('\\', segments.Take(i)));
                 batch.Bytes += upload.Size;
                 if (upload.Kind == KindFile)
                 {
@@ -607,6 +668,7 @@ public sealed class ClipboardBridge : IDisposable
                 _batchReceived++;
                 if (_batchReceived == _batchCount)
                 {
+                    record = new TransferRecord(TransferDirection.Up, Guid.Empty, batch.Files, batch.Bytes, "ok");
                     old = _localFiles;
                     Complete(batch);
                     _localFiles = batch;
@@ -634,6 +696,11 @@ public sealed class ClipboardBridge : IDisposable
         }
 
         old?.Dispose();
+        if (record is not null)
+        {
+            _sink.Transfer?.Invoke(code == ResultOk ? record : record with { Result = record.Result == "ok" ? ResultWord(code) : record.Result });
+        }
+
         _sink.Result?.Invoke(id, code, message);
     }
 
@@ -703,6 +770,7 @@ public sealed class ClipboardBridge : IDisposable
             DropUpload();
         }
 
+        Audit(TransferDirection.Up, upload.Kind == KindFolder ? 0 : 1, upload.Received, "failed");
         _sink.Result?.Invoke(upload.Id, ResultOther, "Die Übertragung wurde abgebrochen (keine Daten mehr).");
     }
 
@@ -1337,6 +1405,7 @@ public sealed class ClipDownload
 
         using var link = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
         long done = 0;
+        var finished = "failed";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var lastReport = TimeSpan.Zero;
         void Progress(bool force)
@@ -1387,10 +1456,12 @@ public sealed class ClipDownload
             }
 
             await output.FlushAsync(link.Token).ConfigureAwait(false);
+            finished = "ok";
             _bridge.Report(this, ClipboardBridge.StateDone, done, Total < 0 ? done : Total, "");
         }
         catch (OperationCanceledException)
         {
+            finished = "cancelled";
             _bridge.Report(this, ClipboardBridge.StateFailed, done, Total, "Abgebrochen.");
             throw;
         }
@@ -1403,6 +1474,8 @@ public sealed class ClipDownload
         {
             _bridge.End(this);
             link.Cancel();
+            // one line for every download that was collected, however it ended (never a name or a path)
+            _bridge.Audit(TransferDirection.Down, _entries.Count(e => !e.IsDirectory), done, finished);
         }
     }
 

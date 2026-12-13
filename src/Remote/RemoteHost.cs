@@ -106,6 +106,7 @@ public static class RemoteHost
         services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>()));
         services.AddSingleton<SessionSettings>();
         services.AddSingleton<TrustWriter>();
+        services.AddSingleton<TransferAudit>();
         services.AddSingleton<SessionPlanner>();
         services.AddSingleton<AgentDoor>();
     }

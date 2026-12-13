@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Remote.Integrations;
 using Remote.Integrations.Display.Rdp.Channels;
 using Remote.Tests.Engine.ChannelsTests;
 
@@ -20,6 +21,7 @@ public sealed class ClipboardTransferTests
         public List<(uint Batch, ClipDownload Download)> Downloads { get; } = [];
         public List<(uint Batch, byte State, long Done, long Total, string Text)> States { get; } = [];
         public List<(uint Id, byte Code, string Message)> Results { get; } = [];
+        public List<TransferRecord> Transfers { get; } = [];
     }
 
     // Grenzen wie frueher (64 MB) und ein eigener Ablageordner je Test
@@ -38,6 +40,7 @@ public sealed class ClipboardTransferTests
             Files = (batch, files) => log.Files.Add((batch, files.ToArray())),
             Download = (batch, download) => log.Downloads.Add((batch, download)),
             DownloadState = (batch, state, done, total, text) => log.States.Add((batch, state, done, total, text)),
+            Transfer = record => { lock (log.Transfers) log.Transfers.Add(record); },
             Result = (id, code, message) => { lock (log.Results) log.Results.Add((id, code, message)); },   // the idle timer calls from a pool thread
         }, idle, options ?? SmallLimits());
         channel.Receive(ClipServer.Capabilities(serverFlags));
@@ -249,6 +252,7 @@ public sealed class ClipboardTransferTests
         Assert.Equal(ClipboardBridge.StateDone, log.States[^1].State);
         Assert.Equal(size, log.States[^1].Done);
         Assert.Contains(log.States, st => st.State == ClipboardBridge.StateRunning);
+        Assert.Equal(new TransferRecord(TransferDirection.Down, Guid.Empty, 1, size, "ok"), Assert.Single(log.Transfers));   // audit: one line for the download, no name
     }
 
     private sealed class TestClock : TimeProvider
@@ -496,6 +500,55 @@ public sealed class ClipboardTransferTests
         Assert.Equal((3u, ClipboardBridge.ResultNotAllowed), (result.Id, result.Code));
         Assert.Contains(extension, result.Message);
         wire.Nothing();
+        Assert.Equal(new TransferRecord(TransferDirection.Up, Guid.Empty, 1, 3, "not_allowed"), Assert.Single(log.Transfers));
+    }
+
+    [Fact]
+    public void A_client_that_is_refused_again_and_again_leaves_one_audit_record_a_minute()
+    {
+        var (_, _, bridge, log) = Started();
+
+        for (uint id = 1; id <= 20; id++) Upload(bridge, id, ClipboardBridge.KindFile, 0, 1, [1, 2, 3], "x.exe");
+
+        Assert.Equal(20, log.Results.Count);                                    // every one is still answered
+        Assert.Single(log.Transfers);
+    }
+
+    [Fact]
+    public void A_file_and_a_folder_of_the_same_path_are_refused_in_either_order_and_without_regard_to_case()
+    {
+        var (_, _, bridge, log) = Started();
+
+        Upload(bridge, 1, ClipboardBridge.KindFile, 0, 3, [1], "x");
+        Upload(bridge, 2, ClipboardBridge.KindFile, 1, 3, [2], "X\\y.txt");        // under the file x
+        Assert.Equal([(1u, ClipboardBridge.ResultOk, ""), (2u, ClipboardBridge.ResultNotAllowed, "Doppelter Name in der Auswahl.")], log.Results.Select(r => (r.Id, r.Code, r.Message)));
+
+        var (_, _, second, log2) = Started();
+        Upload(second, 1, ClipboardBridge.KindFile, 0, 3, [1], "a\\b.txt");
+        Upload(second, 2, ClipboardBridge.KindFile, 1, 3, [2], "A");                // the file a above the file a\b.txt
+        Assert.Equal(ClipboardBridge.ResultNotAllowed, log2.Results[1].Code);
+    }
+
+    [Fact]
+    public void An_image_a_file_batch_and_a_cancelled_transfer_each_leave_one_audit_record_without_names()
+    {
+        var (_, _, bridge, log) = Started();
+        var bmp = DeviceIndependentBitmap.ToBmp(TinyDib())!;
+
+        Upload(bridge, 1, ClipboardBridge.KindImage, 0, 1, bmp, "", chunk: 20);
+        Upload(bridge, 2, ClipboardBridge.KindFile, 0, 2, [1, 2, 3], "a.txt");
+        Assert.Single(log.Transfers);                                           // a file in the middle of a batch writes no line
+        Upload(bridge, 3, ClipboardBridge.KindFile, 1, 2, [4, 5], "b.txt");
+        bridge.BeginTransfer(4, ClipboardBridge.KindFile, 0, 1, 10, "c.txt");
+        bridge.TransferChunk(4, [1, 2, 3, 4]);
+        bridge.CancelTransfer(4);
+
+        Assert.Equal(
+        [
+            new TransferRecord(TransferDirection.Up, Guid.Empty, 1, bmp.Length, "ok"),
+            new TransferRecord(TransferDirection.Up, Guid.Empty, 2, 5, "ok"),
+            new TransferRecord(TransferDirection.Up, Guid.Empty, 1, 4, "cancelled"),
+        ], log.Transfers);
     }
 
     [Fact]
