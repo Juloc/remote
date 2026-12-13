@@ -23,6 +23,7 @@ public sealed partial class VncClient : IScreenSource
     private readonly VncDecoders.Inflation _zlib = new();
 
     private Stream? _network;          // the bare connection the base's guard opened (under TLS, when the server asks for it)
+    private System.Net.Sockets.Socket? _socket;   // the socket under it: dispose alone does not end a read that blocks on Linux, a shutdown does
     private Stream? _stream;
     private RfbReader? _reader;
     private Task? _writer;
@@ -104,6 +105,14 @@ public sealed partial class VncClient : IScreenSource
     // Closes the sockets, which ends blocking reads and writes with an exception.
     private void Abort()
     {
+        try
+        {
+            _socket?.Shutdown(System.Net.Sockets.SocketShutdown.Both);
+        }
+        catch (Exception exception) when (exception is System.Net.Sockets.SocketException or ObjectDisposedException)
+        {
+        }
+
         try
         {
             _stream?.Dispose();

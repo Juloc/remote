@@ -42,6 +42,7 @@ public sealed class RdpOptions
 
     public string ClientName { get; init; } = "Remote";
 
+    // Not used any more: the base's guard connects with its own fixed 5 s (decision 24). Kept only so the tests that set it compile; remove with them.
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     // One limit for the whole of ConnectAsync: the TCP connect, the X.224 answer, TLS, the sign-in before the session, the MCS connect and

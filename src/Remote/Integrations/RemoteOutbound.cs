@@ -24,12 +24,18 @@ public static class RemoteOutbound
     /// For a client that cannot take a socket (SSH.NET): the address to connect to. The form of the host is checked, a name is looked up, and every address is judged with <see cref="Outbound.IsAllowed"/>; when one is refused the
     /// whole name is refused (the same as the base's connection). Throws <see cref="OutboundRefusedException"/>; the caller connects to the returned address as a number, so the name is never looked up a second time.
     /// </summary>
-    public static async Task<IPAddress> ResolveAsync(string host, int port, OutboundRules rules, CancellationToken ct)
+    public static async Task<IPAddress> ResolveAsync(string host, int port, OutboundRules rules, CancellationToken ct) => (await ResolveAllAsync(host, port, rules, ct).ConfigureAwait(false))[0];
+
+    /// <summary>Only for tests: names resolved by the test instead of DNS, for the calls of this async flow.</summary>
+    internal static readonly AsyncLocal<Func<string, IPAddress[]>?> TestResolve = new();
+
+    /// <summary>Like <see cref="ResolveAsync"/>, but every address of the name, all of them checked, in the order the resolver gave them: the caller tries them in turn (a dual-stack name whose first address does not answer).</summary>
+    public static async Task<IPAddress[]> ResolveAllAsync(string host, int port, OutboundRules rules, CancellationToken ct)
     {
         var form = Outbound.CheckHost(host, port, rules);
         if (!form.Ok) throw new OutboundRefusedException(form.Error!.Code, form.Error.Message);
         var name = host.Trim().Trim('[', ']').TrimEnd('.');
-        var resolved = IPAddress.TryParse(name, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(name, ct).ConfigureAwait(false);
+        var resolved = IPAddress.TryParse(name, out var literal) ? [literal] : TestResolve.Value is { } test ? test(name) : await Dns.GetHostAddressesAsync(name, ct).ConfigureAwait(false);
         if (resolved.Length == 0) throw new OutboundRefusedException("outbound.unresolved", "The name does not lead anywhere.");
         var refused = resolved.FirstOrDefault(a => !Outbound.IsAllowed(a, rules));
         if (refused is not null)
@@ -39,7 +45,7 @@ public static class RemoteOutbound
             throw own ? new OutboundRefusedException("outbound.own_network", "The address belongs to the server itself or to its own networks.") : new OutboundRefusedException("outbound.private", "The address is not allowed.");
         }
 
-        return resolved[0];
+        return resolved;
     }
 }
 
