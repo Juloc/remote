@@ -163,6 +163,25 @@ public sealed class VncTargetTests
     }
 
     [Fact]
+    public async Task VeNCrypt_with_only_anonymous_TLS_falls_back_once_to_the_password_method()
+    {
+        // A server started with -SecurityTypes TLSVnc,VncAuth (decision 27): VeNCrypt first, no certificate, one reconnect with the password method
+        var anon = Environment.GetEnvironmentVariable("REMOTE_TEST_VNC_ANON_TLS_HOST");
+        Assert.SkipWhen(anon is null, "REMOTE_TEST_VNC_ANON_TLS_HOST nicht gesetzt");
+        var asked = false;
+        var handler = new Handler();
+        await using var client = new VncClient(new VncOptions { Host = anon!, Port = Port, Password = Password, CertificateCheck = _ => asked = true }, handler);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await client.ConnectAsync(cts.Token);
+        var run = client.RunAsync(cts.Token);
+        Assert.Equal(2, client.SecurityType);
+        Assert.False(asked);
+        await WaitAsync(() => Colours(client) >= 3, "a picture after the fallback");
+        await cts.CancelAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Clicks_wheel_and_keys_arrive_in_a_window_of_the_desktop()
     {
         var host = Host();
