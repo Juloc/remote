@@ -97,6 +97,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
 
         byte[]? last = null;
         LiveTerminal? tap = null;
+        FileReceiver? files = null;
         try
         {
             var plan = await StartProgramAsync(session, target, stop.Token).ConfigureAwait(false);
@@ -119,7 +120,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
             var link = new LinkWatch(null, linkDeadAfter);
             var send = PumpToBrowserAsync(ws, session, flow, tap, stop.Token);
-            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, tap, WriteAsync, new FileReceiver(session, flow, ws, UploadEnabled), stop.Token);
+            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, tap, WriteAsync, files = new FileReceiver(session, flow, ws, UploadEnabled), stop.Token);
             var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
             var silent = link.WaitDeadAsync(stop.Token);
             var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
@@ -164,6 +165,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         {
             // Zuerst aus der Liste, dann das Ende melden: ein geteiltes Terminal endet damit fuer den Agenten (docs/MCP-TERMINAL.md)
             if (tap is not null) { _live.Remove(tap); tap.End(); }
+            files?.Abort();                  // an upload that runs ends with the relay: its SFTP write must not wait for chunks that never come
             log.LogInformation("SSH-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - started) / 1000, lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
         }
     }
@@ -289,7 +291,8 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     /// </summary>
     internal sealed class FileReceiver(ISshSession session, Flow flow, WebSocket ws, bool enabled)
     {
-        private int _id = -1;
+        private int _id = -1;                       // the id of the running upload, for the chunks; not the busy state
+        private volatile bool _busy;                // an upload runs: from begin until its task has ended
         private long _size, _got;
         private Channel<byte[]>? _channel;
         private CancellationTokenSource? _cts;
@@ -307,10 +310,10 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                 overwrite = o.TryGetProperty("overwrite", out var w) && w.ValueKind == JsonValueKind.True;
             }
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return; }
-            string? fail = !enabled ? SshUploadRules.Off : _id >= 0 ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
+            string? fail = !enabled ? SshUploadRules.Off : id < 0 ? SshUploadRules.Failed : _busy ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
                 : size < 0 || size > SshUploadRules.MaxBytes ? SshUploadRules.TooLarge : null;
             if (fail is not null) { await ReplyAsync(SshProtocol.FileFailed(id, fail), ct).ConfigureAwait(false); return; }
-            _id = id; _size = size; _got = 0;
+            _busy = true; _id = id; _size = size; _got = 0;
             var channel = _channel = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true });
             var cts = _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             _ = RunAsync(id, new SshUploadRequest(dir, name, overwrite, size), channel, cts, ct);
@@ -321,7 +324,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             byte[]? reply;
             try
             {
-                var path = await session.UploadAsync(request, new ChannelStream(channel.Reader), cts.Token).ConfigureAwait(false);
+                var path = await session.UploadAsync(request, new ChannelStream(channel.Reader, cts.Token), cts.Token).ConfigureAwait(false);
                 reply = SshProtocol.FileDone(id, path);
             }
             catch (SshUploadException e) { reply = SshProtocol.FileFailed(id, e.Code); }
@@ -330,6 +333,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             if (_id == id) _id = -1;
             channel.Writer.TryComplete();
             cts.Cancel();
+            _busy = false;
             if (reply is not null) await ReplyAsync(reply, ct).ConfigureAwait(false);
         }
 
@@ -350,7 +354,14 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             _channel.Writer.TryComplete();
         }
 
-        public void Cancel(int id) { if (id == _id) { _id = -1; _cts?.Cancel(); } }
+        public void Cancel(int id) { if (id == _id) { _id = -1; Abort(); } }
+
+        /// <summary>Ends the running upload: the channel ends with a cancellation so the blocked SFTP read throws, and the token is cancelled. Also called when the relay ends.</summary>
+        public void Abort()
+        {
+            _channel?.Writer.TryComplete(new OperationCanceledException());
+            try { _cts?.Cancel(); } catch (ObjectDisposedException) { /* ended already */ }
+        }
 
         private async Task ReplyAsync(byte[] message, CancellationToken ct)
         {
@@ -360,7 +371,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     }
 
     /// <summary>A read-only stream over the chunks of a channel (the SFTP write reads it on its own thread).</summary>
-    private sealed class ChannelStream(ChannelReader<byte[]> reader) : Stream
+    private sealed class ChannelStream(ChannelReader<byte[]> reader, CancellationToken ct) : Stream
     {
         private byte[] _current = [];
         private int _at;
@@ -369,7 +380,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         {
             while (_at >= _current.Length)
             {
-                if (!reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult() || !reader.TryRead(out var next)) return 0;
+                if (!reader.WaitToReadAsync(ct).AsTask().GetAwaiter().GetResult() || !reader.TryRead(out var next)) return 0;
                 _current = next; _at = 0;
             }
             var n = Math.Min(count, _current.Length - _at);
