@@ -27,7 +27,7 @@ function loadLib() {
 }
 
 // Protokoll (siehe SshProtocol.cs)
-const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5 };
+const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5, background: 10 };   // background + 1 byte (1 = the page is hidden: the browser slows its timers, the server waits longer for a sign of life)
 const FROM_FILE = 6;                // the result of a file put on the host (term-upload.js)
 const FROM = { data: 1, ready: 2, end: 3, pong: 4 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
@@ -254,6 +254,7 @@ export class TerminalView {
         const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
         this.connected = true; this.everConnected = true; this.fingerprint = info.fingerprint;
         if (info.link) this.link.enable();
+        if (document.hidden) this._sendRaw(TO.background, new Uint8Array([1]));          // a connection that opens while the page is hidden
         if (info.hostKey === 'new') this._banner(t('term.hostKeyNew', { fingerprint: info.fingerprint }));
         else if (info.hostKey === 'changed-accepted') this._banner(t('term.hostKeyAccepted', { fingerprint: info.fingerprint }));
         // Programm-Sitzung: was der Server gefunden hat (fehlendes Programm, Verzeichnis oder tmux) nie still lassen: als Hinweis und als Zeile im Terminal
@@ -295,6 +296,7 @@ export class TerminalView {
     clearTimeout(this.resizeTimer); clearTimeout(this.fitFrame); cancelAnimationFrame(this.flingFrame);
     this.resizeObserver?.disconnect(); this.themeObserver?.disconnect();
     this.mql?.removeEventListener('change', this.onScheme);
+    if (this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);
     try { this.term?.dispose(); } catch { /* egal */ }
     this.host.remove();
   }
@@ -413,6 +415,8 @@ export class TerminalView {
     this.onScheme = () => this._applyTheme();
     this.mql = matchMedia('(prefers-color-scheme: dark)');
     this.mql.addEventListener('change', this.onScheme);
+    this.onVisibility = () => { if (this.connected) this._sendRaw(TO.background, new Uint8Array([document.hidden ? 1 : 0])); };
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.themeObserver = new MutationObserver(() => this._applyTheme());
     this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
     this._setupSelection();

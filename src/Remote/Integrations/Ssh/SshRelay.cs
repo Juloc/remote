@@ -259,6 +259,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                 case SshProtocol.ToShellFileCancel when used == 5:
                     files.Cancel(BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(1, 4)));
                     break;
+                case SshProtocol.ToShellBackground when used >= 2:
+                    link.SetRelaxed(buffer[1] != 0);
+                    break;
                 case SshProtocol.ToShellPause:
                     flow.Pause();
                     break;

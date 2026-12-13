@@ -372,6 +372,24 @@ public sealed class SshRelayTests
     }
 
     [Fact]
+    public async Task A_relaxed_silent_link_stays_open_past_the_normal_dead_time_and_ends_when_the_page_is_back_and_silent()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var relay = new SshRelay(NullLogger<SshRelay>.Instance, () => session, linkDeadAfter: TimeSpan.FromSeconds(1));
+        var run = relay.RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, SshProtocol.ToShellPing, 0, 0, 0, 1);              // a new browser: from now on silence counts
+        Assert.Equal(SshProtocol.FromPong, (await ReceiveAsync(browser))[0]);
+        await SendAsync(browser, SshProtocol.ToShellBackground, 1);                 // the page is hidden: the long limit
+        await Task.Delay(TimeSpan.FromSeconds(3.5));                                // more than three times the normal dead time
+        Assert.False(run.IsCompleted);
+        await SendAsync(browser, SshProtocol.ToShellBackground, 0);                 // visible again: the normal limit, and nothing more comes
+        await run.WaitAsync(Wait);
+        Assert.True(session.Disposed);
+    }
+
+    [Fact]
     public async Task An_existing_file_is_told_with_its_code_and_nothing_secret_is_in_the_answer()
     {
         var session = new FakeSshSession { UploadFails = SshUploadRules.Exists };

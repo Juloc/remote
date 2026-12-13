@@ -7,7 +7,8 @@ namespace Remote.Integrations.Ssh;
 /// <summary>
 /// WebSocket-Protokoll des Terminals (/api/remote/ssh), binaer, erstes Byte = Art. Browser -> Server:
 /// 1 Daten (Bytes fuer die Shell), 2 Groesse (u16 Spalten, u16 Zeilen, big endian), 3 Lebenszeichen (Ping; ein neuer Browser haengt eine Nummer u32 an und schickt es nur nach "4 Lebenszeichen moeglich"),
-/// 4 Pause und 5 Weiter (der Browser kommt mit dem Zeichnen nicht nach: der Server liest die Shell nicht weiter, das SSH-Fenster bremst das Ziel).
+/// 4 Pause und 5 Weiter (der Browser kommt mit dem Zeichnen nicht nach: der Server liest die Shell nicht weiter, das SSH-Fenster bremst das Ziel),
+/// 10 Hintergrund (ein Byte: 1 = die Seite ist im Hintergrund, ihre Zeitgeber werden gedrosselt, der Server wartet laenger auf ein Lebenszeichen, <see cref="LinkWatch.DefaultRelaxedAfter"/>; 0 = wieder sichtbar).
 /// Server -> Browser: 1 Daten (Ausgabe der Shell), 2 Bereit (JSON: hostKey "new" | "known" | "changed-accepted", fingerprint; bei einer Programm-Sitzung
 /// zusaetzlich program = was wirklich laeuft ("shell" | "claude" | "codex" | "custom"), keep = "tmux" wenn die Sitzung in tmux laeuft, notice = Hinweise, durch Leerzeichen
 /// getrennt: program-missing, dir-missing, tmux-missing, probe-failed), 3 Ende (JSON: code, message,
@@ -16,7 +17,7 @@ namespace Remote.Integrations.Ssh;
 /// </summary>
 public static class SshProtocol
 {
-    public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5;
+    public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5, ToShellBackground = 10;
     public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4;
 
     // A file for the host (docs/CLIPBOARD.md, "Terminal"): browser -> server 6 begin (JSON: id, dir, name, size, overwrite), 7 chunk (u32 id, bytes), 8 end (u32 id), 9 cancel (u32 id);
