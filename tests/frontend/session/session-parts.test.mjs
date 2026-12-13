@@ -46,8 +46,8 @@ test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the
   assert.deepEqual(p.nav.map((k) => k[1]).slice(4), ['enter', 'backspace', 'delete', 'home', 'end', 'pageup', 'pagedown']);
 });
 test('the phone sheet: the rows in order by kind, no sections', () => {
-  assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'sound', 'volume', 'performance', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'vault', 'disconnect']);
-  assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'extra', 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', 'disconnect']);
+  assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'sound', 'volume', 'mic', 'performance', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'vault', 'disconnect']);
+  assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'extra', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'disconnect']);
   assert.deepEqual(phoneSheetKeys({ kind: 'ssh', vault: true }), ['reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
 });
 test('volume to gain: percent of the list is 0 to 1, a bad value is full; the nearest entry; kept on the device', () => {

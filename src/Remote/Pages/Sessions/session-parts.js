@@ -52,7 +52,7 @@ export function keysMenuKeys({ kind }) {
 /** The rows of the phone sheet, in order, no section labels. A terminal has its font and search rows; RDP has sound, volume and speed; VNC has resolution and frame rate but no sound. */
 export function phoneSheetKeys({ kind, vault = false }) {
   if (kind === 'ssh') return terminalMenuKeys({ vault });
-  return ['reconnect', 'fullscreen', 'extra', ...(kind === 'rdp' ? ['sound', 'volume', 'performance'] : []), 'resolution', 'frameRate', 'touchMode', 'touchSettings', 'keyboardFollows', ...(vault ? ['vault'] : []), 'disconnect'];
+  return ['reconnect', 'fullscreen', 'extra', ...(kind === 'rdp' ? ['sound', 'volume', 'mic', 'performance'] : []), 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', ...(vault ? ['vault'] : []), 'disconnect'];
 }
 
 export const ZOOM_PRESETS = [75, 100, 125, 150, 200];

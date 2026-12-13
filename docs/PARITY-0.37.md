@@ -32,9 +32,9 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session PC | PC and phone layout follow a width change without reload | — | built: both session pages rebuild their bands when the phone test (600 px or coarse pointer) changes; the connection stays | W1 |
 | Session phone | Key bar and grid, key editor, touch modes and settings, pinch, keyboard pan or resize, window chips | w/app.js, w/touch-*.js | same | |
 | Session phone | Key rows on the server across devices | w/prefs.js | left out (decision 6) | |
-| Session phone | Keyboard opens on a text field, with a switch | w/index.html `autoKb` | partly (no switch) | W4 |
-| Session phone | Keyboard mode (images, suggestions, none) | w/app.js `applyKbMode` | missing | W4 |
-| Session phone | Display size steps, performance line, microphone with indicator in the phone menu | w/index.html | partly | W4 |
+| Session phone | Keyboard opens on a text field, with a switch | w/index.html `autoKb` | built: `kb-mode.js`, switch in the phone menu | W4 |
+| Session phone | Keyboard mode (images, suggestions, none) | w/app.js `applyKbMode` | built: with images, with suggestions, without (a password field); images from the keyboard go as files | W4 |
+| Session phone | Display size steps, performance line, microphone with indicator in the phone menu | w/index.html | built: rows in the phone menu, "Microphone on" button in the info line | W4 |
 | Session phone | Clipboard chip over the picture | w/clip-panel.js | left out (decision 16) | |
 | Session phone | Install as an app, colours | w/pwa.js, theme | not Remote's (base: manifest, look) | |
 | Terminal | xterm, scrollback, font size, search, host key dialog, OSC 52, paste confirm | w/terminal.js | same | |
@@ -55,7 +55,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Files | Audit log of transfers | FileAuditStore.cs | missing | W3 |
 | Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | missing | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |
-| Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | partly | W4 |
+| Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | built (phone menu row and indicator) | W4 |
 | Sound | Sound and microphone diagnostics | w/audiodiag.js | missing | W4 |
 | Settings | Keep time, sessions per person, RDPGFX, drive folder, GPU encoder, clipboard limits | Program.cs | same | |
 | Settings | The encoder in use shown in the log at start | — | built: `EncoderReport.Summary` in the log at start, `diag encoders` prints the report | W1 |
