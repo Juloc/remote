@@ -119,7 +119,7 @@ public class QuickConnectTests
         var store = new QuickConnections(clock);
         var stored = Make(Ssh());
         var id = Guid.NewGuid();
-        Assert.True(store.Add("a", stored with { Connection = stored.Connection with { Id = id } }));
+        store.Add("a", stored with { Connection = stored.Connection with { Id = id } });
         clock.Now += QuickConnections.Life - TimeSpan.FromMinutes(1);
         Assert.NotNull(store.Get("a", id));                          // used: the time starts again
         clock.Now += QuickConnections.Life - TimeSpan.FromMinutes(1);
@@ -128,9 +128,47 @@ public class QuickConnectTests
         Assert.Null(store.Get("a", id));
         Assert.Equal(0, store.Count);
 
-        for (var i = 0; i < QuickConnections.MaxPerPerson; i++) Assert.True(store.Add("a", stored with { Connection = stored.Connection with { Id = Guid.NewGuid() } }));
-        Assert.False(store.Add("a", stored with { Connection = stored.Connection with { Id = Guid.NewGuid() } }));
-        Assert.True(store.Add("b", stored with { Connection = stored.Connection with { Id = Guid.NewGuid() } }));
+        for (var i = 0; i < QuickConnections.MaxPerPerson + 3; i++) store.Add("a", stored with { Connection = stored.Connection with { Id = Guid.NewGuid(), Address = "192.0.2." + (i + 1) } });
+        Assert.Equal(QuickConnections.MaxPerPerson, store.Count);              // full: the least recently seen goes, nobody is locked out
+        store.Add("b", stored with { Connection = stored.Connection with { Id = Guid.NewGuid() } });
+        Assert.Equal(QuickConnections.MaxPerPerson + 1, store.Count);
+    }
+
+    [Fact]
+    public void The_same_target_again_reuses_the_entry_and_a_full_person_loses_the_least_recently_seen()
+    {
+        var clock = new Clock();
+        var store = new QuickConnections(clock);
+        StoredConnection Of(string address) { var s = Make(Ssh() with { Address = address }); return s with { Connection = s.Connection with { Id = Guid.NewGuid() } }; }
+        var first = store.Add("a", Of("192.0.2.1"));
+        Assert.Equal(first, store.Add("a", Of("192.0.2.1")));                 // a reload or a double click: no duplicate
+        Assert.Equal(1, store.Count);
+        var ids = new List<Guid> { first };
+        for (var i = 2; i <= QuickConnections.MaxPerPerson; i++) { clock.Now += TimeSpan.FromMinutes(1); ids.Add(store.Add("a", Of("192.0.2." + i))); }
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.NotNull(store.Get("a", first));                                // the first is used again: the second is now the oldest
+        var added = store.Add("a", Of("192.0.2.200"));
+        Assert.Equal(QuickConnections.MaxPerPerson, store.Count);
+        Assert.Null(store.Get("a", ids[1]));
+        Assert.NotNull(store.Get("a", added));
+        Assert.NotNull(store.Get("a", first));
+    }
+
+    [Fact]
+    public async Task Any_access_forgets_what_is_expired_and_a_write_to_a_forgotten_one_is_not_found()
+    {
+        var clock = new Clock();
+        var store = new QuickConnections(clock);
+        var book = new ConnectionBook(_doors, store);
+        var id = book.AddQuick(FakeDoors.Access, Make(Ssh())).Value;
+        var other = book.AddQuick(FakeDoors.Access, Make(Ssh() with { Address = "192.0.2.31" })).Value;
+        clock.Now += QuickConnections.Life + TimeSpan.FromMinutes(1);
+        Assert.Null(store.Get("someone-else", Guid.NewGuid()));              // another person's lookup still sweeps
+        Assert.Equal(0, store.Count);
+        var write = await book.RememberTrustAsync(FakeDoors.Access, other, TrustKind.HostKey, "SHA256:abc", default);
+        Assert.False(write.Ok);
+        Assert.Empty(_doors.Vault);
+        Assert.NotEqual(id, other);
     }
 
     private sealed class Clock : TimeProvider

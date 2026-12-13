@@ -99,8 +99,7 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
     public Result<Guid> AddQuick(JulOsAccess access, StoredConnection stored)
     {
         if (quick is null) return Error.Conflict("connections.quick_off", "Quick connect is not available.");
-        var id = Ids.New();
-        return quick.Add(access.Sub, stored with { Connection = stored.Connection with { Id = id, HasPassword = stored.Secret.Password.Length > 0, HasKey = stored.Secret.PrivateKey.Length > 0 } }) ? id : Error.Conflict("connections.quick_full", "There are too many quick connections open.");
+        return quick.Add(access.Sub, stored with { Connection = stored.Connection with { Id = Ids.New(), HasPassword = stored.Secret.Password.Length > 0, HasKey = stored.Secret.PrivateKey.Length > 0 } });
     }
 
     /// <summary>One connection of the person: a quick one from the server's memory (version <see cref="QuickVersion"/>) or else the vault entry. <paramref name="vaultOnly"/>: the vault entry only (a change or a delete never touches a quick connection).</summary>
@@ -150,7 +149,7 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
     /// <summary>Writes a changed entry with the version read; a quick connection (<see cref="QuickVersion"/>) is replaced in the server's memory instead and never reaches the vault.</summary>
     private async Task<DoorResult<long>> PutAsync(JulOsAccess access, Guid id, StoredConnection value, long version, CancellationToken ct)
     {
-        if (version == QuickVersion) { quick?.Replace(access.Sub, id, value); return new DoorResult<long>(QuickVersion); }
+        if (version == QuickVersion) return quick?.Replace(access.Sub, id, value) == true ? new DoorResult<long>(QuickVersion) : DoorResult<long>.Fail(DoorFailure.NotFound, "not_found");
         return await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(value), version, ct);
     }
 
