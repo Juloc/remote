@@ -437,3 +437,6 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .rs-perf .sv-perfc i { font-style: normal; margin-right: 4px; opacity: .75; }
 .rs2 .rs-perf .sv-perfc b { font-weight: 600; color: var(--text); }
 .rs2 .rs-perf .rs-linkpill { display: none; }
+
+/* the own icon of a connection stands before its name in the list */
+.conn-icon { width: 1.1em; height: 1.1em; margin-inline-end: var(--s2, .5em); vertical-align: -0.2em; }
