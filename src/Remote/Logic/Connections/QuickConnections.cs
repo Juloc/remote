@@ -18,27 +18,42 @@ public sealed class QuickConnections(TimeProvider? time = null)
 
     public int Count { get { lock (_gate) return _items.Count; } }
 
-    /// <summary>Keeps a connection for the person. Returns false when the person has too many (the oldest is never dropped silently while it may be in use: they end one first or wait).</summary>
-    public bool Add(string sub, StoredConnection stored)
+    /// <summary>
+    /// Keeps a connection for the person and returns the id it is kept under. The same person posting the same kind, address, port and user again (a reload, a double click) gets the entry they have, with the login replaced by the new one; no duplicate.
+    /// When the person has <see cref="MaxPerPerson"/>, the one seen least recently goes.
+    /// </summary>
+    public Guid Add(string sub, StoredConnection stored)
     {
         lock (_gate)
         {
             Sweep();
-            if (_items.Keys.Count(k => k.Sub == sub) >= MaxPerPerson) return false;
             var now = _time.GetUtcNow();
-            _items[(sub, stored.Connection.Id)] = new Entry(stored, now, now);
-            return true;
+            var c = stored.Connection;
+            var same = _items.Where(i => i.Key.Sub == sub && SameTarget(i.Value.Stored.Connection, c)).Select(i => (Guid?)i.Key.Id).FirstOrDefault();
+            if (same is { } id)
+            {
+                var old = _items[(sub, id)];
+                _items[(sub, id)] = old with { Stored = stored with { Connection = c with { Id = id, HostKey = old.Stored.Connection.HostKey, CertFingerprint = old.Stored.Connection.CertFingerprint } }, Seen = now };
+                return id;
+            }
+            var mine = _items.Where(i => i.Key.Sub == sub).ToList();
+            if (mine.Count >= MaxPerPerson) _items.Remove(mine.OrderBy(i => i.Value.Seen).First().Key);
+            _items[(sub, c.Id)] = new Entry(stored, now, now);
+            return c.Id;
         }
     }
+
+    private static bool SameTarget(Connection a, Connection b) =>
+        a.Kind == b.Kind && string.Equals(a.Address, b.Address, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port && a.User == b.User;
 
     /// <summary>The connection of this person, with the time it was made; null when it is not there, expired, or another person's (the key holds the sub, so another's id is not found).</summary>
     public (StoredConnection Stored, DateTimeOffset Made)? Get(string sub, Guid id)
     {
         lock (_gate)
         {
+            Sweep();                                                  // every access forgets what is expired, so a login never outlives its time
             if (!_items.TryGetValue((sub, id), out var e)) return null;
             var now = _time.GetUtcNow();
-            if (now - e.Seen > Life) { _items.Remove((sub, id)); return null; }
             _items[(sub, id)] = e with { Seen = now };
             return (e.Stored, e.Made);
         }
@@ -49,8 +64,9 @@ public sealed class QuickConnections(TimeProvider? time = null)
     {
         lock (_gate)
         {
+            Sweep();
             if (!_items.TryGetValue((sub, id), out var e)) return false;
-            _items[(sub, id)] = e with { Stored = stored with { Connection = stored.Connection with { Id = id } } };
+            _items[(sub, id)] = e with { Seen = _time.GetUtcNow(), Stored = stored with { Connection = stored.Connection with { Id = id } } };
             return true;
         }
     }

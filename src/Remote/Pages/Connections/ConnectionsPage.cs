@@ -54,12 +54,25 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     }
 
     /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin: the connections are in the JulOS vault, so it stays final (docs/DECISIONS.md 23).</summary>
-    private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id,
+    private static readonly MenuItem[] MoveItems =
+    [
         MenuItem.Post("rs.move_up", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", "up", false, ("dir", "up")),
         MenuItem.Post("rs.move_down", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", Ic.Down, false, ("dir", "down")),
+    ];
+
+    private static readonly MenuItem[] OtherItems =
+    [
         MenuItem.Link("rs.new_claude", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=claude", "bot"),
         MenuItem.Link("rs.new_codex", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=codex", "bot"),
-        MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
+        MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true),
+    ];
+
+    private static readonly TableMenu<ConnectionRow> FullMenu = new(static r => r.Connection.Id, [.. MoveItems, .. OtherItems]);
+
+    /// <summary>While a search filter hides rows, "Move up/down" would swap with a row the person cannot see: the entries are left out then (the move works on the whole group).</summary>
+    private static readonly TableMenu<ConnectionRow> FilteredMenu = new(static r => r.Connection.Id, OtherItems);
+
+    private TableMenu<ConnectionRow> DeleteMenu => _query.Length > 0 ? FilteredMenu : FullMenu;
 
     public override void Define(PageBody page)
     {
