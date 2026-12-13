@@ -534,6 +534,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // Dann sagt der Server dem alten Browser "uebernommen" und schliesst sauber.
         using var takenAway = new CancellationTokenSource();
         var superseded = false;
+        Action<TransferRecord>? audited = null;      // the audit call of this browser; taken off the stream when it leaves, so a later transfer is not written under its name
         lock (live.Gate)
         {
             live.Attached = takenAway;
@@ -579,7 +580,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 if (transferLog is not null)
                 {
                     var connection = live.Info?.ConnectionId ?? Guid.Empty;
-                    live.Stream.TransferLog = record => transferLog(record with { ConnectionId = connection });
+                    live.Stream.TransferLog = audited = record => transferLog(record with { ConnectionId = connection });
                 }
 
                 var send = PumpToBrowserAsync(ws, live.Stream, live.Owner, Downloads, attach.Token, takenAway.Token);
@@ -679,6 +680,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 {
                     live.Attached = null;
                 }
+            }
+
+            if (audited is not null && ReferenceEquals(live.Stream.TransferLog, audited))
+            {
+                live.Stream.TransferLog = null;
             }
 
             live.AttachLock.Release();
