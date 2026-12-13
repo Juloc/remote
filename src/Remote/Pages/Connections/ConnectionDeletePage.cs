@@ -15,6 +15,7 @@ public sealed class ConnectionDeletePage(ReadConnection read, DeleteConnection d
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
+        if (_row.Quick) c.Fail(Error.NotFound());
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
