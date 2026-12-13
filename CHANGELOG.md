@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: when a session to a connection is still kept on the server (after a reload, or opened on another device), the page asks "Take back" or "Start new" before it opens a new one; one that is open on another device is taken only after that yes.
 - Added: "Another session to this target" in the connection menu (computer) and the menu sheet (phone) opens the same connection in a new tab as a second session; when the per-person limit of sessions is reached the new tab says so.
 - Added: in full screen a session passes Esc, Alt, the Windows key, Ctrl+W/T/N, F4 and F5 to the machine (Chrome and Edge, over https); it says so once, and other browsers get a hint that they keep these keys. Holding Esc still leaves full screen.
 - Added: quick connect (a link on the connection list): type kind, address, port, user and password and connect once without saving; the login stays in the server's memory for four hours of no use (never in the vault), the session page works as for a saved connection but has no link to change it. Like every session it needs the JulOS connection.
