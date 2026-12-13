@@ -3,6 +3,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Microsoft.Extensions.Logging.Abstractions;
+using Remote.Integrations;
 using Remote.Integrations.Ssh;
 using Remote.Sessions;
 
@@ -17,8 +18,11 @@ public sealed class TerminalUploadStepUpTests
 
     private static SshTarget Target() => new(Guid.NewGuid(), new SshConnectOptions("ziel", 22, "tester", "geheim", 100, 30), null, null, (_, _) => Task.CompletedTask);
 
-    private static Task RunAsync(FakeSshSession session, WebSocket server, bool upload, Func<CancellationToken, Task<bool>>? proof) =>
-        new SshRelay(NullLogger<SshRelay>.Instance, () => session) { UploadEnabled = upload }.RunAsync(server, Target(), SshRelayTests.Alive, CancellationToken.None, uploadProof: proof);
+    private static readonly Guid ConnectionId = Guid.NewGuid();
+
+    private static Task RunAsync(FakeSshSession session, WebSocket server, bool upload, Func<CancellationToken, Task<bool>>? proof, List<TransferRecord>? log = null) =>
+        new SshRelay(NullLogger<SshRelay>.Instance, () => session) { UploadEnabled = upload }.RunAsync(server, Target() with { ConnectionId = ConnectionId }, SshRelayTests.Alive, CancellationToken.None, uploadProof: proof,
+            transferLog: log is null ? null : r => { lock (log) log.Add(r); });
 
     private static byte[] FileMsg(byte kind, int id, params byte[] bytes) => [kind, (byte)(id >> 24), (byte)(id >> 16), (byte)(id >> 8), (byte)id, .. bytes];
     private static byte[] Begin(int id, string name, int size) =>
@@ -61,7 +65,8 @@ public sealed class TerminalUploadStepUpTests
         var session = new FakeSshSession();
         var asked = 0;
         var (browser, server) = await SshRelayTests.SocketPairAsync();
-        var run = RunAsync(session, server, upload: true, _ => Task.FromResult(Interlocked.Increment(ref asked) == 1));       // fresh for the first file only
+        var records = new List<TransferRecord>();
+        var run = RunAsync(session, server, upload: true, _ => Task.FromResult(Interlocked.Increment(ref asked) == 1), records);       // fresh for the first file only
         await SshRelayTests.ReceiveAsync(browser);
         await SshRelayTests.SendAsync(browser, Begin(1, "a.txt", 2));
         await SshRelayTests.SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 1, 1, 2));
@@ -73,6 +78,12 @@ public sealed class TerminalUploadStepUpTests
         Assert.Equal(2, asked);
         Assert.Equal("a.txt", session.Uploads.Single().Request.Name);
         await CloseAsync(browser, run);
+        // audit: a line for the file that went and one for the one that was refused, with the connection, never a name
+        Assert.Equal(
+        [
+            new TransferRecord(TransferDirection.Up, ConnectionId, 1, 2, "ok", "sftp"),
+            new TransferRecord(TransferDirection.Up, ConnectionId, 0, 2, "stepup", "sftp"),
+        ], records);
     }
 
     [Fact]

@@ -74,7 +74,8 @@ public static class SessionDoors
         }
         await scope.Sql.ReleaseAsync();         // the socket lives for hours: it holds no connection while it does
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-        await relay.RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted, owner: caller.UserId, clientCodecs: ScreenProtocol.ParseCodecs(query["codecs"]), resume: resume, appSession: caller.SessionId, takeHandle: takeHandle);
+        await relay.RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted, owner: caller.UserId, clientCodecs: ScreenProtocol.ParseCodecs(query["codecs"]), resume: resume, appSession: caller.SessionId, takeHandle: takeHandle,
+            transferLog: ctx.RequestServices.GetRequiredService<TransferAudit>().For(caller.Name, scope.Client.Address));
     }
 
     private static async Task SshAsync(HttpContext ctx)
@@ -87,8 +88,9 @@ public static class SessionDoors
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
         // the step-up of an upload (AUTH-15): at every file the relay asks base whether the person confirmed it is them lately. The caller of this socket was read when it opened, so the answer comes from base's own read of the session (ReadStepUp), never from a copy.
         var stepUp = ctx.RequestServices.GetRequiredService<ReadStepUp>();
+        var audit = ctx.RequestServices.GetRequiredService<TransferAudit>();
         await ctx.RequestServices.GetRequiredService<SshRelay>().RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted,
-            uploadProof: async ct => await scope.Run(stepUp, new None(), ct) is { Ok: true, Value.Fresh: true });
+            uploadProof: async ct => await scope.Run(stepUp, new None(), ct) is { Ok: true, Value.Fresh: true }, transferLog: audit.For(caller.Name, scope.Client.Address));
     }
 
     /// <summary>
