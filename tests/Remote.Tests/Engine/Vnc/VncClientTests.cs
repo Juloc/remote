@@ -641,4 +641,51 @@ public sealed class VncClientTests
         Assert.Equal("Hallo €\0", System.Text.Encoding.UTF8.GetString(data));
         cts.Cancel();
     }
+
+    private static byte[] Zlib(params byte[][] parts)
+    {
+        var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            foreach (var part in parts) zlib.Write(part);
+        }
+
+        return packed.ToArray();
+    }
+
+    // A damaged or a short "provide" message loses that text, writes one log line, and the session reads on: the good message after it still arrives.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_damaged_or_short_extended_clipboard_is_dropped_and_the_session_goes_on(bool damaged)
+    {
+        using var server = new FakeVncServer();
+        var handler = new Recorder();
+        var received = new List<string>();
+        var logs = new List<string>();
+        var client = new VncClient(Options(server), handler, logs.Add) { ClipboardReceived = received.Add };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await client.ConnectAsync(cts.Token);
+        await server.Ready;
+        await using var guard = client;
+        var run = client.RunAsync(cts.Token);
+
+        const uint Caps = 1u << 24, Text = 1, Request = 1u << 25, Notify = 1u << 27, Provide = 1u << 28;
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-8)), U32(Caps | Text | Request | Notify | Provide), U32(1 << 20));
+        await handler.WaitAsync(() => client.HasExtendedClipboard);
+
+        // (a) bytes that are no zlib stream, or (b) a stream that ends before its own length field says
+        var bad = damaged ? new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } : Zlib(U32(100), [(byte)'a', (byte)'b']);
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-(4 + bad.Length))), U32(Provide | Text), bad);
+
+        // A good one behind it: it arrives, so the loop read on in step
+        var utf8 = System.Text.Encoding.UTF8.GetBytes("fine\0");
+        var good = Zlib(U32((uint)utf8.Length), utf8);
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-(4 + good.Length))), U32(Provide | Text), good);
+        await handler.WaitAsync(() => received.Count == 1);
+        Assert.Equal("fine", received[0]);
+        Assert.Single(logs, l => l.Contains("clipboard"));
+        Assert.False(run.IsCompleted);
+        cts.Cancel();
+    }
 }
