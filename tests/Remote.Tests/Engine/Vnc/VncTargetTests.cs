@@ -91,7 +91,7 @@ public sealed class VncTargetTests
     {
         var host = Host();
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = host, Port = Port, Password = Password, Encodings = encodings }, handler);
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = Password, Encodings = encodings }, handler);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -106,11 +106,11 @@ public sealed class VncTargetTests
     public async Task A_wrong_password_is_a_logon_failure_and_no_password_asks_for_one()
     {
         var host = Host();
-        await using var wrong = new VncClient(new VncOptions { Host = host, Port = Port, Password = "falsch123" }, new Handler());
+        await using var wrong = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = "falsch123" }, new Handler());
         var error = await Assert.ThrowsAsync<RdpException>(() => wrong.ConnectAsync(CancellationToken.None));
         Assert.True(error.IsLogonFailure);
 
-        await using var none = new VncClient(new VncOptions { Host = host, Port = Port }, new Handler());
+        await using var none = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port }, new Handler());
         var missing = await Assert.ThrowsAsync<RdpException>(() => none.ConnectAsync(CancellationToken.None));
         Assert.True(missing.IsCredentialsMissing);
     }
@@ -123,7 +123,7 @@ public sealed class VncTargetTests
         Assert.SkipWhen(tls is null, "REMOTE_TEST_VNC_TLS_HOST nicht gesetzt");
         string? seen = null;
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = tls!, Port = Port, Password = Password, CertificateCheck = f => { seen = f; return true; } }, handler);
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = tls!, Port = Port, Password = Password, CertificateCheck = f => { seen = f; return true; } }, handler);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -135,7 +135,7 @@ public sealed class VncTargetTests
         await run;
 
         // A different certificate than the remembered one: stopped, with the fingerprint that was shown
-        await using var changed = new VncClient(new VncOptions { Host = tls!, Port = Port, Password = Password, CertificateCheck = _ => false }, new Handler());
+        await using var changed = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = tls!, Port = Port, Password = Password, CertificateCheck = _ => false }, new Handler());
         var error = await Assert.ThrowsAsync<RdpException>(() => changed.ConnectAsync(CancellationToken.None));
         Assert.Equal(seen, error.CertificateFingerprint);
     }
@@ -170,7 +170,7 @@ public sealed class VncTargetTests
         Assert.SkipWhen(anon is null, "REMOTE_TEST_VNC_ANON_TLS_HOST nicht gesetzt");
         var asked = false;
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = anon!, Port = Port, Password = Password, CertificateCheck = _ => asked = true }, handler);
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = anon!, Port = Port, Password = Password, CertificateCheck = _ => asked = true }, handler);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -186,7 +186,7 @@ public sealed class VncTargetTests
     {
         var host = Host();
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = host, Port = Port, Password = Password }, handler);
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = Password }, handler);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -229,7 +229,7 @@ public sealed class VncTargetTests
         Assert.SkipWhen(expected is null, "REMOTE_TEST_VNC_CLIP nicht gesetzt");
         var received = new List<string>();
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = host, Port = Port, Password = Password }, handler) { ClipboardReceived = text => { lock (received) received.Add(text); } };
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = Password }, handler) { ClipboardReceived = text => { lock (received) received.Add(text); } };
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -259,7 +259,7 @@ public sealed class VncTargetTests
     {
         var host = Host();
         var handler = new Handler();
-        await using var client = new VncClient(new VncOptions { Host = host, Port = Port, Password = Password }, handler);
+        await using var client = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = Password }, handler);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await client.ConnectAsync(cts.Token);
         var run = client.RunAsync(cts.Token);
@@ -278,7 +278,7 @@ public sealed class VncTargetTests
     {
         var host = Host();
         Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
-        await using var stream = new ScreenStream(new VncOptions { Host = host, Port = Port, Password = Password });
+        await using var stream = new ScreenStream(new VncOptions { Network = TestNetwork.Loose, Host = host, Port = Port, Password = Password });
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var run = stream.RunAsync(cts.Token);
 

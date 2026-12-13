@@ -26,7 +26,7 @@ public static class SshProtocol
     public const int FileChunkMax = 48 * 1024;
 
     // Codes wie bei den anderen Verbindungen, dazu die des Terminals
-    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorLogonFailed = 769,
+    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769,
         ErrorHostKeyChanged = 800, EndShellClosed = 801, EndSessionExpired = 802,
         EndTaken = 777;                 // eine neuere Sitzung im selben Slot hat uebernommen
 

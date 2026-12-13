@@ -19,6 +19,9 @@ public sealed class VncOptions
     // Without CertificateCheck: whether any certificate is taken (self-signed ones are the rule for VNC servers).
     public bool IgnoreCertificate { get; init; } = true;
 
+    // What the connection may reach (SEC-09, decision 24): by default the LAN but never the server itself or its own networks.
+    public Base.Web.Net.OutboundRules Network { get; init; } = Remote.Integrations.RemoteOutbound.Strict;
+
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     // The encodings to ask for, most wanted first (null: the usual list). Mainly for tests that want to see one encoding at a time.
