@@ -70,8 +70,13 @@ public sealed partial class RdpClient : IScreenSource
     {
         public StaticChannel Channel { get; } = channel;
 
-        public ChannelReassembler Reassembler { get; } = new();
+        public ChannelReassembler Reassembler { get; } = new(MessageLimit(channel.Name));
     }
+
+    // What one message of a channel may come to. The drive's requests are the server's to fill, and each is copied and queued: the
+    // largest real one is a write of MaxReadBytes plus its headers, so anything beyond that is refused before a byte of it is kept.
+    internal static int MessageLimit(string channelName) =>
+        channelName == "rdpdr" ? Drive.DriveService.MaxReadBytes + 64 : ChannelReassembler.MaxMessageLength;
 
     // Before ConnectAsync: the channels this session should have (clipboard, dynamic channels, sound).
     public void AddChannel(StaticChannel channel)
