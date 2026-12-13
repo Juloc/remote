@@ -12,7 +12,7 @@ public sealed record ConnectionInput(
     string? Layout = null, string? Resolution = null, bool DriveShare = false, bool DriveWrite = false, bool? Sound = null, bool Performance = false,
     string? Program = null, string? WorkDir = null, bool KeepAlive = false, string? Command = null,
     bool AskEachTime = false, string? Password = null, string? PrivateKey = null, string? Passphrase = null, bool ForgetSecret = false,
-    string? Folder = null)
+    string? Folder = null, string? Icon = null)
 {
     /// <summary>Checks and cleans the fields: what does not belong to the kind (a domain on a terminal) is dropped, the port gets its default. The secret it returns holds only what was typed now (empty: keep what is stored).</summary>
     public (Connection Value, ConnectionSecret Typed, Validator Check) Clean()
@@ -34,6 +34,8 @@ public sealed record ConnectionInput(
         // "DOMAIN\" has no user after the backslash: nothing to sign in with, so the form says so instead of the session failing later
         if (rdp && user.Trim().EndsWith('\\')) v.Fail("user", Validator.NotValid);
         var folder = v.OptionalText("folder", Folder, ConnectionRules.MaxFolder);
+        var icon = (Icon ?? "").Trim();
+        if (icon.Length > 0 && !ConnectionRules.Icons.Contains(icon, StringComparer.Ordinal)) v.Fail("icon", Validator.NotValid);
         var notes = v.OptionalText("notes", Notes, ConnectionRules.MaxNotes, multiline: true).Replace("\r\n", "\n").Replace('\r', '\n');
 
         // RDP only: domain, keyboard layout, drive; the picture (RDP, VNC): fixed resolution; sound and speed: RDP
@@ -100,7 +102,7 @@ public sealed record ConnectionInput(
         if (AskEachTime && (password.Length > 0 || key.Length > 0 || passphrase.Length > 0)) v.Fail("askEachTime", Validator.NotValid);
 
         var value = new Connection(Id ?? Guid.Empty, name, kind, HostId, address, port, user, domain, notes, layout, resolution, share, write, rdp && (Sound ?? true), rdp && Performance,
-            launch.Program, launch.WorkDir, launch.KeepAlive, launch.Custom, AskEachTime, HasPassword: false, HasKey: false, HostKey: null, CertFingerprint: null, Folder: folder);
+            launch.Program, launch.WorkDir, launch.KeepAlive, launch.Custom, AskEachTime, HasPassword: false, HasKey: false, HostKey: null, CertFingerprint: null, Folder: folder, Icon: icon);
         return (value, new ConnectionSecret(password, key, passphrase), v);
     }
 

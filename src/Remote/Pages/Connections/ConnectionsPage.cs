@@ -20,7 +20,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
 
     private static readonly Column<ConnectionRow>[] Columns =
     [
-        new("rs.col.name", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.Name)) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
+        new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
         new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.T("rs.kind." + r.Connection.Kind); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
         new("rs.col.target", static (ref Html h, ConnectionRow r) => h.Text(Target(r))) { From = ColumnFrom.M },
         new("rs.col.user", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.User)) { From = ColumnFrom.L },

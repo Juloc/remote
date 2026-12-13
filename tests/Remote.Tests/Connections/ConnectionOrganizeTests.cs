@@ -41,4 +41,25 @@ public class ConnectionOrganizeTests
         var node = ConnectionJson.Write(new StoredConnection(filed, ConnectionSecret.None));
         Assert.Equal("Work", ConnectionJson.Read(filed.Id, node)!.Connection.Folder);
     }
+
+    [Fact]
+    public void An_own_icon_is_one_of_the_list_or_empty_and_every_one_is_in_the_sprite()
+    {
+        Assert.Equal("", Ssh().Clean().Value.Icon);
+        Assert.Equal("bot", (Ssh() with { Icon = "bot" }).Clean().Value.Icon);
+        Assert.Equal("invalid", Fields(Ssh() with { Icon = "house-loan" })!["icon"]);       // a sprite icon that is not offered
+        Assert.Equal("invalid", Fields(Ssh() with { Icon = "<script>" })!["icon"]);
+        foreach (var icon in ConnectionRules.Icons) Assert.True(Base.Ui.IconSprite.Has(icon), icon);
+    }
+
+    [Fact]
+    public void An_icon_in_the_vault_that_is_not_offered_is_not_drawn()
+    {
+        var c = Ssh().Clean().Value with { Id = Guid.NewGuid(), Icon = "star" };
+        var node = ConnectionJson.Write(new StoredConnection(c, ConnectionSecret.None));
+        Assert.Equal("star", ConnectionJson.Read(c.Id, node)!.Connection.Icon);
+        node["icon"] = "nonsense";
+        Assert.Equal("", ConnectionJson.Read(c.Id, node)!.Connection.Icon);
+        Assert.Equal("terminal", ConnectionKinds.IconOf("ssh"));
+    }
 }

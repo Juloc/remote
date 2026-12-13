@@ -9,6 +9,9 @@ public static class ConnectionKinds
 
     public static readonly string[] All = [Rdp, Vnc, Ssh];
 
+    /// <summary>The icon of a kind, shown when the connection chose none of its own.</summary>
+    public static string IconOf(string kind) => kind switch { Ssh => "terminal", Vnc => "laptop", _ => "monitor" };
+
     public static int DefaultPort(string kind) => kind switch { Ssh => 22, Vnc => 5900, _ => 3389 };
 }
 
@@ -17,14 +20,14 @@ public static class ConnectionKinds
 /// and what the engine takes of it (RDP: domain, keyboard layout, resolution, drive, sound, speed; SSH: what starts, where, in tmux or not). <see cref="HostKey"/> and <see cref="CertFingerprint"/> are what was trusted at the first use (SSH, RDP and VNC).
 /// This is what a list and a page may hold; the secrets are in <see cref="StoredConnection"/>, which no page gets.
 /// <see cref="VaultItem"/> is the id of the item of the person's Vaultwarden that the person chose for this connection (decision 11): only the id, never a secret, and the server never reads the item.
-/// <see cref="Folder"/> is the optional folder the list groups the connection in (empty: none); it is only a label, not a place.
+/// <see cref="Folder"/> is the optional folder the list groups the connection in (empty: none); it is only a label, not a place. <see cref="Icon"/> is the optional own icon, a name of <see cref="ConnectionRules.Icons"/> (empty: the icon of the kind, <see cref="ConnectionKinds.IconOf"/>).
 /// </summary>
 public sealed record Connection(
     Guid Id, string Name, string Kind, Guid? HostId, string Address, int Port, string User, string Domain, string Notes,
     string Layout, string Resolution, bool DriveShare, bool DriveWrite, bool Sound, bool Performance,
     string Program, string WorkDir, bool KeepAlive, string Command,
     bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null,
-    string Folder = "")
+    string Folder = "", string Icon = "")
 {
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;
