@@ -32,11 +32,11 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
     {
         var (failure, node) = await SendAsync(access, HttpMethod.Get, "/api/vault/v1/entries", null, null, MaxListBytes, Timeout, ct);
         if (failure is { } f) return DoorResult<IReadOnlyList<VaultEntryInfo>>.Fail(f.Failure, f.Code, f.Version);
-        if (node?["entries"] is not JsonArray array) return DoorResult<IReadOnlyList<VaultEntryInfo>>.Fail(DoorFailure.BadExchange, "bad_answer");
+        if (node is not JsonObject root || root["entries"] is not JsonArray array) return DoorResult<IReadOnlyList<VaultEntryInfo>>.Fail(DoorFailure.BadExchange, "bad_answer");
         var list = new List<VaultEntryInfo>();
         foreach (var e in array)
-            if (e?["key"]?.GetValue<string>() is { } key && Long(e["version"]) is { } version)
-                list.Add(new VaultEntryInfo(key, version, (int)(Long(e["size"]) ?? 0), Date(e["updated"]) ?? default));
+            if (e is JsonObject o && Text(o["key"]) is { } key && Long(o["version"]) is { } version)
+                list.Add(new VaultEntryInfo(key, version, (int)(Long(o["size"]) ?? 0), Date(o["updated"]) ?? default));
         return list;
     }
 
@@ -45,8 +45,8 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
         if (!KeyOk(key)) return DoorResult<VaultDocument>.Fail(DoorFailure.BadExchange, "bad_key");
         var (failure, node) = await SendAsync(access, HttpMethod.Get, Path(key), null, null, MaxVaultBytes, Timeout, ct);
         if (failure is { } f) return DoorResult<VaultDocument>.Fail(f.Failure, f.Code, f.Version);
-        if (node is null || Long(node["version"]) is not { } version) return DoorResult<VaultDocument>.Fail(DoorFailure.BadExchange, "bad_answer");
-        return new VaultDocument(key, version, Date(node["updated"]) ?? default, node["value"]?.DeepClone());
+        if (node is not JsonObject doc || Long(doc["version"]) is not { } version) return DoorResult<VaultDocument>.Fail(DoorFailure.BadExchange, "bad_answer");
+        return new VaultDocument(key, version, Date(doc["updated"]) ?? default, doc["value"]?.DeepClone());
     }
 
     public async Task<DoorResult<long>> PutEntryAsync(JulOsAccess access, string key, JsonNode value, long version, CancellationToken ct)
@@ -56,7 +56,7 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
         if (Encoding.UTF8.GetByteCount(body) > 64 * 1024) return DoorResult<long>.Fail(DoorFailure.TooLarge, "too_large");
         var (failure, node) = await SendAsync(access, HttpMethod.Put, Path(key), body, version, MaxListBytes, Timeout, ct);
         if (failure is { } f) return DoorResult<long>.Fail(f.Failure, f.Code, f.Version);
-        return Long(node?["version"]) is { } v ? v : DoorResult<long>.Fail(DoorFailure.BadExchange, "bad_answer");
+        return node is JsonObject put && Long(put["version"]) is { } v ? v : DoorResult<long>.Fail(DoorFailure.BadExchange, "bad_answer");
     }
 
     public async Task<DoorResult<bool>> DeleteEntryAsync(JulOsAccess access, string key, long version, CancellationToken ct)
@@ -70,16 +70,16 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
     {
         var (failure, node) = await SendAsync(access, HttpMethod.Get, "/api/hosts/v1", null, null, MaxListBytes, Timeout, ct);
         if (failure is { } f) return DoorResult<IReadOnlyList<HostRow>>.Fail(f.Failure, f.Code, f.Version);
-        if (node?["hosts"] is not JsonArray array) return DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.BadExchange, "bad_answer");
+        if (node is not JsonObject root || root["hosts"] is not JsonArray array) return DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.BadExchange, "bad_answer");
         var list = new List<HostRow>();
         foreach (var h in array)
         {
-            if (h is null || !Guid.TryParse(Text(h["id"]), out var id)) continue;
+            if (h is not JsonObject host || !Guid.TryParse(Text(host["id"]), out var id)) continue;
             HostAgent? agent = null;
-            if (h["agent"] is JsonObject a)
+            if (host["agent"] is JsonObject a)
                 agent = new HostAgent(a["online"] is JsonValue on && on.TryGetValue<bool>(out var online) && online, Text(a["version"]), Text(a["platform"]), Text(a["kind"]),
                     a["caps"] is JsonArray caps ? [.. caps.Select(Text).OfType<string>()] : [], Date(a["lastSeen"]));
-            list.Add(new HostRow(id, Text(h["name"]) ?? "", Text(h["hostname"]), Text(h["os"]), agent));
+            list.Add(new HostRow(id, Text(host["name"]) ?? "", Text(host["hostname"]), Text(host["os"]), agent));
         }
         return list;
     }
@@ -92,7 +92,7 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
         // the agent may take its whole time: the limit of the call is that time and a little more, so JulOS answers (agent_timeout) before this client gives up
         var (failure, node) = await SendAsync(access, HttpMethod.Post, $"/api/agent/v1/hosts/{hostId:D}/request", body.ToJsonString(), null, MaxAgentBytes, TimeSpan.FromSeconds(seconds + 5), ct);
         if (failure is { } f) return DoorResult<AgentReply>.Fail(f.Failure, f.Code, f.Version);
-        return Long(node?["status"]) is { } status ? new AgentReply((int)status, node!["body"]?.DeepClone()) : DoorResult<AgentReply>.Fail(DoorFailure.BadExchange, "bad_answer");
+        return node is JsonObject reply && Long(reply["status"]) is { } status ? new AgentReply((int)status, reply["body"]?.DeepClone()) : DoorResult<AgentReply>.Fail(DoorFailure.BadExchange, "bad_answer");
     }
 
     internal readonly record struct Failed(DoorFailure Failure, string? Code, long? Version);
@@ -145,9 +145,10 @@ public sealed partial class JulOsClient(IHttpClientFactory factory) : IJulOsDoor
     /// <summary>What a status and a code of JulOS mean here. The message JulOS sends is never passed on.</summary>
     internal static Failed Map(HttpStatusCode status, JsonNode? body)
     {
-        var error = body?["error"];
+        var root = body as JsonObject;
+        var error = root?["error"] as JsonObject;
         var code = Text(error?["code"]);
-        long? current = Long(body?["version"]) ?? Long(error?["version"]);
+        long? current = Long(root?["version"]) ?? Long(error?["version"]);
         var failure = ((int)status, code) switch
         {
             (401, _) => DoorFailure.Denied,

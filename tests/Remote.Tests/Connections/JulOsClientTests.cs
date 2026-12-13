@@ -118,4 +118,37 @@ public class JulOsClientTests
         Assert.Equal(DoorFailure.TooLarge, result.Failure);
         Assert.Empty(handler.Seen);
     }
+
+    [Theory]
+    [InlineData("""[1]""")]
+    [InlineData("""["x"]""")]
+    [InlineData("""5""")]
+    public async Task An_answer_that_is_not_an_object_is_a_bad_answer_and_never_throws(string answer)
+    {
+        var (client, _) = Make(_ => Json(HttpStatusCode.OK, answer));
+        var id = Guid.NewGuid();
+        Assert.Equal("bad_answer", (await client.ListEntriesAsync(FakeDoors.Access, default)).Code);
+        Assert.Equal("bad_answer", (await client.GetEntryAsync(FakeDoors.Access, "conn.x", default)).Code);
+        Assert.Equal("bad_answer", (await client.PutEntryAsync(FakeDoors.Access, "conn.x", new JsonObject(), 1, default)).Code);
+        Assert.Equal("bad_answer", (await client.ListHostsAsync(FakeDoors.Access, default)).Code);
+        Assert.Equal("bad_answer", (await client.RequestAgentAsync(FakeDoors.Access, id, new AgentRequest("GET", "/x", null), default)).Code);
+    }
+
+    [Fact]
+    public async Task A_list_item_of_the_wrong_shape_is_skipped_and_a_failure_body_that_is_an_array_is_mapped()
+    {
+        var (client, _) = Make(_ => Json(HttpStatusCode.OK, """{"entries":[{"key":5,"version":1},"x",null,{"key":"conn.ok","version":2}]}"""));
+        var entries = await client.ListEntriesAsync(FakeDoors.Access, default);
+        Assert.Equal(["conn.ok"], entries.Value!.Select(e => e.Key));
+
+        var id = Guid.NewGuid();
+        (client, _) = Make(_ => Json(HttpStatusCode.OK, $$"""{"hosts":[1,"x",{"id":5},{"id":"{{id}}","name":7,"agent":"x"}]}"""));
+        var hosts = await client.ListHostsAsync(FakeDoors.Access, default);
+        Assert.Equal([id], hosts.Value!.Select(h => h.Id));
+
+        (client, _) = Make(_ => Json(HttpStatusCode.Conflict, """[1]"""));
+        Assert.Equal(DoorFailure.BadExchange, (await client.DeleteEntryAsync(FakeDoors.Access, "conn.x", 2, default)).Failure);
+        (client, _) = Make(_ => Json(HttpStatusCode.Conflict, """{"error":"x","version":"y"}"""));
+        Assert.Equal(DoorFailure.BadExchange, (await client.DeleteEntryAsync(FakeDoors.Access, "conn.x", 2, default)).Failure);
+    }
 }
