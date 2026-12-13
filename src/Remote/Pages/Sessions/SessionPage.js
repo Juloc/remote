@@ -47,6 +47,7 @@ import { audioLines, micPermission } from './audiodiag.js';
 import { ClipDiag } from './clipdiag.js';
 import { browserKind, queryState } from './clipperm.js';
 import { openExtra, isExtra } from './extra-session.js';
+import { popUrl, isOwn, popFeatures, watchWindow } from './popout.js';
 import { offerKept, minutesSince } from './kept-take.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
@@ -116,7 +117,9 @@ function RemoteSession(rootEl) {
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
   const diagAudio = createDiagSheet(frame, { title: t('rs.js.diag_audio'), close: t('rs.js.diag_close'), lines: async () => audioLines({ audio: client && client.audio, vnc: spec.kind === 'vnc', secure: window.isSecureContext !== false, micPerm: await micPermission(), kind: browserKind() }) });
   const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
-  const common = { t, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
+  let popped = null, stopPopWatch = null, autoTake = own;
+  const common = { t, own, popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -413,9 +416,9 @@ function RemoteSession(rootEl) {
     clearTimeout(retryTimer);
     fatal = false; intentional = false;
     if (!(await StreamClient.supported())) return frame.message(t('app.errNoDecoder'), [back()]);
-    if (!keptAsked && !everConnected && !resume.usable() && !isExtra(location.search)) {      // a kept session of this person: take it back or start new (kept-take.js)
+    if (!keptAsked && !everConnected && !resume.usable() && !isExtra(location.search)) {      // (a window of a session, or the first page after it was closed, takes the kept one without a question)      // a kept session of this person: take it back or start new (kept-take.js)
       keptAsked = true;
-      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
+      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), auto: autoTake, say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
         ask: (c) => new Promise((res) => frame.message(t(c.watched ? 'rs.js.kept_watched' : 'rs.js.kept_text', { device: c.item.device || '?', n: minutesSince(c.item.since, Date.now()) }), [{ label: t('rs.js.kept_take'), primary: true, run: () => { frame.message(t('app.connecting'), [], true); res('take'); } }, { label: t('rs.js.kept_new'), run: () => res('new') }])) });
       if (gen !== generation || r === 'taken') return;
     }
@@ -515,6 +518,16 @@ function RemoteSession(rootEl) {
     if (code) loginTries++;
     loginForm(frame, { kind: spec.kind, user: login.username ?? spec.user, domain: login.domain ?? spec.domain, error: step.text, withUser: spec.kind !== 'vnc',
       onSubmit: (v) => { login = { password: v.password, username: v.username, domain: v.domain }; start(); }, onCancel: () => end() });
+  }
+  /** The session goes to its own window: this page lets go but keeps it on the server, the window takes it (kept-take.js); when the window is closed ("pin back") this page takes it again. */
+  function popOut() {
+    const w = window.open(popUrl(location.pathname), '_blank', popFeatures(screen));
+    if (!w) return note(t('rs.js.extra_blocked'), 4000);
+    popped = w; intentional = true; clearTimeout(retryTimer); generation++;
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(true); }
+    stopWindowBar(); rows.releaseMods(); resume.reset(); frame.msg.release('reconnect');
+    frame.message(t('rs.js.popped'), [{ label: t('rs.js.pinback'), primary: true, run: () => { if (popped) popped.close(); } }]);
+    stopPopWatch = watchWindow({ win: w, onClosed: () => { popped = null; autoTake = true; keptAsked = false; everConnected = false; start(); } });
   }
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
   /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */

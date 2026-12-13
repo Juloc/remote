@@ -911,3 +911,6 @@ rs.js.cd_err_browser_nofocus = the page was not in front
 rs.js.cd_err_browser_insecure = the page is not on https
 rs.js.cd_err_browser_unsupported = the browser has no clipboard access
 rs.js.cd_err_browser_error = the browser could not write the clipboard
+rs.js.popout = Open in its own window
+rs.js.pinback = Pin back
+rs.js.popped = This session is open in its own window. Close that window or pin it back to continue here.

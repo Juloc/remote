@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: a picture session can be opened in its own browser window ("Open in its own window" in the connection menu of a computer); the first page lets go of the session and the window takes it over without signing in again. "Pin back" (or closing the window) hands it back to the first page.
 - Added: "Check sound and microphone" and "Check the clipboard" in the session menu (computer and phone): a small sheet that says in words what works (the machine's channels, what the browser allowed, what went each way and when, the last problem). It shows counts and times, never the content.
 - Added: the connection menu of a session lists your own actions (texts, shortcuts, page actions from the key editor), each kept for the whole device or for one connection, with "New action" and "Edit actions".
 - Added: the phone's menu has a switch "Open the keyboard on a text field", the keyboard type (with images and suggestions, with suggestions, without suggestions), display size steps (60 to 160 %), the performance line, and the microphone; while the microphone is on, a small "Microphone on" button in the info line ends it.

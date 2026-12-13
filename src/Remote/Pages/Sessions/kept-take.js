@@ -28,15 +28,15 @@ export const minutesSince = (since, now) => Math.max(1, Math.round((now - since)
 
 /**
  * The whole flow before a new session is made. Returns 'new' (go on with a new session) or 'taken' (the page opened the kept one).
- * d: { door(method, path, body) -> { ok, data }, connId, ask(choice) -> Promise<'take' | 'new'>, open(ticket), say(text), failedText }
+ * d: { door(method, path, body) -> { ok, data }, connId, ask(choice) -> Promise<"take" | "new">, auto? (take without asking), open(ticket), say(text), failedText }
  */
 export async function offerKept(d) {
   const got = await d.door('GET', '/api/remote/kept?conn=' + encodeURIComponent(d.connId));
   const choice = got.ok ? chooseKept(keptItems(got.data)) : null;
   if (!choice) return 'new';
-  const answer = await d.ask(choice);
+  const answer = d.auto ? 'take' : await d.ask(choice);      // auto: a window of the same person that asked for it (popout.js)
   if (answer === 'take') {
-    const r = await d.door('POST', '/api/remote/kept/take', { id: choice.item.id, confirm: choice.watched });
+    const r = await d.door('POST', '/api/remote/kept/take', { id: choice.item.id, confirm: d.auto ? false : choice.watched });
     if (r.ok && r.data && r.data.ticket) { d.open(r.data.ticket); return 'taken'; }
     d.say(d.failedText);                                          // gone meanwhile: a new session instead
     return 'new';

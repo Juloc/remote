@@ -911,3 +911,6 @@ rs.js.cd_err_browser_nofocus = die Seite war nicht im Vordergrund
 rs.js.cd_err_browser_insecure = die Seite ist nicht auf https
 rs.js.cd_err_browser_unsupported = der Browser hat keinen Zugriff auf die Zwischenablage
 rs.js.cd_err_browser_error = der Browser konnte die Zwischenablage nicht schreiben
+rs.js.popout = In eigenem Fenster öffnen
+rs.js.pinback = Wieder anheften
+rs.js.popped = Diese Sitzung ist in einem eigenen Fenster offen. Schließe das Fenster oder hefte sie wieder an, um hier weiterzumachen.
