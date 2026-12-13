@@ -108,6 +108,8 @@ public static class RemoteHost
         services.AddSingleton<TrustWriter>();
         services.AddSingleton<SessionPlanner>();
         services.AddSingleton<AgentDoor>();
+        services.AddSingleton<ISftpConnector, SshNetSftpConnector>();
+        services.AddSingleton<SftpFiles>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

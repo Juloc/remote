@@ -26,6 +26,7 @@ export function layoutItems(l, t) {
     { label: t('rs.js.tab_new'), icon: 'plus', disabled: !l.canAdd(), run: l.add },
     { label: t('rs.js.pane_right'), disabled: !l.canSplit(), run: () => l.split('right') },
     { label: t('rs.js.pane_down'), disabled: !l.canSplit(), run: () => l.split('down') },
+    ...(l.files ? [{ label: t('rs.js.files_open'), icon: 'folder', run: l.files }] : []),
     ...(l.count() > 1 || l.panes() > 1 ? [{ label: l.panes() > 1 ? t('rs.js.pane_close') : t('rs.js.tab_close'), icon: 'x', run: l.panes() > 1 ? l.closePane : l.closeTab }] : []),
   ];
 }
