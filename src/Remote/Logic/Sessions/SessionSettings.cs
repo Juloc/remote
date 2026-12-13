@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Base.Web.Net;
 using Base.Web.Settings;
 using Remote.Integrations;
 using Remote.Integrations.Display;
@@ -8,13 +9,13 @@ using Remote.Integrations.Ssh;
 namespace Remote.Sessions;
 
 /// <summary>What the settings say now (<see cref="SessionSettingRules"/>), with the defaults for what is not set.</summary>
-public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx, DriveRoot Drive);
+public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx, DriveRoot Drive, OutboundRules Network);
 
 /// <summary>
 /// Reads the settings of the sessions and hands them to the engine, which holds them as plain values (the relay's keep time, the registry's limit, the RDPGFX switch). Read again when the last read is older than
 /// <see cref="Fresh"/>, at the moment a session is opened, so a change on the settings page holds from the next session without a restart (OPS-03). The time comes from the TimeProvider (CODE-05).
 /// </summary>
-public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshRelay terminals, SessionRegistry registry, TimeProvider time, ILogger<SessionSettings> log)
+public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshRelay terminals, SessionRegistry registry, IOutboundPolicy outbound, TimeProvider time, ILogger<SessionSettings> log)
 {
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(5);
 
@@ -42,9 +43,24 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshR
             registry.SetMaxPerUser(max);
             GfxSettings.Enabled = gfx;
             _readAt = time.GetUtcNow();
-            return _current = new SessionLimits(keep, max, gfx, drive);
+            return _current = new SessionLimits(keep, max, gfx, drive, outbound.Rules(OwnExceptions(stored)));
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>The networks an administrator allowed although they are own (the list setting, checked again by the base's parser; a list that is not valid allows nothing).</summary>
+    private IReadOnlyList<System.Net.IPNetwork> OwnExceptions(IReadOnlyDictionary<string, string> stored)
+    {
+        if (!stored.TryGetValue(SessionSettingRules.OwnNetworks, out var json)) return [];
+        try
+        {
+            var lines = JsonSerializer.Deserialize<string[]>(json) ?? [];
+            var parsed = Outbound.ParseNetworks(string.Join('\n', lines));
+            if (parsed.Ok) return parsed.Value;
+        }
+        catch (JsonException) { /* falls through: nothing is allowed */ }
+        log.LogWarning("The setting {Key} is not a list of networks: no exception is made", SessionSettingRules.OwnNetworks);
+        return [];
     }
 
     private static int Int(IReadOnlyDictionary<string, string> stored, string key, int fallback) =>

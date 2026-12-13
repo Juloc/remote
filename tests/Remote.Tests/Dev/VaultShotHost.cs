@@ -19,6 +19,12 @@ namespace Remote.Tests.Dev;
 /// </summary>
 public sealed class VaultShotHost
 {
+    /// <summary>DEV ONLY: the rules of a dev host whose throwaway targets (xrdp, sshd, TigerVNC) listen on 127.0.0.1: the LAN rules without the own-network block (decision 24).</summary>
+    private sealed class DevOutbound : Remote.Integrations.IOutboundPolicy
+    {
+        public Base.Web.Net.OutboundRules Rules(IReadOnlyList<System.Net.IPNetwork> exceptions) => TestNetwork.Loose;
+    }
+
     private sealed class FakeLink : IJulOsLink
     {
         public ValueTask<Base.Core.Result<JulOsAccess>> OpenAsync(Guid userId, CancellationToken ct) => ValueTask.FromResult<Base.Core.Result<JulOsAccess>>(FakeDoors.Access);
@@ -45,6 +51,7 @@ public sealed class VaultShotHost
             b.WebHost.UseSetting("urls", $"http://127.0.0.1:{port}");
             b.Services.AddSingleton<IJulOsDoors>(doors);
             b.Services.AddSingleton<IJulOsLink>(new FakeLink());
+            b.Services.AddSingleton<Remote.Integrations.IOutboundPolicy>(new DevOutbound());     // the throwaway targets sit on 127.0.0.1: only this dev host (never the image) lets a session reach its own machine
         });
         try
         {

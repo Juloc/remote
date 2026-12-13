@@ -28,6 +28,7 @@ public sealed class RdpConnectTests
 
     private static RdpOptions Options(FakeRdpServer server, string user = "anna", string password = Password, Func<bool>? known = null, TimeSpan? timeout = null) => new()
     {
+        Network = TestNetwork.Loose,
         Host = "127.0.0.1",
         Port = server.Port,
         UserName = user,
@@ -54,6 +55,7 @@ public sealed class RdpConnectTests
     // The options the way the session planner makes them: the trust object decides, and says afterwards whether the certificate was known.
     private static RdpOptions Trusting(FakeRdpServer server, CertificateTrust trust, string password = Password) => new()
     {
+        Network = TestNetwork.Loose,
         Host = "127.0.0.1",
         Port = server.Port,
         UserName = "anna",

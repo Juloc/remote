@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Security: no session (RDP, VNC or SSH, saved or not) can reach the server itself or its own networks (its database, the Docker and proxy networks) any more; machines of the LAN stay reachable by name or number. Such an address ends the session with the text "This address belongs to the server itself or its own networks. An administrator can allow it in the settings."
+- Added: the setting "Networks allowed although they are the server's own" on the Remote access settings page (administrators only): one network or address per line, every wrong line is named; its hint says what it risks. The server's own addresses and the loopback can never be allowed.
 - Added: a picture session can be opened in its own browser window ("Open in its own window" in the connection menu of a computer); the first page lets go of the session and the window takes it over without signing in again. "Pin back" (or closing the window) hands it back to the first page.
 - Added: "Check sound and microphone" and "Check the clipboard" in the session menu (computer and phone): a small sheet that says in words what works (the machine's channels, what the browser allowed, what went each way and when, the last problem). It shows counts and times, never the content.
 - Added: the connection menu of a session lists your own actions (texts, shortcuts, page actions from the key editor), each kept for the whole device or for one connection, with "New action" and "Edit actions".

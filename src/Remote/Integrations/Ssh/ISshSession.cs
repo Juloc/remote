@@ -11,6 +11,9 @@ public sealed record SshConnectOptions(string Host, int Port, string User, strin
 {
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Was das Ziel erreichen darf (SEC-09, Entscheidung 24): ohne Angabe das LAN, aber nie der Server selbst oder seine eigenen Netze. Der Planer setzt die Regeln der Einstellungen; ein Test, der den eigenen Rechner anspricht, setzt sie ausdruecklich.</summary>
+    public Base.Web.Net.OutboundRules Network { get; init; } = Remote.Integrations.RemoteOutbound.Strict;
+
     /// <summary>Privater Schluessel (PEM-Text) und seine Passphrase; leer = keiner. Nie in Logs oder Antworten (SEC-06).</summary>
     public string PrivateKey { get; init; } = "";
     public string Passphrase { get; init; } = "";
@@ -19,7 +22,7 @@ public sealed record SshConnectOptions(string Host, int Port, string User, strin
     private bool PrintMembers(System.Text.StringBuilder b) { b.Append("Host = ").Append(Host).Append(", Port = ").Append(Port).Append(", User = ").Append(User); return true; }
 }
 
-public enum SshFailure { Timeout, Unreachable, LogonFailed, HostKeyRejected, Failed }
+public enum SshFailure { Timeout, Unreachable, LogonFailed, HostKeyRejected, Failed, OwnNetwork, NotAllowed }
 
 /// <summary>Verbindungsfehler mit einer Art, die der Relay in einen freundlichen Text und einen Code uebersetzt. Die Meldung enthaelt nie das Passwort.</summary>
 public sealed class SshException(SshFailure failure, string message, Exception? inner = null) : Exception(message, inner)

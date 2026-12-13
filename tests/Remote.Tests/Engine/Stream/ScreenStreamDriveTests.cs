@@ -27,7 +27,7 @@ public sealed class ScreenStreamDriveTests
         var writable = Environment.GetEnvironmentVariable("REMOTE_TEST_RDP_DRIVE_WRITE") == "1";
 
         await using var stream = new ScreenStream(
-            new RdpOptions { Host = host!, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600 },
+            new RdpOptions { Network = TestNetwork.Loose, Host = host!, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600 },
             drive: new SharedDrive(root, writable));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(int.Parse(hold!) + 60));
         var run = stream.RunAsync(cts.Token);

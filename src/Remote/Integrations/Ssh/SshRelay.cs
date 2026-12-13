@@ -182,6 +182,8 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         SshFailure.HostKeyRejected => SshProtocol.End(SshProtocol.ErrorHostKeyChanged,
             "Der Schlüssel des Ziels hat sich geändert. Das kann ein Angriff sein oder ein neu aufgesetzter Rechner.", session.PresentedHostKey?.Id, target.StoredHostKey),
         SshFailure.LogonFailed => SshProtocol.End(SshProtocol.ErrorLogonFailed, "Anmeldung am Ziel abgelehnt. Bitte Benutzername und Passwort prüfen."),
+        SshFailure.OwnNetwork => SshProtocol.End(SshProtocol.ErrorOwnNetwork, RemoteOutbound.OwnNetworkText),
+        SshFailure.NotAllowed => SshProtocol.End(SshProtocol.ErrorNotAllowed, RemoteOutbound.NotAllowedText),
         SshFailure.Timeout => SshProtocol.End(SshProtocol.ErrorTimeout, "Das Ziel antwortet nicht (Zeitüberschreitung)."),
         SshFailure.Unreachable => SshProtocol.End(SshProtocol.ErrorUnreachable, "Das Ziel ist nicht erreichbar."),
         _ => SshProtocol.End(SshProtocol.ErrorConnectFailed, "Die Verbindung zum Ziel ist fehlgeschlagen."),

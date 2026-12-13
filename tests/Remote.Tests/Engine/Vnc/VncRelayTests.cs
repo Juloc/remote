@@ -15,7 +15,7 @@ public sealed class VncRelayTests
         using var serverSocket = WebSocket.CreateFromStream(new PipeStream(up.Reader, down.Writer), new WebSocketCreationOptions { IsServer = true });
         using var browser = WebSocket.CreateFromStream(new PipeStream(down.Reader, up.Writer), new WebSocketCreationOptions { IsServer = false });
 
-        var vnc = new Remote.Integrations.Display.Vnc.VncOptions { Host = "127.0.0.1", Port = server.Port, Password = password, ConnectTimeout = TimeSpan.FromSeconds(5) };
+        var vnc = new Remote.Integrations.Display.Vnc.VncOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = server.Port, Password = password, ConnectTimeout = TimeSpan.FromSeconds(5) };
         var run = relay.RunAsync(serverSocket, ScreenTarget.ForVnc(vnc, "u:c:s1"), _ => Task.FromResult(true), CancellationToken.None, owner: Guid.NewGuid());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var buffer = new byte[4096];
