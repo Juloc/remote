@@ -332,7 +332,8 @@ public class ClipboardConversationTests
         Assert.Equal(Text, U32(ClipServer.Parse(wire.One()).Body, 0));
         Assert.Empty(data);
 
-        SpinWait.SpinUntil(() => wire.Sent.Count > 0, TimeSpan.FromSeconds(5));
+        // the channel sends the next request before it raises the refusal (events run outside its lock): wait for both
+        SpinWait.SpinUntil(() => wire.Sent.Count > 0 && data.Count > 0, TimeSpan.FromSeconds(5));
         Assert.Equal([null], data);                                             // der erste gilt als verweigert
         Assert.Equal(Dib, U32(ClipServer.Parse(wire.One()).Body, 0));           // der zweite ging hinaus
 

@@ -11,3 +11,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** the window bar threw "Illegal invocation" on its first call: `this.timers.clearTimeout(...)` ran the browser's own `clearTimeout` with `this` set to the `timers` object. The node tests passed because they inject their own timers.
 - **Why:** the browser's `setTimeout` family only works with `window` as `this`; a test with fake timers never meets that.
 - **What prevents it now:** default timers are wrapped in arrow functions (`winbar.js`); a part with injectable timers is looked at once in a real browser (TEST-02), not only in node.
+
+## 2026-12-13: a timer test waited for one sign and checked another
+- **What happened:** a clipboard test failed on the busy Linux machine: it waited until the next request was sent, then expected the "refused" event, which the channel raises only after sending.
+- **Why:** the wait condition covered only one of the two effects of the timer; on an idle machine the second one always came first by luck.
+- **What prevents it now:** a test that waits for a background thread waits for every effect it then checks, not just one of them.
