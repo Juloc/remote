@@ -207,4 +207,15 @@ public sealed class SftpFilesTests
         Assert.Equal(4, sent);
         Assert.Equal(new byte[] { 3, 4, 5, 6 }, output.ToArray());
     }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("localhost")]
+    [InlineData("[::1]")]
+    public async Task The_panel_obeys_the_own_network_guard_of_the_shell_and_connects_to_nothing(string host)
+    {
+        // the refusal comes before any socket is opened: a port that nobody listens on would otherwise be "unreachable"
+        var e = await Assert.ThrowsAsync<SshException>(() => new SshNetSftpConnector().ConnectAsync(new SshConnectOptions(host, 22, "bob", "made-up-pw", 80, 24), Key.Id, default));
+        Assert.True(e.Failure is SshFailure.OwnNetwork or SshFailure.NotAllowed, e.Failure.ToString());
+    }
 }

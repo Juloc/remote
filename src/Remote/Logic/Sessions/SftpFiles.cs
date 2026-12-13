@@ -22,9 +22,9 @@ public sealed record SftpListing(string Path, string? Parent, IReadOnlyList<Sftp
 /// The file panel of an SSH connection (browse and download, nothing is written on the target or kept here). A person gets only their own connection (the vault read is the person's own, a foreign id is "not found"), through the same host-key check as the shell
 /// (<see cref="SftpHostKey"/>: only the stored key), and a path is relative to what SFTP shows. A download is a file as itself (with Range) or a folder as a ZIP streamed while it is read.
 /// </summary>
-public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnector connector)
+public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnector connector, SessionSettings? settings = null)
 {
-    public const string NotFound = "files.not_found", BadPath = "files.bad_path", HostKey = "files.host_key", Unreachable = "files.unreachable", LogonFailed = "files.logon_failed", NotSsh = "files.not_ssh", TooMany = "files.too_many";
+    public const string NotFound = "files.not_found", BadPath = "files.bad_path", HostKey = "files.host_key", Unreachable = "files.unreachable", LogonFailed = "files.logon_failed", NotSsh = "files.not_ssh", TooMany = "files.too_many", OwnNetwork = "files.own_network", NotAllowed = "files.not_allowed";
 
     public async ValueTask<Result<SftpLogin>> OpenAsync(Guid userId, Guid connectionId, CancellationToken ct)
     {
@@ -39,6 +39,7 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
         var secret = stored.Value.Secret;
         if (string.IsNullOrEmpty(secret.Password) && string.IsNullOrEmpty(secret.PrivateKey)) return Error.Invalid("session.password_needed", "A stored login is needed for the files.");
         var options = new SshConnectOptions(host.Value, c.Port, c.User, secret.Password ?? "", 80, 24) { PrivateKey = secret.PrivateKey ?? "", Passphrase = secret.Passphrase ?? "" };
+        if (settings is not null) options = options with { Network = (await settings.CurrentAsync(ct)).Network };       // the rules the shell gets, with the administrator's exceptions
         try
         {
             var source = await connector.ConnectAsync(options, c.HostKey, ct);
@@ -49,6 +50,8 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
             return e.Failure switch
             {
                 SshFailure.HostKeyRejected => Error.Forbidden(HostKey, "The identity key of the computer is not the one that is saved. Open the terminal first."),
+                SshFailure.OwnNetwork => Error.Forbidden(OwnNetwork, "This address belongs to the server itself or to its own networks."),
+                SshFailure.NotAllowed => Error.Forbidden(NotAllowed, "This address is not allowed."),
                 SshFailure.LogonFailed => Error.Forbidden(LogonFailed, "The sign-in was refused."),
                 _ => new Error(ErrorKind.BadGateway, Unreachable, "The computer cannot be reached."),
             };
