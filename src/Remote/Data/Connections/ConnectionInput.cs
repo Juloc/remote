@@ -30,6 +30,8 @@ public sealed record ConnectionInput(
         if (address.Length == 0 && HostId is null) v.Fail("address", Validator.Required);
         var port = Port is null ? ConnectionKinds.DefaultPort(kind) : v.Int("port", Port, 1, 65535);
         var user = v.OptionalText("user", User, ConnectionRules.MaxUser);
+        // "DOMAIN\" has no user after the backslash: nothing to sign in with, so the form says so instead of the session failing later
+        if (rdp && user.Trim().EndsWith('\\')) v.Fail("user", Validator.NotValid);
         var notes = v.OptionalText("notes", Notes, ConnectionRules.MaxNotes, multiline: true).Replace("\r\n", "\n").Replace('\r', '\n');
 
         // RDP only: domain, keyboard layout, drive; the picture (RDP, VNC): fixed resolution; sound and speed: RDP

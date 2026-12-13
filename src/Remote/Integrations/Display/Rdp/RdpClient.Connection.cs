@@ -30,7 +30,8 @@ public sealed partial class RdpClient
     private IPAddress _localAddress = IPAddress.Any;
 
     // True when the options carry what a sign-in before the session needs.
-    private bool HasCredentials => _options.UserName.Trim().Length > 0 && _options.Password.Length > 0;
+    // The user counts as it stands after the split of "DOMAIN\user": "DOMAIN\" alone is no user.
+    private bool HasCredentials => Account().User.Length > 0 && _options.Password.Length > 0;
 
     private (string Domain, string User) Account()
     {
@@ -185,6 +186,12 @@ public sealed partial class RdpClient
         if (type != 0x02 || (value & (ProtocolSsl | ProtocolHybrid | ProtocolHybridEx)) == 0)
         {
             throw new RdpException("The RDP server and Remote found no common way to secure the connection.");
+        }
+
+        // The server may only choose among what was offered; a protocol that was not offered is a server that breaks the standard.
+        if ((value & ~wanted) != 0)
+        {
+            throw new RdpException("The RDP server chose a way to secure the connection that Remote did not offer.");
         }
 
         _selectedProtocol = value;
