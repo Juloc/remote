@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: tabs and split panes in the terminal: several shells of the same connection in one page (new tab, close, switch; Ctrl+Shift+T, Ctrl+Tab and the other keys of the terminal work; the View menu has New tab, Split right, Split down, Close pane). Every pane is its own shell with its own ticket, socket and tmux session, and counts against the sessions-per-person setting. A phone has tabs in a compact row and no splits.
 - Added: a terminal that runs in tmux ("keeps running") attaches itself again after the connection drops, with a short notice in the top band and up to five tries with growing pauses; then the Reconnect button shows. A connection that asks for its login each time is not reattached silently.
 - Added: the terminal menu has Copy and Paste as rows (View menu on a computer, the sheet on a phone); Copy is greyed without a selection.
 - Added: a picture session can be opened in its own browser window ("Open in its own window" in the connection menu of a computer); the first page lets go of the session and the window takes it over without signing in again. "Pin back" (or closing the window) hands it back to the first page.
