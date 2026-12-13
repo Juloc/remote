@@ -14,7 +14,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | SSH program, work folder, keep alive, notes | w/index.html | same | |
 | Connection form | Connection in a folder | w/folders.js | built (W2): optional folder field with the existing folders to pick; the list groups by folder when any has one | W2 |
 | Connection form | Own icon | w/icon-picker.js | built (W2): one of 16 sprite icons, shown before the name; default is the kind's icon | W2 |
-| Connection form | Order by hand (up, down) | w/index.html `connUp` | missing (by name) | W2 |
+| Connection form | Order by hand (up, down) | w/index.html `connUp` | built (W2): optional place in the form; "Move up" / "Move down" in the row menu (script) swap within the group | W2 |
 | Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | missing | W2 |
 | Connection form | Delete | w/index.html `connDelete` | same (decision 23) | |
 | Connection form | Quick connect without saving | w/quick.js | missing (left out without a decision) | W2 |

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Remote.Connections;
+using Remote.Integrations.JulOs;
 
 namespace Remote.Tests.Connections;
 
@@ -62,4 +63,69 @@ public class ConnectionOrganizeTests
         Assert.Equal("", ConnectionJson.Read(c.Id, node)!.Connection.Icon);
         Assert.Equal("terminal", ConnectionKinds.IconOf("ssh"));
     }
+
+    // ---- the order ----
+
+    [Fact]
+    public void A_position_is_optional_and_between_1_and_9999()
+    {
+        Assert.Null(Ssh().Clean().Value.Position);
+        Assert.Equal(3, (Ssh() with { Position = 3 }).Clean().Value.Position);
+        Assert.Equal("out_of_range", Fields(Ssh() with { Position = 0 })!["position"]);
+        Assert.Equal("out_of_range", Fields(Ssh() with { Position = 10000 })!["position"]);
+        var node = ConnectionJson.Write(new StoredConnection(Ssh().Clean().Value with { Id = Guid.NewGuid() }, ConnectionSecret.None));
+        Assert.False(node.ContainsKey("position"));
+    }
+
+    [Fact]
+    public void The_list_sorts_by_position_then_name_and_those_without_a_position_come_last()
+    {
+        var rows = new[] { Row("Zed", 1), Row("Alpha", null), Row("Mid", 2), Row("Beta", null) };
+        Assert.Equal(["Zed", "Mid", "Alpha", "Beta"], ConnectionOrder.Sort(rows).Select(r => r.Connection.Name));
+    }
+
+    [Fact]
+    public void Move_swaps_with_the_neighbour_in_the_same_group_only_and_numbers_the_group()
+    {
+        var host = Guid.NewGuid();
+        var a = Row("A", 1, host); var b = Row("B", 2, host); var c = Row("C", null, host); var other = Row("Other", 5, Guid.NewGuid());
+        var changes = ConnectionOrder.Move([a, b, c, other], c.Connection.Id, -1)!;
+        Assert.Equal([(c.Connection.Id, 2), (b.Connection.Id, 3)], changes);          // A stays 1: not returned; the other machine is never touched
+        Assert.Empty(ConnectionOrder.Move([a, b, c, other], a.Connection.Id, -1)!);   // at the top: nothing
+        Assert.Empty(ConnectionOrder.Move([a, b, c, other], c.Connection.Id, 1)!);    // at the bottom: nothing
+        Assert.Null(ConnectionOrder.Move([a, b, c], other.Connection.Id, -1));        // not among the person's own
+    }
+
+    [Fact]
+    public void With_folders_the_group_is_the_folder()
+    {
+        var a = Row("A", 1, folder: "Work"); var b = Row("B", 2, folder: "Home"); var c = Row("C", 2, folder: "Work");
+        var changes = ConnectionOrder.Move([a, b, c], c.Connection.Id, -1)!;
+        Assert.Equal([(c.Connection.Id, 1), (a.Connection.Id, 2)], changes);
+    }
+
+    [Fact]
+    public async Task Moving_writes_only_the_position_keeps_the_secret_and_refuses_a_connection_that_is_not_the_persons()
+    {
+        var doors = new FakeDoors();
+        var book = new ConnectionBook(doors);
+        var ids = new List<Guid>();
+        foreach (var name in new[] { "One", "Two", "Three" })
+            ids.Add((await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, name, "ssh", Address: "192.0.2.11", Password: "made-up-pw"), default)).Value.Id);
+        // the names sort One, Three, Two and no connection has a position yet: "Two" moves up and the group is numbered
+        var moved = await book.MoveAsync(FakeDoors.Access, ids[1], -1, default);
+        Assert.True(moved.Ok);
+        var after = (await book.ListAsync(FakeDoors.Access, default)).Value.Connections.Select(r => r.Connection.Name).ToList();
+        Assert.Equal(["One", "Two", "Three"], after);
+        Assert.Equal("made-up-pw", (await book.OpenAsync(FakeDoors.Access, ids[1], default)).Value.Secret.Password);
+
+        var puts = doors.Calls.Count(x => x.StartsWith("put"));
+        var stranger = await book.MoveAsync(FakeDoors.Access, Guid.NewGuid(), -1, default);
+        Assert.Equal("not_found", stranger.Error!.Code);
+        Assert.Equal(puts, doors.Calls.Count(x => x.StartsWith("put")));              // nothing was written
+        Assert.Equal("invalid", new MoveInput(ids[0], 2).Check()!.Code);
+    }
+
+    private static ConnectionRow Row(string name, int? position, Guid? host = null, string folder = "") =>
+        new(Ssh().Clean().Value with { Id = Guid.NewGuid(), Name = name, Position = position, HostId = host, Folder = folder }, 1, DateTimeOffset.UnixEpoch, null, null);
 }

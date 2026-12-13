@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: connections can be put in order by hand: an optional place in the form, and "Move up" / "Move down" in the row menu of the list; the list sorts by place, then name.
 - Added: a connection can be put in a folder (an optional text, at most 60 characters, with the existing folders to pick from); when any connection has a folder the list is grouped by folder and shows the machine in the second line of a row.
 - Added: a connection can have an icon of its own (one of 16 from the base icon set); the list shows it before the name, and the kind's icon when none is chosen.
 - Changed: the session pages draw all their icons from the base's icon sprite (keyboard, terminal, volume, clipboard and zoom came with base 2.0.1-dev.4); the app's own icon drawings are gone.

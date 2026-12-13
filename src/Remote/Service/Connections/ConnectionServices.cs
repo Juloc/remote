@@ -54,6 +54,33 @@ public sealed class SaveConnection(IJulOsLink link, ConnectionBook book) : Servi
     }
 }
 
+/// <summary>Which connection moves and which way: -1 up, +1 down.</summary>
+public sealed record MoveInput(Guid Id, int Direction)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Id == Guid.Empty) v.Fail("id", Validator.Required);
+        if (Direction is not (-1 or 1)) v.Fail("direction", Validator.NotValid);
+        return v.Error;
+    }
+}
+
+/// <summary>"Move up" or "Move down" of a row of the list: swaps the connection with its neighbour in its group (see <see cref="ConnectionBook.MoveAsync"/>). Only the person's own connections can be moved.</summary>
+[NoTool("it changes the connections of the person (TOOL-04)")]
+public sealed class MoveConnection(IJulOsLink link, ConnectionBook book) : Service<MoveInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override Error? Validate(MoveInput input) => input.Check();
+
+    protected override async ValueTask<Result<None>> Run(Call<MoveInput> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        return access.Ok ? await book.MoveAsync(access.Value, c.In.Id, c.In.Direction, c.Ct) : access.Error!;
+    }
+}
+
 /// <summary>Takes a connection and its stored login out of the vault for good.</summary>
 [NoTool("it deletes the logins of the person (TOOL-04)")]
 public sealed class DeleteConnection(IJulOsLink link, ConnectionBook book) : Service<Guid, None>

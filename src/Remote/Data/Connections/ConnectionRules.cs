@@ -8,7 +8,7 @@ public static partial class ConnectionRules
     /// <summary>Most connections a person saves (the vault holds 500 entries per app; 50 are plenty for a person).</summary>
     public const int MaxPerPerson = 50;
 
-    public const int MaxName = 60, MaxNotes = 500, MaxUser = 64, MaxPassword = 256, MaxKey = 16 * 1024, MaxFolder = 60;
+    public const int MaxName = 60, MaxNotes = 500, MaxUser = 64, MaxPassword = 256, MaxKey = 16 * 1024, MaxFolder = 60, MaxPosition = 9999;
 
     /// <summary>The icons a connection may choose (names of the base's icon sprite); empty means the icon of its kind.</summary>
     public static readonly string[] Icons = ["monitor", "laptop", "terminal", "globe", "folder", "cpu", "database", "bot", "star", "home", "cloud", "disk", "phone", "shield", "key", "bolt"];
