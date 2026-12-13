@@ -36,9 +36,11 @@ internal static class ConnectionForm
         // a port that is not a number must be told as wrong, not replaced by the default: 0 fails the range check of the input
         if (form.Get("port").Length > 0 && port is null) port = 0;
         // sound and speed belong to a desktop (RDP): a form without script posts the checked "sound" of the RDP group for every kind, so it counts for an RDP only
+        // the same for the resolution: a terminal has no picture, so the posted picture group of a form without script is dropped for it
         var rdp = form.Get("kind") == ConnectionKinds.Rdp;
+        var ssh = form.Get("kind") == ConnectionKinds.Ssh;
         return new ConnectionInput(id, version, form.Get("name"), form.Get("kind"), Guid.TryParse(form.Get("host"), out var host) ? host : null, Opt("address"), port, Opt("user"), Opt("domain"), Opt("notes"),
-            Opt("layout"), Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, form.Get("performance") == "1",
+            Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
             form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1");
     }

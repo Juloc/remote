@@ -63,7 +63,7 @@ public class ConnectionNewPageTests
     {
         // layout and program are selects: they are posted whatever the kind is
         var ssh = ConnectionForm.Read(Posted(("kind", "ssh"), ("name", "Box"), ("address", "192.0.2.6"), ("layout", "de"), ("program", "shell"), ("port", "")), null, 0);
-        Assert.True(ssh.Clean().Check.Ok);
+        Assert.True(ssh.Clean().Check.Ok);                  // the posted picture group of a form without script is dropped for a terminal
         Assert.Equal(22, ssh.Clean().Value.Port);       // an empty port is the kind's own
         var rdp = ConnectionForm.Read(Posted(("kind", "rdp"), ("name", "Office"), ("address", "192.0.2.5"), ("program", "shell"), ("port", "")), null, 0);
         Assert.Equal(3389, rdp.Clean().Value.Port);
@@ -85,8 +85,8 @@ public class ConnectionNewPageTests
         var vnc = ConnectionForm.Read(Posted(("kind", "vnc"), ("name", "Screen"), ("address", "192.0.2.7"), ("sound", "1"), ("resolution", "1600x900")), null, 0);
         Assert.True(vnc.Clean().Check.Ok);                  // the checked sound of the RDP group in a form without script is no fault of a screen
         Assert.Equal(("1600x900", false), (vnc.Clean().Value.Resolution, vnc.Clean().Value.Sound));
-        var ssh = ConnectionForm.Read(Posted(("kind", "ssh"), ("name", "Box"), ("address", "192.0.2.6"), ("sound", "1"), ("resolution", "")), null, 0);
-        Assert.True(ssh.Clean().Check.Ok);
+        var ssh = ConnectionForm.Read(Posted(("kind", "ssh"), ("name", "Box"), ("address", "192.0.2.6"), ("program", "shell"), ("sound", "1"), ("resolution", "1920x1080"), ("performance", "1")), null, 0);
+        Assert.True(ssh.Clean().Check.Ok);                  // the posted picture group of a form without script is dropped for a terminal
         // the input itself says no to a terminal with any of the three, and to a screen with sound or speed
         var term = new ConnectionInput(null, 0, "Box", "ssh", Address: "192.0.2.6");
         Assert.Equal("resolution", (term with { Resolution = "1920x1080" }).Clean().Check.Error!.Fields!.Keys.Single());
