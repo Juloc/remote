@@ -12,20 +12,18 @@ namespace Remote.Settings;
 public sealed class SettingsPage(VaultAddress vault) : Page
 {
     private Caller _caller = null!;
-    private bool _admin;
 
     public override ValueTask Load(PageContext c)
     {
         _caller = c.Caller!;
-        _admin = c.Allows(BasePermissions.Settings);
         return ValueTask.CompletedTask;
     }
 
     public override void Define(PageBody page)
     {
         page.Title("settings.title").Layout("columns");
+        page.Add(new SettingsAreas());                 // a phone lists the areas here (UI-12); a computer has them in the menu
         page.Add(AppearanceCard.For(_caller, Form, "/settings"));
-        if (_admin) page.Add(new Card("rs.set.sessions", new Muted("rs.set.sub"), new El(Tag.Div, new LinkButton("/settings/remote", "rs.set.open", ButtonKind.Tonal) { IconName = Ic.Sliders }).Class("form-actions")));
         // the settings of the vault on this device live in the browser (decision 9): a card for the script to fill, and the sentence that says so for a page without script (PAGE-01)
         if (vault.Sources.FirstOrDefault() is { } origin)
         {

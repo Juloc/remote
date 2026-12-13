@@ -33,6 +33,7 @@ public static class RemoteHost
         // the in-browser vault (SEC-02, decision 450): Argon2 runs as WebAssembly, and the browser fetches the encrypted vault from the one Vaultwarden the administrator named (cached in memory, no I/O per request)
         AllowWasm = true,
         ConnectSources = sp => sp.GetRequiredService<VaultAddress>().Sources,
+        Dock = true,                             // the sessions are windows of the desk's taskbar (baseDesk.open, decision 21)
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
         RawDoors = SessionDoors.Raw,
@@ -41,6 +42,8 @@ public static class RemoteHost
         [
             new("/connections", "rs.connections", "monitor", RemotePermissions.Use, Also: ["/session"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // the settings of the sessions: an area of the settings menu under Administration (UI-12), for whoever holds the right to change the installation
+            new("/settings/remote", "rs.set.sessions", "sliders", BasePermissions.Settings, MenuOnly: true, SettingsGroup: "settings.group.system", SubKey: "rs.set.sub"),
         ],
         Roles =
         [
