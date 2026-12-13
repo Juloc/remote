@@ -50,7 +50,7 @@ public static class CertificateFingerprint
 public sealed class CertificateTrust(string? stored, string? accepted, Func<string, CancellationToken, Task> save)
 {
     /// <summary>Der gemerkte Fingerabdruck dieser Verbindung (null: noch keiner).</summary>
-    public string? Stored { get; } = stored;
+    public string? Stored { get; private set; } = stored;
 
     /// <summary>Der Fingerabdruck, den das Ziel zuletzt gezeigt hat.</summary>
     public string? Presented { get; private set; }
@@ -74,6 +74,11 @@ public sealed class CertificateTrust(string? stored, string? accepted, Func<stri
         }
 
         await save(Presented, ct).ConfigureAwait(false);
+
+        // Das Gespeicherte gilt ab jetzt fuer die ganze Lebenszeit dieses Objekts (auch fuer die erneute Verbindung nach einem RDPGFX-Rueckfall):
+        // ein anderes Zertifikat ist dann "geaendert" und nicht wieder "erste Nutzung".
+        Stored = Presented;
+        Decision = CertificateDecision.Known;
         return true;
     }
 }
