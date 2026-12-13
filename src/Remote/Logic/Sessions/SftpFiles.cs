@@ -24,7 +24,7 @@ public sealed record SftpListing(string Path, string? Parent, IReadOnlyList<Sftp
 /// </summary>
 public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnector connector, SessionSettings? settings = null)
 {
-    public const string NotFound = "files.not_found", BadPath = "files.bad_path", HostKey = "files.host_key", Unreachable = "files.unreachable", LogonFailed = "files.logon_failed", NotSsh = "files.not_ssh", TooMany = "files.too_many", OwnNetwork = "files.own_network", NotAllowed = "files.not_allowed";
+    public const string NotFound = "files.not_found", BadPath = "files.bad_path", HostKey = "files.host_key", Unreachable = "files.unreachable", LogonFailed = "files.logon_failed", NotSsh = "files.not_ssh", TooMany = "sftp.too_many", OwnNetwork = "files.own_network", NotAllowed = "files.not_allowed";
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Gates = new();
     public const int PerPerson = 2, MaxListed = 5000;
