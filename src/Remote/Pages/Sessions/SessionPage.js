@@ -41,6 +41,7 @@ import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { watchKeyLock } from './kb-lock.js';
+import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
 import { openExtra, isExtra } from './extra-session.js';
 import { offerKept, minutesSince } from './kept-take.js';
 
@@ -108,7 +109,7 @@ function RemoteSession(rootEl) {
   watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const common = { t, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -158,7 +159,8 @@ function RemoteSession(rootEl) {
     ui = buildBands();
     if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
-    agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
+    if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
+        agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
   }
   followLayout(layoutQuery, relayout);
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
@@ -231,6 +233,7 @@ function RemoteSession(rootEl) {
     if (!client || !client.audio) return;
     const a = client.audio;
     try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed')); }
+    if (ui.setMicLive) ui.setMicLive(!!a.micOn);
   }
   async function toggleSound() {
     if (!client) return;
@@ -288,6 +291,10 @@ function RemoteSession(rootEl) {
       const tm = touchModeRow(touch.config().mode, t);
       rows.push({ id: 'touchMode', kind: 'choice', label: t('rs.js.touch_mode'), value: tm.value, items: tm.items.map((m) => ({ label: m.label, checked: m.checked, run: () => { touch.setConfig({ mode: m.id }); note(t('rs.js.set_saved'), 1200); } })) });
       rows.push({ id: 'touchSettings', kind: 'action', label: t('rs.js.touch_settings'), run: () => touch.openSettings() });
+      rows.push({ id: 'keyboardMode', kind: 'choice', label: t('rs.js.kbm_title'), value: t(INPUT_MODE_TEXT[inputMode]), items: INPUT_MODES.map((m) => ({ label: t(INPUT_MODE_TEXT[m]), checked: m === inputMode, run: () => setInputMode(m) })) });
+      rows.push({ id: 'autoKb', kind: 'switch', label: t('rs.js.autokb'), on: () => autoKb, toggle: () => setAutoKb(!autoKb) });
+      if (!(fixed || spec.resolution)) { const now = nearestStep(zoomPercent(k)); rows.push({ id: 'dispSize', kind: 'choice', label: t('rs.js.dispsize'), value: now + ' %', items: DISP_STEPS.map((p) => ({ label: p + ' %', checked: p === now, run: () => setK(kForPercent(p)) })) }); }
+      rows.push({ id: 'perfLine', kind: 'switch', label: t('rs.js.perf_line'), on: () => perfOn, toggle: () => setPerfLine(!perfOn) });
       rows.push({ id: 'keyboardFollows', kind: 'choice', label: t('rs.js.kb_follows'), value: kbModeLabel(kbMode), items: KB_MODES.map((m) => ({ label: kbModeLabel(m), checked: m === kbMode, run: () => setKbMode(m) })) });
     }
     return rows;
@@ -296,20 +303,35 @@ function RemoteSession(rootEl) {
   function note(text, ms) { frame.msg.say(text, ms); }
 
   /* ---------- the keyboard of a phone: a field that holds no text, so the keys of the device reach the remote machine ---------- */
-  const kbInput = el('input', 'rs-kbin'); kbInput.type = 'text'; kbInput.autocomplete = 'off'; kbInput.autocapitalize = 'off'; kbInput.spellcheck = false; kbInput.setAttribute('aria-label', t('rs.js.device_keyboard'));
-  rootEl.append(kbInput);
-  kbInput.addEventListener('input', (e) => {
-    const r = kbSync.feed(kbInput.value, { composing: e.isComposing });
+  /* two fields, one in use (kb-mode.js): a plain one (type text, or password = no suggestions) and one that takes images from the keyboard */
+  const kbPlain = el('input', 'rs-kbin'); kbPlain.autocomplete = 'off'; kbPlain.autocapitalize = 'off'; kbPlain.spellcheck = false;
+  const kbRich = el('div', 'rs-kbin'); kbRich.contentEditable = 'true'; kbRich.setAttribute('role', 'textbox'); kbRich.autocapitalize = 'off'; kbRich.spellcheck = false;
+  for (const n of [kbPlain, kbRich]) n.setAttribute('aria-label', t('rs.js.device_keyboard'));
+  let inputMode = loadInputMode(localStorage), autoKb = loadAutoKb(localStorage), kbInput = kbPlain;
+  function applyInputMode() {
+    if (document.activeElement === kbInput) kbInput.blur();
+    kbInput = fieldOf(inputMode) === 'rich' ? kbRich : kbPlain; kbPlain.type = inputTypeOf(inputMode);
+    setKbValue(kbInput, ''); kbSync.clear();
+  }
+  rootEl.append(kbPlain, kbRich); applyInputMode();
+  function onKbInput(e) {
+    if (e.currentTarget !== kbInput) return;
+    const r = kbSync.feed(kbValue(kbInput), { composing: e.isComposing });
     if (!client) return;
     for (let i = 0; i < r.back; i++) tap(KS.backspace);
     for (const ch of r.add) tap(charKeysym(ch));
-    if (r.reset) { kbInput.value = ''; kbSync.clear(); }
-  });
-  kbInput.addEventListener('focus', kbChanged); kbInput.addEventListener('blur', kbChanged);
-  kbInput.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { kbInput.value = ''; kbSync.clear(); } } });
+    if (r.reset) { setKbValue(kbInput, ''); kbSync.clear(); }
+  }
+  for (const n of [kbPlain, kbRich]) {
+    n.addEventListener('input', onKbInput); n.addEventListener('focus', kbChanged); n.addEventListener('blur', kbChanged);
+    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { setKbValue(kbInput, ''); kbSync.clear(); } } });
+  }
+  kbRich.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); } });      // an image from the keyboard goes as a file
+  function setInputMode(m) { inputMode = normalizeInputMode(m); saveInputMode(localStorage, inputMode); applyInputMode(); note(t(INPUT_MODE_TEXT[inputMode]), 2000); }
+  function setAutoKb(on) { autoKb = !!on; saveAutoKb(localStorage, autoKb); note(t(autoKb ? 'rs.js.autokb_on' : 'rs.js.autokb_off'), 2200); }
   /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
   function textFieldTapped() {
-    if (!phone) return;
+    if (!phone || !autoKb) return;
     if (stopWatch) stopWatch();
     if (document.activeElement === kbInput) return;
     if (cursor.ibeam) { kbInput.blur(); kbInput.focus(); return; }
