@@ -331,10 +331,12 @@ public sealed partial class VncClient
         {
             Width = width;
             Height = height;
-            Framebuffer = new byte[checked(width * height * 4)];
+            // Both buffers keep their capacity: a new array only when the new size needs more pixels than they hold (the array may be longer than the
+            // picture; readers use Width * 4 as the stride).
+            Framebuffer = RfbCanvas.Buffer(Framebuffer, checked(width * height * 4));
         }
 
-        _back = new RfbCanvas(width, height);
+        _back = new RfbCanvas(width, height, _back.Pixels);
     }
 
     // SetPixelFormat (32 bits a pixel, 24 of colour, blue in the lowest byte, little endian: the framebuffer's BGRX), SetEncodings, and the first picture.

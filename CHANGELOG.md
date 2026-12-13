@@ -31,6 +31,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: a read-only shared folder can no longer be made to create files or folders by an unusual request from the server.
 - Fixed: a desktop server can no longer fill the memory with oversized requests for the shared folder.
 - Fixed: a graphics message that claims a large size but carries almost nothing no longer takes memory.
+- Fixed: a VNC server that switches the desktop size back and forth can no longer make Remote allocate hundreds of megabytes each time; the picture buffers are reused.
+- Fixed: a damaged picture update from a VNC server (an over-long run in a ZRLE tile) ends the session with the usual "sent something Remote does not understand" message instead of an unexpected error.
+- Fixed: a damaged or cut-off clipboard message from a VNC server now only loses that one text; the session goes on.
 
 ## 0.2.2 (2026-12-13)
 
