@@ -6,7 +6,7 @@
  * ===================================================================== */
 import { t, fmtNumber } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
-import { readSpec, loginForm, newSid, door } from './session-core.js';
+import { readSpec, loginForm, newSid, door, el } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { TerminalView } from './terminal.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
@@ -21,6 +21,10 @@ import { KeyRows } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { followLayout } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
+import { Reattach } from './reattach.js';
+import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
+import { icon } from './sicons.js';
+import { createFilesPanel } from './files-panel.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
 
 const root = document.querySelector('.rs-session');
@@ -39,7 +43,10 @@ function TerminalSession(rootEl) {
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
   let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
-  let view = null, login = { password: undefined, username: undefined }, everConnected = false, reconnecting = false, reconnectedAt = 0;
+  let view = null;       // the shell in front (the focused pane); every pane keeps its own state in `panes` below
+  let layout = newTabs('p0'), seq = 1;
+  const panes = new Map();
+  const layoutApi = {};     // what the menus ask of the tabs and panes (filled below)
   const hasVault = !!rootEl.dataset.vault;
   const info = createInfo({ phone });
 
@@ -65,6 +72,12 @@ function TerminalSession(rootEl) {
   rows.onToggle = () => frame.syncBand();
 
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
+  /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */
+  const edit = {
+    has: () => !!view && !!view.getSelection(),
+    copy: async () => { if (!view) return; if (!view.getSelection()) return note(t('rs.js.clip_selected_none')); await view.copy(); view.focus(); },
+    paste: async () => { if (view && view.ready) { await view.pasteFromClipboard(); view.focus(); } },
+  };
   const font = { smaller: () => zoom(-1), larger: () => zoom(1), reset: () => { if (view) view.resetFont(); }, search: () => { if (view) view.openSearch(); } };
   /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
   function openUrl() {
@@ -74,11 +87,11 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] } };
+  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } }));
+    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
@@ -127,8 +140,8 @@ function TerminalSession(rootEl) {
 
   /* the info: the dot and the latency every second (no frame rate: there is no picture; the machine's load comes from the agent poll) */
   function updateInfo() {
-    const now = Date.now(), connected = !!view && view.connected;
-    const level = connLevel({ connected, reconnecting, ms: connected ? view.rtt : null, reconnectedAt, now });
+    const now = Date.now(), connected = !!view && view.connected, fp = panes.get(layout.tabs[layout.current].focus);
+    const level = connLevel({ connected, reconnecting: !!fp && fp.reconnecting, ms: connected ? view.rtt : null, reconnectedAt: fp ? fp.reconnectedAt : 0, now });
     info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: phone, terminal: true }));
     info.tick(now);
   }
@@ -145,58 +158,205 @@ function TerminalSession(rootEl) {
     ui = buildBands();
     if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
     ui.renderWindows([], { available: false });
+    render();
     agentBar.redraw(); updateInfo(); frame.syncBand();
   }
   followLayout(layoutQuery, relayout);
 
   const uploader = createUploader({ get view() { return view; }, say: note });
 
-  function start() {
-    if (spec.ask && login.password === undefined) return ask('');
-    frame.hideMessage();
-    if (view) { view.destroy(); view = null; }
-    agentBar.stop();
-    frame.msg.hold('conn', t('rs.js.connecting'));
-    frame.message(t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => end() }], true);       // over the terminal until it is connected (fault 3)
-    view = new TerminalView({
-      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
-      onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(),
-      onState: onState, onTitle: (text) => { if (text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
-    });
-    login.password = undefined;       // the view holds it for this one try; a retry asks again
-    view.connect();
-  }
+  /* the file panel: browse the computer over SFTP and download (a sheet like the clipboard's) */
+  const filesSheet = createSheet(frame, { title: t('rs.js.files_open'), cls: 'sheet-files', persist: true });
+  const filesPanel = createFilesPanel({ sheet: filesSheet, connId: spec.id, say: note });
+  layoutApi.files = () => filesPanel.toggle();
 
-  function onState(state, i) {
-    if (state === 'connected') {
-      if (everConnected) reconnectedAt = Date.now();
-      everConnected = true; reconnecting = false;
-      frame.msg.release('conn'); frame.hideMessage();
-      if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000);
-      view.focus(); agentBar.start(); return;
+  /* ---------- tabs and panes (docs/PARITY-0.37.md, term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
+  const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
+  const cur = () => layout.tabs[layout.current];
+  const focusPane = () => panes.get(cur().focus);
+  // The number of a pane is its tmux session on the target (the ticket's tab, 0 to 9). A closed pane leaves its session running there, so a number is handed out once in the life of this page: a new tab never lands on the old one's session.
+  let nextNum = 0;
+  const hasNum = () => nextNum < 10;
+  const anyUp = () => [...panes.values()].some((p) => p.view && p.view.connected);
+
+  function makePane(id) {
+    const num = nextNum++;
+    const box = el('div', 'term-pane'), over = el('div', 'rs-overlay'); over.hidden = true; over.setAttribute('role', 'status');
+    box.append(over); frame.stage.append(box);
+    const p = { id, num, sid: num === 0 ? sid : newSid(), box, over, view: null, login: { password: undefined, username: undefined }, reattach: new Reattach(), keep: false, intentional: false, retryTimer: 0, retryText: '', everConnected: false, reconnecting: false, reconnectedAt: 0, title: '' };
+    box.addEventListener('pointerdown', () => { if (cur().focus !== id && leaves(cur().tree).includes(id)) setFocus(id, false); }, true);
+    panes.set(id, p); return p;
+  }
+  /** A message with buttons inside one pane (the other panes go on). */
+  function paneMsg(p, text, buttons = [], busy = false) {
+    p.over.replaceChildren(); p.over.hidden = false; p.over.classList.toggle('busy', busy);
+    p.over.append(el('p', 'rs-msg', text));
+    if (buttons.length) { const row = el('div', 'rs-actions'); for (const b of buttons) { const n = el('button', 'rs-btn' + (b.primary ? ' primary' : ''), b.label); n.type = 'button'; n.addEventListener('click', b.run); row.append(n); } p.over.append(row); }
+  }
+  const paneHide = (p) => { p.over.hidden = true; p.over.replaceChildren(); };
+  const tabLabel = (tb, i) => { const p = panes.get(tb.focus); return (p && p.title) || t('rs.js.tab_n', { n: i + 1 }); };
+
+  function setFocus(id, focusInput = true) {
+    cur().focus = id;
+    const p = panes.get(id);
+    view = p ? p.view : null;
+    for (const q of panes.values()) q.box.classList.toggle('focus', q === p && !phone && leaves(cur().tree).length > 1);
+    if (p && p.title) document.title = p.title + ' · ' + spec.name;
+    if (focusInput && view) view.focus();
+  }
+  /** Shows the panes of the current tab where the tree puts them (a phone shows only the focused pane, full size), hides the others. */
+  function render() {
+    const tb = cur(), ids = leaves(tb.tree), rs = rects(tb.tree);
+    for (const p of panes.values()) {
+      const on = phone ? p.id === tb.focus : ids.includes(p.id);
+      p.box.hidden = !on;
+      if (on) {
+        const r = phone ? { x: 0, y: 0, w: 1, h: 1 } : rs[p.id], pct = (n) => (n * 100).toFixed(4) + '%';
+        Object.assign(p.box.style, { left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
+      }
+      if (p.view) p.view.setShown(on);
     }
-    if (state === 'connecting') { reconnecting = everConnected; frame.msg.hold('conn', t('rs.js.connecting')); return; }
-    if (i && i.dialog) { frame.hideMessage(); return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
-    frame.msg.release('conn'); rows.releaseMods(); agentBar.stop();
-    frame.message(i && i.message ? i.message : t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
+    setFocus(tb.focus, false);
+    renderTabs();
+  }
+  function renderTabs() {
+    tabsEl.hidden = layout.tabs.length < 2;
+    tabsEl.replaceChildren();
+    layout.tabs.forEach((tb, i) => {
+      const b = el('button', 'term-tab' + (i === layout.current ? ' on' : ''), tabLabel(tb, i)); b.type = 'button'; b.addEventListener('click', () => selectTab(i));
+      if (!phone) { const x = el('span', 'term-tab-x', '×'); x.setAttribute('role', 'button'); x.setAttribute('aria-label', t('rs.js.tab_close')); x.addEventListener('click', (e) => { e.stopPropagation(); closeTab(i); }); b.append(x); }
+      tabsEl.append(b);
+    });
+    if (canAddTab(layout)) { const add = el('button', 'term-tab add'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.tab_new')); add.append(icon('plus')); add.addEventListener('click', newTab); tabsEl.append(add); }
+  }
+  const limitNote = () => note(t('rs.js.tab_limit', { tabs: MAX_TABS, panes: MAX_PANES }));
+  function selectTab(i) { if (i === layout.current || i < 0 || i >= layout.tabs.length) return; layout.current = i; render(); if (view) view.focus(); }
+  function newTab() {
+    if (!canAddTab(layout) || !hasNum()) return limitNote();
+    const p = makePane('p' + seq++);
+    layout.tabs.push({ tree: leaf(p.id), focus: p.id }); layout.current = layout.tabs.length - 1;
+    render(); beginPane(p);
+  }
+  function splitPane(dir) {
+    if (phone || !canSplit(layout) || !hasNum()) return limitNote();
+    const tb = cur(), from = panes.get(tb.focus), d = dir === 'auto' ? autoDir(from.box.clientWidth, from.box.clientHeight) : dir;
+    const p = makePane('p' + seq++);
+    tb.tree = split(tb.tree, tb.focus, d, p.id); tb.focus = p.id;
+    render(); beginPane(p);
+  }
+  function closeTab(i) {
+    const tb = layout.tabs[i]; if (!tb) return;
+    if (layout.tabs.length === 1) return end();
+    for (const id of leaves(tb.tree)) dropPane(id);
+    layout.tabs.splice(i, 1); layout.current = Math.min(layout.current > i ? layout.current - 1 : layout.current, layout.tabs.length - 1);
+    render(); if (view) view.focus();
+  }
+  function closePane(id) {
+    if (!panes.has(id)) return;
+    if (panes.size === 1) return end();
+    const ti = layout.tabs.findIndex((tb) => leaves(tb.tree).includes(id));
+    const tb = layout.tabs[ti], ids = leaves(tb.tree), at = ids.indexOf(id), next = remove(tb.tree, id);
+    dropPane(id);
+    if (!next) { layout.tabs.splice(ti, 1); layout.current = Math.max(0, Math.min(layout.current, layout.tabs.length - 1)); }
+    else { tb.tree = next; if (tb.focus === id) tb.focus = leaves(next)[Math.min(at, leaves(next).length - 1)]; }
+    render(); if (view) view.focus();
+  }
+  function dropPane(id) {
+    const p = panes.get(id); if (!p) return;
+    p.intentional = true; clearTimeout(p.retryTimer); frame.msg.release('conn:' + id);
+    if (p.view) { p.view.disconnect(); p.view.destroy(); p.view = null; }
+    p.box.remove(); panes.delete(id);
+    if (!anyUp()) agentBar.stop();
+  }
+  /** What the keys of the terminal ask for (term-keys.js): true when this page handled it. */
+  function command(p, cmd) {
+    switch (cmd.a) {
+      case 'newTab': newTab(); return true;
+      case 'nextTab': selectTab(stepTab(layout, 1)); return true;
+      case 'prevTab': selectTab(stepTab(layout, -1)); return true;
+      case 'tab': selectTab(Math.min(cmd.index, layout.tabs.length - 1)); return true;
+      case 'closePane': closePane(p.id); return true;
+      case 'split': splitPane(cmd.dir); return true;
+      case 'focus': { if (phone) return true; const to = neighbor(cur().tree, cur().focus, cmd.dir); if (to) setFocus(to); return true; }
+      case 'resize': { if (phone) return true; cur().tree = resize(cur().tree, cur().focus, cmd.dir); render(); return true; }
+      default: return false;
+    }
+  }
+  /** The rows of the menus: a new tab, split, close (the computer's View menu and the phone's sheet). */
+  layoutApi.canAdd = () => canAddTab(layout); layoutApi.canSplit = () => !phone && canSplit(layout);
+  layoutApi.add = newTab; layoutApi.split = splitPane; layoutApi.count = () => layout.tabs.length; layoutApi.panes = () => (cur() ? leaves(cur().tree).length : 1);
+  layoutApi.closePane = () => { const p = focusPane(); if (p) closePane(p.id); }; layoutApi.closeTab = () => closeTab(layout.current);
+
+  /* ---------- a pane's connection ---------- */
+  function beginPane(p, { quiet = false } = {}) {
+    clearTimeout(p.retryTimer); p.intentional = false;
+    if (spec.ask && p.login.password === undefined) return askPane(p, '');
+    frame.hideMessage(); paneHide(p);
+    if (p.view) { p.view.destroy(); p.view = null; }
+    agentBar.stop();
+    frame.msg.hold('conn:' + p.id, p.retryText || t('rs.js.connecting'));
+    if (!quiet) paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3); a reattach is quiet: tmux draws the screen again
+    p.view = new TerminalView({
+      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: false,
+      onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(), onCommand: (cmd) => command(p, cmd),
+      onState: (state, i) => onPaneState(p, state, i),
+      onTitle: (text) => { p.title = text || ''; if (p === focusPane() && text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } renderTabs(); },
+      onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
+    });
+    if (p === focusPane()) view = p.view;
+    p.login.password = undefined;       // the view holds it for this one try; a retry asks again
+    p.view.connect();
   }
 
-  function ask(error) {
-    loginForm(frame, { kind: 'ssh', user: login.username ?? spec.user, error, withUser: true,
-      onSubmit: (v) => { login = { password: v.password, username: v.username || undefined }; start(); }, onCancel: () => end() });
+  function onPaneState(p, state, i) {
+    const key = 'conn:' + p.id;
+    if (state === 'connected') {
+      if (p.everConnected) p.reconnectedAt = Date.now();
+      p.everConnected = true; p.reconnecting = false;
+      p.keep = !!i && i.keep === 'tmux'; p.reattach.reset(); p.retryText = '';
+      frame.msg.release(key); frame.hideMessage(); paneHide(p);
+      if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); p.view.focus(); }
+      agentBar.start(); return;
+    }
+    if (state === 'connecting') { p.reconnecting = p.everConnected; frame.msg.hold(key, p.retryText || t('rs.js.connecting')); return; }
+    if (i && i.dialog) { paneHide(p); return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
+    frame.msg.release(key); rows.releaseMods(); if (!anyUp()) agentBar.stop();
+    // another pane could not open (too many sessions, a refusal): the pane closes with a note, the others go on
+    if (panes.size > 1 && !p.everConnected) { note(i && i.message ? i.message : t('rs.js.ended'), 6000); closePane(p.id); return; }
+    // the session runs in tmux: the work lives on, so the pane attaches again by itself, a few tries with growing pauses, then the Reconnect button
+    const plan = p.everConnected ? p.reattach.next({ keep: p.keep, state, info: i || {}, intentional: p.intentional, canAsk: !!spec.ask }) : null;
+    if (plan) {
+      p.retryText = t('rs.js.reattaching', { n: plan.n, max: plan.max });
+      frame.msg.hold(key, p.retryText); p.reconnecting = true;
+      clearTimeout(p.retryTimer); p.retryTimer = setTimeout(() => { if (!p.intentional && panes.has(p.id)) beginPane(p, { quiet: true }); }, plan.delay);
+      return;
+    }
+    p.retryText = '';
+    const again = { label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true };
+    paneMsg(p, i && i.message ? i.message : t('rs.js.ended'), [again, ...(panes.size > 1 ? [{ label: t('rs.js.tab_close'), run: () => closePane(p.id) }] : [back()])]);
+  }
+
+  function askPane(p, error) {
+    loginForm(frame, { kind: 'ssh', user: p.login.username ?? spec.user, error, withUser: true,
+      onSubmit: (v) => { p.login = { password: v.password, username: v.username || undefined }; beginPane(p); }, onCancel: () => (panes.size > 1 ? closePane(p.id) : end()) });
   }
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
-  /** "Reconnect": ends this connection and opens a new one (a connection that asks each time asks again). */
+  /** "Reconnect": ends the connection of the pane in front and opens a new one (a connection that asks each time asks again). */
   function reconnect() {
-    rows.releaseMods(); everConnected = false; reconnecting = false;
-    login = { password: undefined, username: undefined };
-    start();
+    const p = focusPane(); if (!p) return;
+    rows.releaseMods(); p.reattach.reset(); p.retryText = ''; p.everConnected = false; p.reconnecting = false;
+    p.login = { password: undefined, username: undefined };
+    beginPane(p);
   }
+  /** "Disconnect": every pane ends; the Reconnect button starts one new shell. */
   function end() {
-    if (view) { view.disconnect(); view.destroy(); view = null; }
-    rows.releaseMods(); agentBar.stop(); reconnecting = false; frame.msg.release('conn');
-    frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
+    for (const id of [...panes.keys()]) dropPane(id);
+    layout = newTabs('p0'); seq = 1; nextNum = 0;       // a fresh start: the first shell attaches to its own session again
+    const p = makePane('p0'); render();
+    rows.releaseMods(); agentBar.stop();
+    frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
   }
-  addEventListener('pagehide', () => { rows.releaseMods(); if (view) view.disconnect(); });
-  start();
+  addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.intentional = true; clearTimeout(p.retryTimer); if (p.view) p.view.disconnect(); } });
+  const first = makePane('p0'); render(); beginPane(first);
 }

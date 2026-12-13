@@ -38,11 +38,11 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session phone | Clipboard chip over the picture | w/clip-panel.js | left out (decision 16) | |
 | Session phone | Install as an app, colours | w/pwa.js, theme | not Remote's (base: manifest, look) | |
 | Terminal | xterm, scrollback, font size, search, host key dialog, OSC 52, paste confirm | w/terminal.js | same | |
-| Terminal | Copy and paste as menu rows | w/desktop-remote.js | partly | W5 |
-| Terminal | Tabs | w/terminal-session.js | missing | W5 |
-| Terminal | Split panes | w/term-layout.js | missing | W5 |
+| Terminal | Copy and paste as menu rows | w/desktop-remote.js | built | W5 |
+| Terminal | Tabs | w/terminal-session.js | built | W5 |
+| Terminal | Split panes | w/term-layout.js | built (PC only) | W5 |
 | Terminal | Program quick keys | w/terminal-programs.js | left out (decision 20) | |
-| Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | partly (only Reconnect) | W5 |
+| Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | built | W5 |
 | Terminal | Share with an AI agent (MCP) | w/terminal-share.js | left out (IDEAS) | |
 | Files | Text clipboard both ways, paste, send or type text | w/clip-sync.js | same (decision 26) | |
 | Files | Send files (picker, drop, paste) | w/app.js | same | |
@@ -53,7 +53,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Files | Clipboard diagnostics | w/clipdiag.js | built: `clipdiag.js`, `diag-sheet.js`; shorter than 0.37 | W4 |
 | Files | Terminal upload with second-factor approval | w/term-upload.js | built: behind the base's step-up (AUTH-15, 5-minute window, one-button confirm in a new tab); checked per upload on the server, no check of its own | W3 |
 | Files | Audit log of transfers | FileAuditStore.cs | built: every transfer writes one line (`remote.upload` / `remote.download`: connection, files, bytes, way, result; never a name or content) into the base's `AuditStore`, no table of its own; shown in the security history | W3 |
-| Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | missing | W5 |
+| Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | built | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | built (phone menu row and indicator) | W4 |
 | Sound | Sound and microphone diagnostics | w/audiodiag.js | built: `audioLines` in `audiodiag.js`, `diag-sheet.js` | W4 |

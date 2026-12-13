@@ -19,6 +19,18 @@ export function rowItem(r, t) {
 /** The rows of the page with these ids, in the order of the ids (a row the kind does not have is left out). */
 export const pick = (rows, ids) => ids.map((id) => rows.find((r) => r.id === id)).filter(Boolean);
 
+/** The rows for tabs and panes of a terminal (the computer's View menu): new tab, split right/down, close the pane (or the tab when it is the only pane of it). l: { canAdd(), canSplit(), add(), split(dir), count(), panes(), closePane(), closeTab() } */
+export function layoutItems(l, t) {
+  return [
+    { sep: true },
+    { label: t('rs.js.tab_new'), icon: 'plus', disabled: !l.canAdd(), run: l.add },
+    { label: t('rs.js.pane_right'), disabled: !l.canSplit(), run: () => l.split('right') },
+    { label: t('rs.js.pane_down'), disabled: !l.canSplit(), run: () => l.split('down') },
+    ...(l.files ? [{ label: t('rs.js.files_open'), icon: 'folder', run: l.files }] : []),
+    ...(l.count() > 1 || l.panes() > 1 ? [{ label: l.panes() > 1 ? t('rs.js.pane_close') : t('rs.js.tab_close'), icon: 'x', run: l.panes() > 1 ? l.closePane : l.closeTab }] : []),
+  ];
+}
+
 /**
  * The View menu. A picture: the zoom row (greyed with a fixed resolution), "Fit to window", the resolution, the frame rate, speed over looks and the performance line. A terminal: the font and the search.
  * a: { kind, t, zoom: { percent, fixed, step(dir), set(pct), fit }, rows: setting rows, perf: { on, toggle }, font: { smaller, larger, reset, search } }
@@ -27,11 +39,17 @@ export function viewItems(a) {
   const t = a.t;
   if (a.kind === 'ssh') {
     return [
+      ...(a.edit ? [
+        { label: t('rs.js.copy'), icon: 'copy', disabled: !a.edit.has(), run: a.edit.copy },
+        { label: t('rs.js.paste'), icon: 'clip', run: a.edit.paste },
+        { sep: true },
+      ] : []),
       { label: t('rs.js.font_smaller'), icon: 'zoom-out', run: a.font.smaller },
       { label: t('rs.js.font_larger'), icon: 'zoom-in', run: a.font.larger },
       { label: t('rs.js.font_reset'), icon: 'refresh', run: a.font.reset },
       { sep: true },
       { label: t('rs.js.search'), icon: 'search', run: a.font.search },
+      ...(a.layout ? layoutItems(a.layout, t) : []),
     ];
   }
   const z = zoomState({ percent: a.zoom.percent, fixed: a.zoom.fixed });
