@@ -3,7 +3,7 @@
 import { icon as kitIcon } from '../c/dom.js';
 
 const RENAMED = { clip: 'clipboard', app: 'grid' };
-const SPRITE = new Set(['more', 'up', 'down', 'plus', 'minus', 'x', 'check', 'copy', 'refresh', 'logout', 'key', 'upload', 'edit', 'monitor', 'folder', 'mail', 'globe', 'keyboard', 'terminal', 'volume', 'clipboard', 'zoom-in', 'zoom-out', 'search', 'grid']);
+const SPRITE = new Set(['more', 'up', 'down', 'plus', 'minus', 'x', 'check', 'copy', 'refresh', 'logout', 'key', 'upload', 'edit', 'monitor', 'folder', 'mail', 'globe', 'keyboard', 'terminal', 'volume', 'clipboard', 'download', 'file', 'zoom-in', 'zoom-out', 'search', 'grid']);
 
 /** An icon element drawn from the base's sprite. */
 export function icon(name) {

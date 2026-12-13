@@ -29,6 +29,8 @@ import { Resume } from './resume.js';
 import { normalizeQuality, QUALITIES } from './perf.js';
 import { fmtNumber } from './i18n.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
+import { createIncoming } from './clip-incoming.js';
+import { pngFromBytes, saveBlob, startDownload, writeImage } from './clip-device.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError } from './login.js';
@@ -70,6 +72,13 @@ function RemoteSession(rootEl) {
   let clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
   const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
+  /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
+  const incoming = createIncoming({
+    getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clip.refresh(),
+    progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)),
+    convert: pngFromBytes, startDownload, saveBlob, writeImage, writeText: (text) => copyToDevice(text),
+    objectUrl: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url), focused: () => document.hasFocus(),
+  });
   let cursor = { ibeam: false }, stopWatch = null;
 
   const wsUrl = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/screen';
@@ -170,7 +179,7 @@ function RemoteSession(rootEl) {
   const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
   const clip = buildClipSheet({
     t, sheet: clipSheet, say: (text) => note(text),
-    machineText: () => clipText, copyToDevice,
+    machineText: () => clipText, copyToDevice: async (text) => (await copyToDevice(text)).ok, incoming,
     sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
     pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(),
@@ -423,7 +432,10 @@ function RemoteSession(rootEl) {
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
+    c.onclipboard = (text) => { clipText = text; clip.refresh(); incoming.textArrived(); copyToDevice(text).then((r) => { if (!r.ok) incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
+    c.onclipimage = (format, bytes) => { if (client === c) incoming.onImage(format, bytes); };
+    c.onclipfiles = (batch, files) => { if (client === c) incoming.onFiles(batch, files); };
+    c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
       if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
