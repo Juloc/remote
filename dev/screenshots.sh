@@ -15,7 +15,7 @@
 # Usage: dev/screenshots.sh                           host mode
 #        SHOTS_RDP=127.0.0.1:3390,ubuntu,ubuntu SHOTS_SSH=127.0.0.1:2299,user,password dev/screenshots.sh
 #        SHOTS_MODE=walkthrough dev/screenshots.sh    the base's walkthrough (PAGES; SHOTS_PAGES overrides), no connections
-# Needs Docker (the PostgreSQL), dotnet, and Playwright for node with a Chromium (SHOTS_PLAYWRIGHT = the node_modules folder when it is not global, SHOTS_CHROME = the browser file).
+# Needs Docker (the PostgreSQL), dotnet, node 22 and a Chromium (SHOTS_CHROME, else /usr/bin/chromium); dev/cdp.mjs drives it, no package.
 # Every name and address in the pictures must be invented (SEC-06): look at them.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))"
@@ -48,41 +48,47 @@ sleep 2
 
 mkdir -p "$out"
 cat >"$work/shots.mjs" <<'JS'
-import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-const require = createRequire(import.meta.url);
-const { chromium } = require((process.env.SHOTS_PLAYWRIGHT || execSync('npm root -g').toString().trim()) + '/playwright');
+import { readFileSync, writeFileSync } from 'node:fs';
+const { launch, connect } = await import(process.env.SHOTS_CDP);
 const host = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const OUT = process.argv[3];
 const base = `http://127.0.0.1:${host.port}`;
-const browser = await chromium.launch(process.env.SHOTS_CHROME ? { executablePath: process.env.SHOTS_CHROME } : {});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { ws, stop } = await launch(); const c = await connect(ws);
+c.on((m) => { if (m.method === 'Runtime.exceptionThrown') console.log('pageerror', m.params.exceptionDetails.exception?.description?.slice(0, 120)); });
+await c.send('Page.enable'); await c.send('Runtime.enable');
+await c.send('Network.setCookie', { name: host.cookie, value: host.token, url: base });
+const js = async (expression) => (await c.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+const click = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
 const run = async (label, fn) => { try { await fn(); } catch (e) { console.log(label, e.message.split('\n')[0]); } };
 for (const [w, h, touch, name] of [[1440, 900, false, 'wide'], [375, 812, true, 'phone']]) for (const scheme of ['light', 'dark']) {
   if (touch && scheme === 'dark') continue;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, hasTouch: touch, isMobile: touch, locale: 'en-US' });
-  await ctx.addCookies([{ name: host.cookie, value: host.token, url: base }]);
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: `${OUT}${n}-${name}-${scheme}.png` }); };
-  await page.goto(`${base}/connections`); await shot('list');
-  if (!touch) { await page.goto(`${base}/connections/new`); await shot('new'); }
+  await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
+  await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch });
+  await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  const go = async (path, ms = 1200) => { await c.send('Page.navigate', { url: base + path }); await sleep(ms); };
+  const shot = async (n) => { await sleep(500); const r = await c.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${OUT}${n}-${name}-${scheme}.png`, Buffer.from(r.data, 'base64')); };
+  await go('/connections'); await shot('list');
+  if (!touch) { await go('/connections/new'); await shot('new'); }
   if (host.desk) {
-    await page.goto(`${base}/session/${host.desk}`);
-    await page.waitForTimeout(7000);
-    if (touch) await run('sheet', async () => { await page.locator('[aria-label="Menu"], button:has-text("⋮")').first().click({ timeout: 3000 }); await shot('session-sheet'); });
-    else await run('menu', async () => { await page.locator('.cbtn').click({ timeout: 3000 }); await shot('session-menu'); });
+    await go(`/session/${host.desk}`, 8000);
+    if (touch) await run('sheet', async () => { if (!(await click('[aria-label="Menu"], [data-act=menu]'))) throw new Error('no menu button'); await shot('session-sheet'); });
+    else await run('menu', async () => {
+      const ok = await js(`(() => { const b = [...document.querySelectorAll('.cbtn')].find((x) => /^View/.test(x.textContent.trim())) || document.querySelector('.cbtn'); if (!b) return false; b.click(); return true; })()`);
+      if (!ok) throw new Error('no menu button'); await shot('session-menu'); });
   }
   if (host.term && !touch) {
-    await page.goto(`${base}/session/${host.term}/terminal`);
-    await page.waitForTimeout(5000);
-    await run('hostkey', async () => { await page.locator('.term-dialog button.primary').first().click({ timeout: 2000 }); await page.waitForTimeout(3000); });
-    await run('type', async () => { await page.locator('.xterm').first().click({ timeout: 2000 }); await page.keyboard.type('uname -sr; ls /etc | head -5\n'); await page.waitForTimeout(900); });
+    await go(`/session/${host.term}/terminal`, 5000);
+    await run('hostkey', async () => { await click('.term-dialog button.primary'); await sleep(3000); });
+    await run('type', async () => {
+      await click('.xterm'); await js(`document.querySelector('.xterm-helper-textarea')?.focus()`);
+      await c.send('Input.insertText', { text: 'uname -sr; ls /etc | head -5' });
+      for (const t of ['keyDown', 'keyUp']) await c.send('Input.dispatchKeyEvent', { type: t, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: t === 'keyDown' ? '\r' : undefined });
+      await sleep(900); });
     await shot('terminal');
   }
-  await ctx.close();
 }
-await browser.close();
+c.close(); stop();
 JS
-node "$work/shots.mjs" "$work/host.json" "$out/"
+SHOTS_CDP="$root/dev/cdp.mjs" node "$work/shots.mjs" "$work/host.json" "$out/"
 echo "screenshots: done, look at every picture in $out (SEC-06)"
