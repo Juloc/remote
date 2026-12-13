@@ -16,7 +16,7 @@ public sealed class SessionPlannerTests
     private static readonly Guid User = Guid.NewGuid(), Browser = Guid.NewGuid(), Id = Guid.NewGuid();
     private static readonly Caller Person = new(User, "member", "Test", "en", "auto", null, Browser, "form-token", false);
     private static readonly ClientInfo Client = new("192.0.2.7", "test agent", "192.0.2.7");
-    private static readonly SessionLimits Limits = new(300, 8, false, DriveRoot.Off);
+    private static readonly SessionLimits Limits = new(300, 8, false, DriveRoot.Off, RemoteOutbound.Strict);
 
     private static (SessionPlanner Planner, SshTickets Terminals) Make()
     {
@@ -86,5 +86,27 @@ public sealed class SessionPlannerTests
         var stored = Ssh() with { Connection = Ssh().Connection with { Program = "custom", Command = "htop" } };
         var ticket = planner.Plan(Person, Client, stored, Host, new TicketBody(Id), Limits).Value.Ticket;
         Assert.Equal("htop", terminals.Take(ticket, User, Browser)!.Launch!.Custom);
+    }
+
+    [Fact]
+    public void Every_kind_of_session_gets_the_rules_of_the_settings_so_nothing_connects_unjudged()
+    {
+        var clock = TimeProvider.System;
+        var screens = new ScreenTickets(clock);
+        var terminals = new SshTickets(clock);
+        var planner = new SessionPlanner(screens, terminals, new TrustWriter(null!, null!, null!, null!));
+        var rules = RemoteOutbound.Rules(Base.Web.Net.Outbound.ParseNetworks("192.0.2.0/24").Value);
+        var limits = Limits with { Network = rules };
+
+        Assert.Same(rules, terminals.Take(planner.Plan(Person, Client, Ssh(), Host, new TicketBody(Id), limits).Value.Ticket, User, Browser)!.Options.Network);
+        Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
+        foreach (var kind in new[] { "rdp", "vnc" })
+        {
+            var stored = Ssh() with { Connection = Ssh().Connection with { Kind = kind } };
+            var ticket = planner.Plan(Person, Client, stored, Host, new TicketBody(Id), limits);
+            Assert.True(ticket.Ok, ticket.Error?.Message);
+            var target = screens.Take(ticket.Value.Ticket, User, Browser)!;
+            Assert.Same(rules, kind == "vnc" ? target.Vnc!.Network : target.Options.Network);
+        }
     }
 }

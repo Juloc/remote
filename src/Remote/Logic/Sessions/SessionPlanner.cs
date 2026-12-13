@@ -35,6 +35,7 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
             {
                 PrivateKey = stored.Secret.PrivateKey,
                 Passphrase = stored.Secret.Passphrase,
+                Network = limits.Network,
             };
             // what starts comes only from the stored connection, never from the request
             var launch = new SshLaunch(c.Program, c.WorkDir, c.KeepAlive, c.Command);
@@ -53,7 +54,7 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
 
         if (c.Kind == ConnectionKinds.Vnc)
         {
-            var vnc = new VncOptions { Host = host, Port = c.Port, Password = password, UserName = user, CertificateCheck = certificate.Check };
+            var vnc = new VncOptions { Host = host, Port = c.Port, Password = password, UserName = user, CertificateCheck = certificate.Check, Network = limits.Network };
             var vw = width & ~1;
             var vh = height & ~1;
             var vticket = screens.Create(userId, ScreenTarget.ForVnc(vnc, slot, trust: certificate) with { Info = info }, session: caller.SessionId);
@@ -65,7 +66,7 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
         var rdp = new RdpOptions
         {
             Host = host, Port = c.Port, UserName = user, Password = password, Width = w & ~1, Height = h,
-            Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.WasKnown, Sound = c.Sound, PreferSpeed = c.Performance,
+            Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.WasKnown, Network = limits.Network, Sound = c.Sound, PreferSpeed = c.Performance,
         };
         // a drive only when the connection asks for it and the installation has a folder for it (the setting names the root; the session gets only the person's own subfolder of it, decision 25)
         var drive = c.DriveShare ? limits.Drive.For(userId.ToString("D"), c.DriveWrite) : null;

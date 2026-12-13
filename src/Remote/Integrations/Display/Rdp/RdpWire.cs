@@ -25,6 +25,9 @@ public sealed class RdpException : Exception
     // Set when the server chose plain TLS (no sign-in before the session), a password was to go out and the certificate is a first use:
     // nothing was sent, the fingerprint is what the person is asked to trust (decision 29).
     public string? CertificateToTrust { get; init; }
+
+    // Set when the connection was refused before any byte was sent: the address is in the server's own networks or not allowed (SEC-09, decision 24). The code of the base's outbound guard (outbound.own_network, outbound.private).
+    public string? Refusal { get; init; }
 }
 
 // The server's bytes do not hold what the protocol says they hold. Never shown as it is: the session turns
