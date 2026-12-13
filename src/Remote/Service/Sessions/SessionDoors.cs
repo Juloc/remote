@@ -18,7 +18,7 @@ namespace Remote.Sessions;
 public static class SessionDoors
 {
     public const string ScreenPath = "/api/remote/screen", SshPath = "/api/remote/ssh", ClipPath = "/api/remote/clip", SftpPath = "/api/remote/sftp";
-    public const string ClipPattern = ClipPath + "/{ticket}", SftpPattern = SftpPath + "/{id:guid}";
+    public const string ClipPattern = ClipPath + "/{ticket}", SftpPattern = SftpPath + "/{id}"; // a plain route value (base RawDoors allows no constraint); the Guid binding refuses anything else with 400
 
     /// <summary>What the app declares in its definition: the same three, with their proof.</summary>
     public static IReadOnlyList<RawDoor> Raw { get; } =
