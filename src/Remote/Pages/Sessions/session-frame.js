@@ -36,13 +36,17 @@ export function buildSessionFrame(root, { phone }) {
   stage.append(view, overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const msg = createMsgLine();
+  let bands = new AbortController();      // what the bands of one layout listen to on the document (aborted by reset, so a layout switch leaves no handler behind)
   const api = {
     top, bot, stage, view, overlay, sheets, perf, msg, phone,
+    /** The signal of the bands built now: pass it as `signal` to a listener on the document that belongs to them; reset aborts it. */
+    get bandSignal() { return bands.signal; },
     /**
      * Empties the two bands for the other layout (a width change, a rotation): the stage with the picture or the terminal stays as it is, so the connection goes on.
      * The sheets the bands made are removed; a sheet made with { persist: true } (the clipboard) stays. The caller builds the new bands afterwards.
      */
     reset(nextPhone) {
+      bands.abort(); bands = new AbortController();
       for (const s of [...(api.sheetList || [])]) { if (s.persist) continue; s.close(); s.node.remove(); }
       api.sheetList = (api.sheetList || []).filter((s) => s.persist);
       api.phone = nextPhone; layout(nextPhone);
@@ -72,8 +76,9 @@ export function createSheet(frame, { title = '', cls = '', onClose = () => {}, p
   d.append(body); frame.sheets.append(d);
   const isOpen = () => d.hasAttribute('open');
   const close = () => { if (!isOpen()) return; d.removeAttribute('open'); onClose(); };
-  document.addEventListener('pointerdown', (e) => { if (isOpen() && !d.contains(e.target) && !(e.target.closest && e.target.closest('[data-sheet-toggle]'))) close(); }, true);
-  document.addEventListener('keydown', (e) => { if (isOpen() && e.key === 'Escape') { e.preventDefault(); close(); } });
+  const signal = persist ? undefined : frame.bandSignal;       // the clipboard sheet lives as long as the page; the sheets of the bands end with them
+  document.addEventListener('pointerdown', (e) => { if (isOpen() && !d.contains(e.target) && !(e.target.closest && e.target.closest('[data-sheet-toggle]'))) close(); }, { capture: true, signal });
+  document.addEventListener('keydown', (e) => { if (isOpen() && e.key === 'Escape') { e.preventDefault(); close(); } }, { signal });
   const sheet = { node: d, body, isOpen, close, persist, open() { for (const x of frame.sheetList) if (x !== sheet) x.close(); d.setAttribute('open', ''); frame.syncBand(); }, setBody(...nodes) { body.replaceChildren(...nodes); } };
   (frame.sheetList ||= []).push(sheet);
   return sheet;
