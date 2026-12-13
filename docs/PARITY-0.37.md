@@ -12,12 +12,12 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | Domain, keyboard layout, fixed resolution, speed over looks | Logic/ConnectionRules.cs | same | |
 | Connection form | Drive folder, writable | w/index.html `connDrive` | same (own subfolder, decision 25) | |
 | Connection form | SSH program, work folder, keep alive, notes | w/index.html | same | |
-| Connection form | Connection in a folder | w/folders.js | missing (grouped by machine) | W2 |
-| Connection form | Own icon | w/icon-picker.js | missing | W2 |
-| Connection form | Order by hand (up, down) | w/index.html `connUp` | missing (by name) | W2 |
-| Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | missing | W2 |
+| Connection form | Connection in a folder | w/folders.js | built (W2): optional folder field with the existing folders to pick; the list groups by folder when any has one | W2 |
+| Connection form | Own icon | w/icon-picker.js | built (W2): one of 16 sprite icons, shown before the name; default is the kind's icon | W2 |
+| Connection form | Order by hand (up, down) | w/index.html `connUp` | built (W2): optional place in the form; "Move up" / "Move down" in the row menu (script) swap within the group | W2 |
+| Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | built (W2): row menu entries and buttons on the page of a terminal connection open the new form filled in; the login is not copied | W2 |
 | Connection form | Delete | w/index.html `connDelete` | same (decision 23) | |
-| Connection form | Quick connect without saving | w/quick.js | missing (left out without a decision) | W2 |
+| Connection form | Quick connect without saving | w/quick.js | built (W2): /connections/quick; the login is kept in server memory only (4 h without use), the session page has no edit link; needs the JulOS link like every session | W2 |
 | Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | built: same, and RDP without NLA asks "Trust and sign in" (decision 29, error 801) | W1 |
 | Session PC | Top band: connection, Keys, Combos, View, Windows, Sound | w/desktop-remote.js | same (decision 22) | |
 | Session PC | Session in its own browser window, pin back | w/popout.js | missing | W4 |
