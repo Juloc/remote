@@ -198,6 +198,7 @@ var skippedBehaviours = new List<string>();
         foreach (var form in r.FormsWithoutSubmit.Distinct()) Fault($"the form '{form}' has no way to be sent without script (PAGE-01)");
         if (r.FillCards > 1) Fault($"{r.FillCards} cards have the accent fill, at most one per page (decision 387)");
         foreach (var x in r.Sticking.Distinct()) Fault($"sticks out: {x} px (UI-06)");
+        foreach (var x in r.Touching.Distinct()) Fault($"{x} (KIT-06)");
         if (r.BadRows.Count > 0) Fault($"{r.BadRows.Count} explorer row(s) are {string.Join("/", r.BadRows.Distinct().Order())} px high, not 32 to 36 (UI-17)");
         foreach (var b in r.ButtonsWithoutIcon.Distinct()) Fault($"the button '{b}' in an action row has no icon at its start (KIT-03)");
         foreach (var x in r.Console.Distinct()) Fault("console: " + x);
@@ -403,6 +404,35 @@ var skippedBehaviours = new List<string>();
                     const x = reach(e);
                     if (x) { outside.push(x); if (outside.length >= 6) break; }
                   }
+                  // KIT-06: a tag, chip, badge or pill keeps at least 3 px (a word space is 3.3 to 4.8 px at 13 to 16 px fonts; a glued one is 0 to 1 px) to the text or part next to it on its line; the kit parts write a gap themselves, so a glued one is a part that forgot it
+                  const touching = [];
+                  const gapOf = (a, b) => (a.right <= b.left ? b.left - a.right : b.right <= a.left ? a.left - b.right : -1);
+                  const sameLine = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= Math.min(a.height, b.height) / 2;
+                  const sideRect = (n, atEnd) => {
+                    if (n.nodeType === 3) {
+                      if (!n.data.trim()) return null;
+                      const rg = document.createRange(); rg.setStart(n, n.data.length - n.data.trimStart().length); rg.setEnd(n, n.data.trimEnd().length);   // the words only: a space at the edge is the gap itself
+                      const rs = [...rg.getClientRects()].filter((q) => q.width > 0 && q.height > 0);
+                      return rs.length ? rs[atEnd ? rs.length - 1 : 0] : null;
+                    }
+                    if (n.nodeType !== 1 || ['SCRIPT', 'STYLE', 'TEMPLATE'].includes(n.tagName)) return null;
+                    const q = n.getBoundingClientRect(); const cs = getComputedStyle(n);
+                    return q.width > 0 && q.height > 0 && cs.visibility !== 'hidden' && cs.position !== 'absolute' && cs.position !== 'fixed' ? q : null;
+                  };
+                  const wordOf = (n, atEnd) => { const x = ((n.nodeType === 3 ? n.data : n.textContent) || '').trim().replace(/\s+/g, ' '); return (atEnd ? x.slice(-12) : x.slice(0, 12)) || nameOf(n); };
+                  for (const t of document.body.querySelectorAll('.badge, .chip, .schip, .nav-tag, .chip-count')) {
+                    if (touching.length >= 6) break;
+                    if (t.closest('svg, template, b-switch, [hidden], dialog:not([open])') || t.tagName.toLowerCase() === 'svg') continue;
+                    const q = t.getBoundingClientRect(); const cs = getComputedStyle(t);
+                    if (q.width === 0 || q.height === 0 || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
+                    for (const side of [0, 1]) {
+                      let n = side ? t.nextSibling : t.previousSibling, r = null;
+                      while (n && !(r = sideRect(n, side === 0))) n = side ? n.nextSibling : n.previousSibling;
+                      if (!r || !n) continue;
+                      const g = gapOf(q, r);
+                      if (g >= 0 && g < 3 && sameLine(q, r)) { touching.push("'" + wordOf(n, side === 0) + "' touches " + nameOf(t)); break; }
+                    }
+                  }
                   // UI-C1: rows of an explorer table are 32 to 36 px high on a wide window
                   const tall = w >= 1000 ? [...document.querySelectorAll('.t-explorer tr.t-row')].filter((tr) => tr.getBoundingClientRect().height > 0).filter((tr) => ![...tr.querySelectorAll('.c-title a, .c-title .t-text')].some((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9)).map((tr) => Math.round(tr.getBoundingClientRect().height)).filter((h) => h < 32 || h > 36) : [];
                   const parts = [...document.querySelectorAll('b-deferred')];
@@ -410,7 +440,7 @@ var skippedBehaviours = new List<string>();
                     pending: parts.filter((e) => e.dataset.state !== 'done' && e.dataset.state !== 'failed').length, failed: parts.filter((e) => e.dataset.state === 'failed').length,
                     noLink: parts.filter((e) => { const a = e.querySelector('a.deferred-link'); if (!a) return true; const b = a.getBoundingClientRect(); return b.width === 0 || b.height === 0; }).length };
                   return JSON.stringify({ width: Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0), view: w, shift: window.__shift || 0, shiftInfo: (window.__shiftInfo || []).join(' | ') + ' || font: ' + performance.getEntriesByType('resource').filter((e) => e.name.includes('.woff2')).map((e) => Math.round(e.startTime) + '-' + Math.round(e.responseEnd)).join(',') + ' paint: ' + performance.getEntriesByType('paint').map((e) => e.name + '@' + Math.round(e.startTime)).join(','), tables: loose, height: Math.max(d.scrollHeight, window.innerHeight),
-                    fills, outside, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
+                    fills, outside, touching, rowHeights: tall, content: main.innerText.trim().length, title: document.title.trim().length > 0 && !!heading && heading.innerText.trim().length > 0, unsent, bare, deferred });
                 })()
                 """))!;
             current = null;
@@ -421,6 +451,7 @@ var skippedBehaviours = new List<string>();
             if ((r.Shift > ShiftLimit && Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "1") || Environment.GetEnvironmentVariable("WALK_SHIFTINFO") == "all") Console.Error.WriteLine($"shift {page} {view.Name} {r.Shift:0.000}: {(string)m["shiftInfo"]!}");
             r.FillCards = (int)m["fills"]!;
             r.Sticking.AddRange(m["outside"]!.AsArray().Select(n => (string)n!));
+            r.Touching.AddRange(m["touching"]!.AsArray().Select(n => (string)n!));
             r.BadRows.AddRange(m["rowHeights"]!.AsArray().Select(n => (int)n!));
             r.HasContent = (int)m["content"]! > 0;
             r.HasTitle = (bool)m["title"]!;
@@ -1473,6 +1504,8 @@ sealed class View(string page, string name, int width)
     public int FillCards { get; set; }
     /// <summary>Parts that stick out of their box or the window (UI-06) and the heights of explorer rows outside 32 to 36 px on a wide window (UI-17).</summary>
     public List<string> Sticking { get; } = [];
+    /// <summary>A tag, chip or badge with under 3 px to the text or part next to it on its line (KIT-06).</summary>
+    public List<string> Touching { get; } = [];
     public List<int> BadRows { get; } = [];
     /// <summary>The deferred parts of the page (step 5): how many, how many had not arrived when the page was at rest, how many failed, how many have no plain link, and their addresses.</summary>
     public int Deferred { get; set; }

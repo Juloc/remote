@@ -1,0 +1,70 @@
+# Parity with JulOS 0.37
+
+The owner's order of 13 Dec 2026 (through the coordinator): Remote gets every setting and function the remote part of JulOS 0.37 had, better file copy and paste, and what helps from an outside project. This list was read from JulOS tag `v0.37.0` and today's Remote (13 Dec). State: **same**, **partly**, **missing**, **left out (decision)**, **not Remote's** (it belongs to JulOS or base), and **built** once a wave delivers it. `w/` is `src/JulOS.Frontend/wwwroot` of JulOS 0.37.
+
+Waves (one builder each, disjoint files): **W1** small finds and the trust step (decision 29), **W2** connection list and form, **W3** files and clipboard, **W4** session extras (PC and phone), **W5** terminal (tabs, panes, reattach, SFTP files).
+
+| Area | Item | 0.37 where | Remote state | Wave |
+|---|---|---|---|---|
+| Connection form | Name, kind, user, machine from the JulOS host list, address and port | w/index.html `connDlg` | same | |
+| Connection form | Use the JulOS host's login ("own login") | w/index.html `connOwn` | missing | W2 |
+| Connection form | Password stored, empty = ask, forget | w/index.html `connPw` | same | |
+| Connection form | Domain, keyboard layout, fixed resolution, speed over looks | Logic/ConnectionRules.cs | same | |
+| Connection form | Drive folder, writable | w/index.html `connDrive` | same (own subfolder, decision 25) | |
+| Connection form | SSH program, work folder, keep alive, notes | w/index.html | same | |
+| Connection form | Connection in a folder | w/folders.js | missing (grouped by machine) | W2 |
+| Connection form | Own icon | w/icon-picker.js | missing | W2 |
+| Connection form | Order by hand (up, down) | w/index.html `connUp` | missing (by name) | W2 |
+| Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | missing | W2 |
+| Connection form | Delete | w/index.html `connDelete` | same (decision 23) | |
+| Connection form | Quick connect without saving | w/quick.js | missing (left out without a decision) | W2 |
+| Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | same; RDP without NLA: decision 29 | W1 |
+| Session PC | Top band: connection, Keys, Combos, View, Windows, Sound | w/desktop-remote.js | same (decision 22) | |
+| Session PC | Session in its own browser window, pin back | w/popout.js | missing | W4 |
+| Session PC | Free action list in the connection menu | w/desktop-remote.js | partly | W4 |
+| Session PC | Keys, sticky modifiers, combos, zoom 75-200 %, frame rate, performance line, full screen | w/desktop-remote.js | same | |
+| Session PC | Keyboard lock in full screen (Esc, Alt, Win, Ctrl+W/T/N, F4, F5 go to the machine) | w/app.js `LOCKED_KEYS` | missing | W4 |
+| Session PC | Maximize, immersive, several sessions with a switcher | w/sessions.js | left out (decision 21) | |
+| Session PC | Windows menu, taskbar under the picture, panel cut from the work area | w/desktop-taskbar.js | same (by hand: left out, decision 15) | |
+| Session PC | Pinned programs | w/app.js | left out (decision 15) | |
+| Session PC | Pointer, I-beam, status messages | w/app.js | same | |
+| Session PC | Another session to the same target | w/index.html `extra` | missing | W4 |
+| Session PC | PC and phone layout follow a width change without reload | — | missing (found 13 Dec) | W1 |
+| Session phone | Key bar and grid, key editor, touch modes and settings, pinch, keyboard pan or resize, window chips | w/app.js, w/touch-*.js | same | |
+| Session phone | Key rows on the server across devices | w/prefs.js | left out (decision 6) | |
+| Session phone | Keyboard opens on a text field, with a switch | w/index.html `autoKb` | partly (no switch) | W4 |
+| Session phone | Keyboard mode (images, suggestions, none) | w/app.js `applyKbMode` | missing | W4 |
+| Session phone | Display size steps, performance line, microphone with indicator in the phone menu | w/index.html | partly | W4 |
+| Session phone | Clipboard chip over the picture | w/clip-panel.js | left out (decision 16) | |
+| Session phone | Install as an app, colours | w/pwa.js, theme | not Remote's (base: manifest, look) | |
+| Terminal | xterm, scrollback, font size, search, host key dialog, OSC 52, paste confirm | w/terminal.js | same | |
+| Terminal | Copy and paste as menu rows | w/desktop-remote.js | partly | W5 |
+| Terminal | Tabs | w/terminal-session.js | missing | W5 |
+| Terminal | Split panes | w/term-layout.js | missing | W5 |
+| Terminal | Program quick keys | w/terminal-programs.js | left out (decision 20) | |
+| Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | partly (only Reconnect) | W5 |
+| Terminal | Share with an AI agent (MCP) | w/terminal-share.js | left out (IDEAS) | |
+| Files | Text clipboard both ways, paste, send or type text | w/clip-sync.js | same (decision 26) | |
+| Files | Send files (picker, drop, paste) | w/app.js | same | |
+| Files | Send a folder (picker, also on a phone) | w/app.js `pickFolder` | partly (drop on a PC only) | W3 |
+| Files | Photos: auto-paste switch, "paste image" key | w/app.js | partly | W3 |
+| Files | An image copied on the machine: view, copy, save | w/app.js `renderRemoteItem` | missing | W3 |
+| Files | Files copied on the machine: download, a folder as ZIP, progress | w/app.js `downloadRemote` | partly (server done, page not wired) | W3 |
+| Files | Clipboard diagnostics | w/clipdiag.js | missing | W4 |
+| Files | Terminal upload with second-factor approval | w/term-upload.js | partly (admin switch, no step-up) | W3 |
+| Files | Audit log of transfers | FileAuditStore.cs | missing | W3 |
+| Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | missing | W5 |
+| Sound | On/off, volume | w/desktop-remote.js | same | |
+| Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | partly | W4 |
+| Sound | Sound and microphone diagnostics | w/audiodiag.js | missing | W4 |
+| Settings | Keep time, sessions per person, RDPGFX, drive folder, GPU encoder, clipboard limits | Program.cs | same | |
+| Settings | The encoder in use shown in the log at start | — | missing (`EncoderReport` unused, found 13 Dec) | W1 |
+| Agent | Health, windows, activate, minimize, close, apps, launch, mode | AgentEndpoints.cs | same (decision 15) | |
+| Agent | Install command of the host agent in a new terminal; host actions | w/hostactions.js | not Remote's (JulOS hosts page) | |
+| Other | Keep and resume a session with a token | w/resume.js | same | |
+| Other | Take a kept session back after reload or from another device | w/kept.js | partly (server only, no page) | W4 |
+| Other | Type a password from a password manager | w/app.js | same (vault) | |
+
+Counts on 13 Dec: 48 same, 13 partly, 19 missing, 9 left out, plus a few that belong to JulOS or base.
+
+The outside project (MIT): the only new piece for the engine is the server-side downscaler (a fixed-size VNC or RDP picture scaled down before encoding, for a phone); "sharpen when still" with browser acks is already in Remote. Taken in W3 or later with attribution in the file and here.

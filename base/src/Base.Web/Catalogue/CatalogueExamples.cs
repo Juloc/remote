@@ -213,6 +213,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Mark choice", "A round mark for a category or a collection: one of the ten category colours and one symbol of the app's list, each with \"none\" first, as real radio rows. The page reads the answer with MarkChoice.Read, which refuses anything else.", typeof(MarkChoice))]
+    private static IComponent MarkChoices()
+    {
+        // show
+        string[] symbols = ["bookmark", "key", "user", "bolt"];
+        return new El(Tag.Div,
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), new Button("common.save")) { Id = "mark-chosen" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols), new Button("common.save")) { Id = "mark-none" });
+        // end
+    }
+
     // ---- Lists ----
 
     private sealed record Row(Guid Id, string Title, bool Done, DateTimeOffset At);

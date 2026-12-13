@@ -400,6 +400,12 @@ body:has(.action-bar, .selection-bar) .shell-main { padding-bottom: calc(var(--p
 .swatch-pick:hover .swatch-dot { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 30%, transparent); }
 .swatch-pick:hover input:checked + .swatch-dot, .swatch-pick.on:hover .swatch-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 
+/* ---- Mark choice (decision 680): a category colour dot, a "none" dot and a symbol button in the swatch row ---- */
+.swatch-dot.swatch-cat { background: var(--cat); }
+.swatch-dot.none { background: var(--surface-2); }
+.swatch-dot.swatch-symbol { background: var(--surface-2); color: var(--text); }
+.swatch-dot.swatch-symbol .icon { width: 18px; height: 18px; }
+
 .capsule { position: relative; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .capsule::-webkit-scrollbar { display: none; }
 .capsule-item:hover { color: var(--text); }
@@ -4664,3 +4670,22 @@ input[type="color"] { min-height: 40px; }
 
 /* the connect form's block of what the centre gives is not for "Another app": hidden while that kind is chosen, so none of its ticks shows ticked there (2.0.1) */
 form:has(input[name="kind"][value="app"]:checked) .only-hub { display: none; }
+
+/* ---- Item bar (decision 652) ---- */
+.item-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-bottom: var(--s3); font-size: var(--text-s); color: var(--text-2); }
+.item-bar .chips { flex: 0 1 auto; }
+.item-bar .ib-facts { order: 5; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.item-bar .ib-i { white-space: nowrap; }
+.item-bar .ib-name { display: inline-flex; align-items: center; gap: var(--s1); color: var(--text); font-weight: 600; }
+.item-bar .ib-name .icon { width: 16px; height: 16px; }
+.item-bar .ib-live { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ok); font-weight: 600; }
+.item-bar .ib-live i { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--ok); }
+.item-bar .ib-ic { display: inline-flex; gap: var(--s1); }
+.item-bar .ib-grow { flex: 1 1 0; }
+@media (max-width: 899px) { .item-bar .ib-i { display: none; } .item-bar .ib-name + .ib-i, .item-bar .chips + .ib-i { display: inline; white-space: normal; min-width: 0; } .item-bar .ib-facts { display: none; } }
+@media (max-width: 899px), (pointer: coarse) { .item-bar .ib-ic .btn.sm.icon-only { width: var(--touch); min-height: var(--touch); } }     /* MOBILE-01: a finger presses a button of the bar */
+/* ---- Job panel (decision 679): the step in words, the bar under it, the way on or the way to try again (JobPanel.cs) ---- */
+b-job { display: contents; }     /* the element takes no room of its own (JobPanel.js) */
+.job .job-error { display: flex; gap: var(--s2); align-items: flex-start; color: var(--danger); }
+.job .job-error .icon { flex: none; }
+.job .job-step { font-weight: 600; }
