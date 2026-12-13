@@ -13,6 +13,8 @@ public sealed class CertificateTrustTests
         Assert.Equal(CertificateDecision.FirstUse, CertificatePolicy.Decide(null, null, A));
         Assert.Equal(CertificateDecision.FirstUse, CertificatePolicy.Decide("", null, A));
         Assert.Equal(CertificateDecision.Known, CertificatePolicy.Decide(A, null, A));
+        Assert.Equal(CertificateDecision.TrustedFirstUse, CertificatePolicy.Decide(null, A, A));          // Entscheidung 29: "Vertrauen und anmelden"
+        Assert.Equal(CertificateDecision.FirstUse, CertificatePolicy.Decide(null, B, A));
     }
 
     [Fact]
@@ -74,6 +76,39 @@ public sealed class CertificateTrustTests
         Assert.True(accepted.Check(B));
         Assert.True(await accepted.CommitAsync(default));
         Assert.Equal([A, B], saved);
+    }
+
+    [Fact]
+    public async Task A_trusted_first_use_counts_as_known_and_is_remembered()
+    {
+        var saved = new List<string>();
+        var trust = new CertificateTrust(null, A, (fp, _) => { saved.Add(fp); return Task.CompletedTask; });
+        Assert.False(trust.WasKnown);
+        Assert.True(trust.Check(A));
+        Assert.True(trust.WasKnown);
+        Assert.True(await trust.CommitAsync(default));
+        Assert.Equal([A], saved);
+
+        var first = new CertificateTrust(null, null, (_, _) => Task.CompletedTask);
+        Assert.True(first.Check(A));
+        Assert.False(first.WasKnown);
+    }
+
+    [Fact]
+    public void The_log_says_remembered_for_a_first_use_and_replaced_only_for_a_changed_certificate()
+    {
+        Assert.Equal("gemerkt", CertificateTrust.Describe(CertificateDecision.FirstUse));
+        Assert.Equal("gemerkt", CertificateTrust.Describe(CertificateDecision.TrustedFirstUse));
+        Assert.StartsWith("ersetzt", CertificateTrust.Describe(CertificateDecision.AcceptedChange));
+    }
+
+    [Fact]
+    public void The_trust_question_carries_the_fingerprint_and_the_error_code_801()
+    {
+        var message = ScreenProtocol.CertificateUnknown(B);
+        Assert.Equal(4, message[0]);
+        Assert.Equal(801, (message[1] << 8) | message[2]);
+        Assert.Equal(B, System.Text.Encoding.UTF8.GetString(message, 3, message.Length - 3));
     }
 
     [Fact]

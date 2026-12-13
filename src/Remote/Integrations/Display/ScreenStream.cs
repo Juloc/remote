@@ -305,9 +305,10 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             await rdp.ConnectAsync(linked.Token).ConfigureAwait(false);
 
             // Angemeldet: ein neues oder bestaetigtes Zertifikat wird jetzt gemerkt (nicht schon bei einem Versuch mit falschem Passwort)
+            var decided = _trust?.Decision;      // before the commit: it sets the decision to "known"
             if (_trust is not null && await _trust.CommitAsync(linked.Token).ConfigureAwait(false))
             {
-                _log?.LogInformation("RDP-Zertifikat {Decision}", _trust.Decision == CertificateDecision.FirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)");
+                _log?.LogInformation("RDP-Zertifikat {Decision}", CertificateTrust.Describe(decided));
             }
 
             SetPendingSize(rdp.Width, rdp.Height);
@@ -363,9 +364,10 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         await vnc.ConnectAsync(linked.Token).ConfigureAwait(false);
 
         // Angemeldet: ein neues oder bestaetigtes Zertifikat (VeNCrypt mit TLS) wird jetzt gemerkt
+        var decided = _trust?.Decision;      // before the commit: it sets the decision to "known"
         if (_trust is not null && await _trust.CommitAsync(linked.Token).ConfigureAwait(false))
         {
-            _log?.LogInformation("VNC-Zertifikat {Decision}", _trust.Decision == CertificateDecision.FirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)");
+            _log?.LogInformation("VNC-Zertifikat {Decision}", CertificateTrust.Describe(decided));
         }
 
         SetPendingSize(vnc.Width, vnc.Height);

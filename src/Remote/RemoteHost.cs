@@ -117,20 +117,61 @@ public static class RemoteHost
         await app.Services.GetRequiredService<VaultAddress>().LoadAsync();     // the vault's address for the content policy, from the settings
         ClipboardBridge.SweepOld(ClipboardOptions.Default.TempRoot, app.Services.GetRequiredService<TimeProvider>());     // what a crashed server left behind
         await app.StartAsync();
+        LogEncoders(app);
+    }
+
+    internal static readonly TimeSpan EncoderProbeLimit = TimeSpan.FromSeconds(5);
+
+    // Which encoder the pictures get is a question people ask the log first: once, a few lines after the start (the long report is `diag encoders`).
+    // The graphics card is probed on a task of its own, so a driver that hangs cannot hold the start (or a request); after EncoderProbeLimit a warning says so.
+    private static void LogEncoders(WebApplication app)
+    {
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder");
+        var selector = app.Services.GetRequiredService<EncoderSelector>();
+        _ = Task.Run(async () =>
+        {
+            var lines = Task.Run(() => EncoderReport.Summary(selector));
+            try
+            {
+                if (await Task.WhenAny(lines, Task.Delay(EncoderProbeLimit)).ConfigureAwait(false) != lines)
+                {
+                    log.LogWarning("The encoders did not answer within {Seconds} s (a graphics driver that hangs?); 'diag encoders' says more.", (int)EncoderProbeLimit.TotalSeconds);
+                    return;
+                }
+
+                foreach (var line in await lines.ConfigureAwait(false))
+                {
+                    log.LogInformation("{Line}", line);
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "The encoders could not be listed; 'diag encoders' says more.");
+            }
+        });
     }
 }
 
 public static class RemoteProgram
 {
-    public static async Task Main(string[] args)
+    /// <summary>True for <c>diag encoders</c>: the report of the encoders on stdout, no web app, no database.</summary>
+    public static bool IsEncoderDiagnosis(string[] args) => args is ["diag", "encoders"];
+
+    public static async Task<int> Main(string[] args)
     {
+        if (IsEncoderDiagnosis(args))
+        {
+            return EncoderReport.Run(Console.Out, EncoderSettings.Parse(Environment.GetEnvironmentVariable("REMOTE_ENCODER"), Environment.GetEnvironmentVariable("REMOTE_CODEC"), Console.Error.WriteLine));
+        }
+
         // two helpers for scripts/measure.sh, throwaway data only: a person with a real password hash and known one-time codes, and the code of the moment for a made-up secret
-        if (args is ["seed-person", var name, var password, var secret, var recoveryPrefix, var count]) { await RemoteTools.SeedPersonAsync(name, password, secret, recoveryPrefix, int.Parse(count)); return; }
-        if (args is ["code", var key]) { Console.WriteLine(RemoteTools.CodeNow(key)); return; }
+        if (args is ["seed-person", var name, var password, var secret, var recoveryPrefix, var count]) { await RemoteTools.SeedPersonAsync(name, password, secret, recoveryPrefix, int.Parse(count)); return 0; }
+        if (args is ["code", var key]) { Console.WriteLine(RemoteTools.CodeNow(key)); return 0; }
 
         var app = RemoteHost.Build(args);
         await RemoteHost.StartAsync(app);
         await app.WaitForShutdownAsync();
+        return 0;
     }
 }
 

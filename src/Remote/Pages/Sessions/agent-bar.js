@@ -8,11 +8,11 @@ import { SysPoll } from './sysinfo.js';
 import { groupWindows, clickAction } from './remote-apps.js';
 
 /**
- * @param {object} o  { spec, coarse, connected: () => boolean, info, ui: () => the bands (renderWindows, showWindows, showList), onState?: (state) => void (after every answer of the window bar) }
+ * @param {object} o  { spec, phone: () => boolean (the layout now: it can change), connected: () => boolean, info, ui: () => the bands (renderWindows, showWindows, showList), onState?: (state) => void (after every answer of the window bar) }
  * @returns {{ wb, sys, taskbar, start(): void, stop(): void }}  start() asks for the agent once the session is connected (only when the connection has a machine); stop() ends both polls and empties the taskbar.
  */
 export function createAgentBar(o) {
-  const { spec, coarse, info } = o;
+  const { spec, info } = o;
   let winPrev = [];       // the order of the programs of the taskbar
   const agent = async (op, extra) => {
     const r = await door('POST', '/api/remote/agent', { connection: spec.id, op, ...extra });
@@ -41,13 +41,15 @@ export function createAgentBar(o) {
         case 'activate': winCall('activate', { id: String(w.id), ...maxOf() }); break;
         case 'minimize': winCall('minimize', { id: String(w.id) }); break;
         default:
-          if (coarse) ui.showWindows(g);
+          if (o.phone()) ui.showWindows(g);
           else ui.showList(anchor, anchor.querySelector('.tbtn'), g.windows.map((x) => ({ label: (x.title || g.name).slice(0, 60), checked: x.active, run: () => winCall('activate', { id: String(x.id), ...maxOf() }) })));
       }
     },
   };
   return {
     wb, sys, taskbar,
+    /** The bands were built again (other layout): draws what the window bar knows into the new ones. */
+    redraw() { render(wb.state); },
     start() { if (spec.machine) wb.start(); },
     stop() { wb.stop(); sys.stop(); o.ui().renderWindows([], { available: false }); },
   };

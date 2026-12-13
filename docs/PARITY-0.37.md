@@ -18,7 +18,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | built (W2): row menu entries and buttons on the page of a terminal connection open the new form filled in; the login is not copied | W2 |
 | Connection form | Delete | w/index.html `connDelete` | same (decision 23) | |
 | Connection form | Quick connect without saving | w/quick.js | built (W2): /connections/quick; the login is kept in server memory only (4 h without use), the session page has no edit link; needs the JulOS link like every session | W2 |
-| Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | same; RDP without NLA: decision 29 | W1 |
+| Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | built: same, and RDP without NLA asks "Trust and sign in" (decision 29, error 801) | W1 |
 | Session PC | Top band: connection, Keys, Combos, View, Windows, Sound | w/desktop-remote.js | same (decision 22) | |
 | Session PC | Session in its own browser window, pin back | w/popout.js | missing | W4 |
 | Session PC | Free action list in the connection menu | w/desktop-remote.js | partly | W4 |
@@ -29,7 +29,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session PC | Pinned programs | w/app.js | left out (decision 15) | |
 | Session PC | Pointer, I-beam, status messages | w/app.js | same | |
 | Session PC | Another session to the same target | w/index.html `extra` | missing | W4 |
-| Session PC | PC and phone layout follow a width change without reload | — | missing (found 13 Dec) | W1 |
+| Session PC | PC and phone layout follow a width change without reload | — | built: both session pages rebuild their bands when the phone test (600 px or coarse pointer) changes; the connection stays | W1 |
 | Session phone | Key bar and grid, key editor, touch modes and settings, pinch, keyboard pan or resize, window chips | w/app.js, w/touch-*.js | same | |
 | Session phone | Key rows on the server across devices | w/prefs.js | left out (decision 6) | |
 | Session phone | Keyboard opens on a text field, with a switch | w/index.html `autoKb` | partly (no switch) | W4 |
@@ -58,7 +58,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | partly | W4 |
 | Sound | Sound and microphone diagnostics | w/audiodiag.js | missing | W4 |
 | Settings | Keep time, sessions per person, RDPGFX, drive folder, GPU encoder, clipboard limits | Program.cs | same | |
-| Settings | The encoder in use shown in the log at start | — | missing (`EncoderReport` unused, found 13 Dec) | W1 |
+| Settings | The encoder in use shown in the log at start | — | built: `EncoderReport.Summary` in the log at start, `diag encoders` prints the report | W1 |
 | Agent | Health, windows, activate, minimize, close, apps, launch, mode | AgentEndpoints.cs | same (decision 15) | |
 | Agent | Install command of the host agent in a new terminal; host actions | w/hostactions.js | not Remote's (JulOS hosts page) | |
 | Other | Keep and resume a session with a token | w/resume.js | same | |

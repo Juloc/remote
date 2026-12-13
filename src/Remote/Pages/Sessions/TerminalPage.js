@@ -19,6 +19,8 @@ import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
 import { KeyRows } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
+import { followLayout } from './layout-follow.js';
+import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
 
 const root = document.querySelector('.rs-session');
@@ -27,18 +29,19 @@ if (root) TerminalSession(root);
 function TerminalSession(rootEl) {
   const spec = readSpec(rootEl);
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21); the shell title is added when it changes
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const frame = buildSessionFrame(rootEl, { phone: coarse });
+  const layoutQuery = matchMedia(MEDIA_QUERY);
+  let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
+  const frame = buildSessionFrame(rootEl, { phone });
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
   rootEl.classList.add('rs-full', 'rs2');
-  rootEl.classList.toggle('rs-phone', coarse); rootEl.classList.toggle('rs-pc', !coarse);
+  rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
   let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
   let view = null, login = { password: undefined, username: undefined }, everConnected = false, reconnecting = false, reconnectedAt = 0;
   const hasVault = !!rootEl.dataset.vault;
-  const info = createInfo({ phone: coarse });
+  const info = createInfo({ phone });
 
   /** A short note goes to the message line of the top band (nothing lies over the terminal). */
   const note = (text, ms) => frame.msg.say(text, ms);
@@ -61,7 +64,7 @@ function TerminalSession(rootEl) {
   });
   rows.onToggle = () => frame.syncBand();
 
-  const agentBar = createAgentBar({ spec, coarse, info, connected: () => !!view && view.connected, ui: () => ui });
+  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
   const font = { smaller: () => zoom(-1), larger: () => zoom(1), reset: () => { if (view) view.resetFont(); }, search: () => { if (view) view.openSearch(); } };
   /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
   function openUrl() {
@@ -73,13 +76,14 @@ function TerminalSession(rootEl) {
   }
   const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] } };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
-  const ui = coarse
+  const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } });
+    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } }));
+  let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
   /* the clipboard sheet: the selection of the terminal, text to the terminal, a file */
-  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
   const clip = buildClipSheet({
     t, sheet: clipSheet, say: note,
     labels: { last: 'rs.js.clip_selected', none: 'rs.js.clip_selected_none' },
@@ -91,7 +95,7 @@ function TerminalSession(rootEl) {
   function toggleClip() {
     if (clipSheet.isOpen()) return clipSheet.close();
     clip.open();
-    if (!coarse && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
+    if (!phone && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
   }
 
   /** The vault (Vaultwarden): the anchor sits in the top band and "Password from the vault" in the menu opens it; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
@@ -125,10 +129,25 @@ function TerminalSession(rootEl) {
   function updateInfo() {
     const now = Date.now(), connected = !!view && view.connected;
     const level = connLevel({ connected, reconnecting, ms: connected ? view.rtt : null, reconnectedAt, now });
-    info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: coarse, terminal: true }));
+    info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: phone, terminal: true }));
     info.tick(now);
   }
   setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
+
+  /** The phone test changed (the window made wider or narrower, the device turned): the bands are built again for the other layout on the same stage; the terminal and its connection stay. */
+  function relayout(next) {
+    phone = next;
+    if (ui.pop) ui.pop.close();
+    rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
+    info.setPhone(phone);
+    frame.reset(phone);
+    const anchor = hasVault ? ui.vaultAnchor : null;
+    ui = buildBands();
+    if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
+    ui.renderWindows([], { available: false });
+    agentBar.redraw(); updateInfo(); frame.syncBand();
+  }
+  followLayout(layoutQuery, relayout);
 
   const uploader = createUploader({ get view() { return view; }, say: note });
 
