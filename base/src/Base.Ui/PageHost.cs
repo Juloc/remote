@@ -86,7 +86,10 @@ public static class PageHost
         var typed = new StepUpMemory(sp.GetService<TimeProvider>());
         var resume = sp.GetRequiredService<ResumeMemory>();
         MapAccent(endpoints);
-        foreach (var type in assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)))
+        var pageTypes = assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)).ToList();
+        // the desk page of the app (decision 503): where a visit to one of its places leads when the app shows its places as windows
+        if (DeskPlaces.DeskRoute(pageTypes.Select(t => t.GetCustomAttribute<PageAttribute>()).OfType<PageAttribute>()) is { } deskRoute) sp.GetService<DeskFrames>()?.NoteDeskPath(deskRoute);
+        foreach (var type in pageTypes)
         {
             var info = type.GetCustomAttribute<PageAttribute>() ?? throw new InvalidOperationException($"The page {type.Name} has no [Page(route, permission)].");
             var runner = new PageRunner(ActivatorUtilities.CreateFactory(type, Type.EmptyTypes), OwnFiles(assets, type), info, type.GetCustomAttribute<BudgetAttribute>() ?? new BudgetAttribute { IsDefault = true }, assets, texts, app, log, shell, errors, typed, resume);
@@ -182,9 +185,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
+        // a place of an app whose desk shows its places as windows may be framed by its own origin (decision 502); never the desk itself (it names the workspace), a page that is never framed, a part
+        if (!isPart && !info.NeverFramed && !info.IsWorkspace && OwnPlaces(ctx)) ctx.Items[Base.Service.SecurityHeaders.OwnPlaceKey] = true;
         if (info.StyleNonce) ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] = Base.Service.SecurityHeaders.NewStyleNonce();
         Base.Service.SecurityHeaders.Apply(ctx);
     }
+
+    private static bool OwnPlaces(HttpContext ctx) => ctx.RequestServices.GetService<DeskFrames>() is { OwnPlaces: true };
 
     // ---- GET ----
 
@@ -207,6 +214,15 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         if (caller is not null && !info.IsPublic && !scope.Allows(info.Permission)) { await Plain(ctx, Error.Forbidden(), caller); return; }
         var t1 = Stopwatch.GetTimestamp();
+
+        // a place of an app that shows its places as windows (decision 503): a visit from the address bar of a signed-in person leads to the desk with that window open; a page in a window (a frame), a tool and a door get the page
+        if (caller is not null && ctx.RequestServices.GetService<DeskFrames>()?.DeskPath is { } deskRoute && !info.IsPublic && !info.PostOnly && !info.NeverFramed && !info.IsWorkspace && DeskPlaces.IsTopLevelVisit(ctx.Request) && OwnPlaces(ctx)
+            && DeskPlaces.DeepLink(deskRoute, ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) is { } toDesk)
+        {
+            ctx.Response.Headers.Append("Vary", "Sec-Fetch-Dest");
+            SeeOther(ctx, scope, toDesk, t0, t1);
+            return;
+        }
 
         // load: all data, before the first byte is written
         var page = (Page)_make(ctx.RequestServices, null);
@@ -518,15 +534,15 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var path = ctx.Request.Path.ToString();
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot);
             Hint.Of(hint).Write(ref b);
-            // under the settings the way back is ONE (UI-RULES B4): the first line of the side menu on a wide screen, the head's link on a phone; never a second arrow beside the title
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, ShellFrame.InSettings(shell, path) ? null : body.BackHref, body.ActionList).Write(ref b);
+            // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? ShellFrame.SettingsBack(shell, path), body.ActionList, HeadWide(body)).Write(ref b);
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
             // the action bars of the page do not stay in the page: the pill of the frame carries them (a phone: "+" and "⋯"; wide: the floating bar)
             List<ActionBar>? bars = null;
             foreach (var c in body.Children)
             {
                 if (c is ActionBar bar) (bars ??= []).Add(bar);
-                else if (c is SettingsAreas) ShellFrame.AreaList(ref b, shell, scope);
+                else if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -573,7 +589,9 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
-        if (desktop.NeedsSelfFrame || ctx.RequestServices.GetService<DeskFrames>() is { FramesOwnSignIn: true }) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
+        var frames = ctx.RequestServices.GetService<DeskFrames>();
+        desktop.OwnPlaces = frames is { OwnPlaces: true } && desktop.Places is not null;
+        if (desktop.NeedsSelfFrame || frames is { FramesOwnSignIn: true } || desktop.OwnPlaces) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
         if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }
@@ -582,6 +600,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private HintData? ReadHint(HttpContext ctx)
     {
         var name = Cookies.HintName(app, ctx.Request.IsHttps);
+        if (ctx.Request.Headers.ContainsKey(ProbeHeader)) return null;        // the dialog script only asks whether the page is still there; the hint stays for the page it reloads
         if (!ctx.Request.Cookies.TryGetValue(name, out var raw)) return null;
         ctx.Response.Cookies.Append(name, "", Cookies.Options(ctx.Request, TimeSpan.Zero));
         return HintCookie.Decode(raw);
@@ -650,10 +669,22 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         await GoOn.WriteAsync(ctx, SetFor(ctx, caller), to!.AbsoluteUri);
     }
 
+    /// <summary>The request header of a fetch made by the dialog script; <c>X-Base-Probe</c> asks for a page without reading the hint.</summary>
+    internal const string DialogHeader = "X-Base-Dialog", ProbeHeader = "X-Base-Probe";
+
+    /// <summary>The own actions of the bars that opted in to stand in the page head on a computer (<see cref="ActionBar.InHeadWide"/>).</summary>
+    private static List<IComponent>? HeadWide(PageBody body)
+    {
+        List<IComponent>? list = null;
+        foreach (var c in body.Children) if (c is ActionBar { InHeadWide: true } bar) (list ??= []).AddRange(bar.Actions);
+        return list;
+    }
+
     private static void SeeOther(HttpContext ctx, RequestScope scope, string to, long t0, long t1)
     {
-        ctx.Response.StatusCode = StatusCodes.Status303SeeOther;
-        ctx.Response.Headers.Location = to;
+        // a dialog the script fetched (DialogHost.js, decision 483) must not follow the redirect (that would read the hint in the fetch): it gets the address in a header and decides itself
+        if (ctx.Request.Headers.ContainsKey(DialogHeader)) { ctx.Response.StatusCode = StatusCodes.Status204NoContent; ctx.Response.Headers["X-Base-Location"] = to; }
+        else { ctx.Response.StatusCode = StatusCodes.Status303SeeOther; ctx.Response.Headers.Location = to; }
         ctx.Response.Headers.CacheControl = "no-store";
         SetCounts(ctx, scope, 0, t0, t1);
     }

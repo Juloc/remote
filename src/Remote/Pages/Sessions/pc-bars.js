@@ -94,7 +94,7 @@ export function buildComputerBars(frame, a) {
   const conn = dropdown({
     label: a.name, before: a.info.dot, cls: 'conn',
     build: () => {
-      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault }).map((k) => [k, true]));
+      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk }).map((k) => [k, true]));
       return [
         has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
         has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
