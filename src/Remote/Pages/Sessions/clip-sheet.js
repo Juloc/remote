@@ -11,7 +11,7 @@ import { tp } from './i18n.js';
 const stamp = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 /**
- * @param {{t: Function, sheet: object, machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, labels?: { last: string, none: string }, say: (text:string) => void,
+ * @param {{t: Function, sheet: object, machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, pickFolder?: () => void, labels?: { last: string, none: string }, say: (text:string) => void,
  *   incoming?: ReturnType<import('./clip-incoming.js').createIncoming>}} a  incoming: what the machine copied besides text (a picture, files); a terminal has none
  * sendText returns 'sent' | 'empty' | 'toolong' | 'offline' (the engine's answer).
  */
@@ -91,7 +91,13 @@ export function buildClipSheet(a) {
       photo.addEventListener('click', () => { a.sheet.close(); a.pickPhoto(); });
       acts3.append(photo);
     }
-    acts3.append(file); g3.append(acts3);
+    acts3.append(file);
+    if (a.pickFolder) {
+      const folder = btn('folder', t('rs.js.l_folder_send'));
+      folder.addEventListener('click', () => { a.sheet.close(); a.pickFolder(); });
+      acts3.append(folder);
+    }
+    g3.append(acts3);
 
     const body = el('div'); body.append(g1, inBox, g2, g3);
     a.sheet.node.replaceChildren(head, Object.assign(a.sheet.body, {}));

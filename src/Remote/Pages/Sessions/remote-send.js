@@ -57,13 +57,23 @@ export function createSender(o) {
     return true;
   }
 
-  /** The file dialog of the device; accept 'image/*' makes it the photo picker of a phone. */
-  function pick({ accept = '', multiple = true } = {}) {
+  /** The file dialog of the device; accept 'image/*' makes it the photo picker of a phone, folder makes it a folder picker (webkitdirectory: every file comes with its path inside the folder). */
+  function pick({ accept = '', multiple = true, folder = false } = {}) {
+    if (folder && !canPickFolder()) { o.say(t('rs.js.send.no_folder_picker')); return; }
     const input = el('input'); input.type = 'file'; input.multiple = multiple; if (accept) input.accept = accept;
+    if (folder) input.webkitdirectory = true;
     input.hidden = true; document.body.append(input);
-    input.addEventListener('change', () => { const files = itemsFromFiles(input.files); input.remove(); send(files); });
+    input.addEventListener('change', () => {
+      const files = itemsFromFiles(input.files); input.remove();
+      // a browser that ignores webkitdirectory gives plain files: they go as they are, and the person is told they lost their folder
+      if (folder && files.length && !files.some((f) => f.path.includes('/'))) o.say(t('rs.js.send.folder_flat'), 4000);
+      if (folder && !files.length) o.say(t('rs.js.send.folder_empty'));
+      send(files);
+    });
     input.addEventListener('cancel', () => input.remove());
     input.click();
   }
-  return { send, sendFiles: (files) => send(itemsFromFiles(files)), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), busy: () => !!abort };
+  /** Whether this browser can pick a folder (Chrome, Edge, Firefox, Safari; on a phone where the system allows it). */
+  const canPickFolder = () => typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype;
+  return { send, sendFiles: (files) => send(itemsFromFiles(files)), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), pickFolder: () => pick({ folder: true }), canPickFolder, busy: () => !!abort };
 }
