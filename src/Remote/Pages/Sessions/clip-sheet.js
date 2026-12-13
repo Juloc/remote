@@ -11,7 +11,7 @@ import { tp } from './i18n.js';
 const stamp = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 /**
- * @param {{t: Function, sheet: object, machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, pickFolder?: () => void, labels?: { last: string, none: string }, say: (text:string) => void,
+ * @param {{t: Function, sheet: object, machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, pickFolder?: () => void, pasteImage?: () => void, sendFiles?: (files: FileList) => void, autoPaste?: { on: () => boolean, set: (on: boolean) => void }, labels?: { last: string, none: string }, say: (text:string) => void,
  *   incoming?: ReturnType<import('./clip-incoming.js').createIncoming>}} a  incoming: what the machine copied besides text (a picture, files); a terminal has none
  * sendText returns 'sent' | 'empty' | 'toolong' | 'offline' (the engine's answer).
  */
@@ -70,6 +70,8 @@ export function buildClipSheet(a) {
 
     const g2 = el('div', 'sg'); g2.append(el('p', 'plabel', t('rs.js.clip_to_machine')));
     const fw = el('div', 'field'), lab = el('label', 'sr-only', t('rs.js.clip_field')); field = el('textarea', 'textarea'); field.id = 'rs-clip-field'; lab.htmlFor = field.id; field.placeholder = t('rs.js.clip_field'); field.spellcheck = false;
+    // a picture pasted into the field (long press, Ctrl+V) goes to the machine: the way where the page may not read the clipboard itself (no HTTPS, no permission)
+    field.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && a.sendFiles) { e.preventDefault(); a.sheet.close(); a.sendFiles(files); } });
     fw.append(lab, field);
     const acts = el('div', 'cacts');
     const send = btn('upload', t('rs.js.clip_send'), 'go'), type = btn('keyboard', t('rs.js.clip_type'));
@@ -91,6 +93,11 @@ export function buildClipSheet(a) {
       photo.addEventListener('click', () => { a.sheet.close(); a.pickPhoto(); });
       acts3.append(photo);
     }
+    if (a.pasteImage) {
+      const paste = btn('copy', t('rs.js.l_image_paste'));
+      paste.addEventListener('click', () => { a.sheet.close(); a.pasteImage(); });
+      acts3.append(paste);
+    }
     acts3.append(file);
     if (a.pickFolder) {
       const folder = btn('folder', t('rs.js.l_folder_send'));
@@ -98,6 +105,12 @@ export function buildClipSheet(a) {
       acts3.append(folder);
     }
     g3.append(acts3);
+    if (a.autoPaste) {                                                       // a photo that went to the machine is pasted there at once (kept on this device)
+      const sw = el('button', 'btn togl'); sw.type = 'button';
+      const label = () => { const on = a.autoPaste.on(); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); sw.replaceChildren(icon(on ? 'check' : 'x'), document.createTextNode(t('rs.js.photo_autopaste') + ': ' + t(on ? 'rs.js.set_on' : 'rs.js.set_off'))); };
+      sw.addEventListener('click', () => { a.autoPaste.set(!a.autoPaste.on()); label(); });
+      label(); g3.append(sw);
+    }
 
     const body = el('div'); body.append(g1, inBox, g2, g3);
     a.sheet.node.replaceChildren(head, Object.assign(a.sheet.body, {}));
