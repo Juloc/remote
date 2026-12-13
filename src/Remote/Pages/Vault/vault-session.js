@@ -33,9 +33,10 @@ const CACHE_NAME = 'sync';
 const readJson = (storage, key) => { try { const t = storage?.getItem(key); return t ? JSON.parse(t) : null; } catch { return null; } };
 
 export class VaultSession {
-  /** @param {{baseUrl?: string, deps?: object}} opts `deps`: wie bei VaultLock, dazu `fetch` und `cacheStore` ({get, put, delete}). */
-  constructor({ baseUrl, deps = {} } = {}) {
+  /** @param {{baseUrl?: string, person?: string, deps?: object}} opts `deps`: wie bei VaultLock, dazu `fetch` und `cacheStore` ({get, put, delete}). */
+  constructor({ baseUrl, person = '', deps = {} } = {}) {
     this.deps = deps;
+    this.person = String(person || '');           // the id of the person signed in to Remote (not secret): the vault belongs to that person on this browser
     this.baseUrl = baseUrl;
     this.vault = new Vault(deps);
     this.lock = new VaultLock(this.vault, deps);
@@ -60,7 +61,17 @@ export class VaultSession {
     return this.#api;
   }
 
-  get email() { return this.#local.getItem(KEY_EMAIL) ?? ''; }
+  /** The remembered e-mail of THIS person; one remembered for another person (or by an older version, without a person) is not shown (see #dropForeign). */
+  get email() {
+    const r = readJson(this.#local, KEY_EMAIL);
+    return r && r.v === 1 && r.person === this.person && typeof r.email === 'string' ? r.email : '';
+  }
+
+  /** What the browser keeps for another person (or from before the vault was bound to the person) goes: keys, token, cache, e-mail. The person's own vault is untouched. */
+  async #dropForeign() {
+    if (this.#local.getItem(KEY_EMAIL) === null || this.email !== '') return;
+    await this.forgetDevice();
+  }
   get unlocked() { return this.vault.unlocked; }
   get items() { return this.vault.items; }
   get skipped() { return this.vault.skipped; }
@@ -75,11 +86,12 @@ export class VaultSession {
    * Kann er nicht geoeffnet werden (nichts im Zwischenspeicher und keine Anmeldung bei Vaultwarden moeglich), bleibt er gesperrt und `lastError` sagt warum.
    */
   async init({ background = true } = {}) {
+    await this.#dropForeign();
     const email = this.email;
     if (!email) return false;
     let origin;
     try { origin = normalizeOrigin(this.baseUrl); } catch (e) { this.lastError = e; return false; }
-    await this.lock.useAccount(email, origin);
+    await this.lock.useAccount(email, origin, this.person);
     const token = readJson(this.#local, KEY_TOKEN);
     if (token && token.acct !== this.lock.acct) this.#local.removeItem(KEY_TOKEN);         // a token of another account or server is no use here
     if (!(await this.lock.resume())) return false;
@@ -107,8 +119,9 @@ export class VaultSession {
   async unlock({ email, password }) {
     const mail = normalizeEmail(email);
     if (!mail || !password) throw new VaultError('vault.login_failed', 'empty');
-    this.#pending = null;
-    await this.lock.useAccount(mail, normalizeOrigin(this.baseUrl));
+    this.cancelPending();
+    await this.#dropForeign();
+    await this.lock.useAccount(mail, normalizeOrigin(this.baseUrl), this.person);
     const pre = await this.api.prelogin(mail);
     const params = kdfParams(pre);
     this.lock.checkKdf(params);                                  // before anything is derived: a server must not weaken the key
@@ -148,7 +161,7 @@ export class VaultSession {
       await this.lock.unlockWithPassword(masterKey, res.key);
       this.lock.rememberKdf(params);                             // the key opened the account key: these are the real values
     } finally { masterKey.fill(0); }
-    this.#local.setItem(KEY_EMAIL, mail);
+    this.#local.setItem(KEY_EMAIL, JSON.stringify({ v: 1, person: this.person, email: mail }));
     if (res.refreshToken) await this.#writeToken(res.refreshToken);
     this.#access = res.accessToken ? { token: res.accessToken, until: this.#now() + Math.max(60, (res.expiresIn ?? 3600) - 60) * 1000 } : null;
     try { await this.sync(); } catch (e) { this.#wipeMemory(); this.lock.lockNow(); throw e; }

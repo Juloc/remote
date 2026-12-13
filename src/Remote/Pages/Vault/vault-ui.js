@@ -31,7 +31,7 @@ const spaced = (code) => (code.length === 6 ? code.slice(0, 3) + ' ' + code.slic
  *   stage: the picture or the terminal (the row of pills sits on its lower edge); stripMode: the row is there from the start ('always', a picture) or only when asked for ('prompt', a terminal).
  */
 export function mountVault({ root, button, config, target, remember, session, stage, stripMode = 'always' }) {
-  const s = session ?? new VaultSession({ baseUrl: config.origin });
+  const s = session ?? new VaultSession({ baseUrl: config.origin, person: root.dataset.vaultPerson || '' })   // the page names the signed-in person: the vault is bound to them;
   const server = (() => { try { return new URL(config.origin).host; } catch { return ''; } })();
   const state = { open: false, view: 'locked', item: null, edit: null, query: '', filter: 'all', mode: 'master', step: 'login', error: '', busy: false, ready: false, remembered: config.itemId || '', shown: new Set() };
   let pop = null, menu = null, catcher = null, menuCatcher = null, pinBuf = '', strip = null, toastEl = null, toastTimer = 0, tickTimer = 0, detailTick = null, toastTick = null;

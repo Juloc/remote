@@ -9,7 +9,7 @@ import { el } from './vault-icons.js';
 
 const TIMES = [[1, 't_1'], [15, 't_15'], [60, 't_60'], ['browser', 't_browser'], ['never', 't_never']];
 
-export async function buildDevice(root, session = new VaultSession({ baseUrl: root.dataset.vault })) {
+export async function buildDevice(root, session = new VaultSession({ baseUrl: root.dataset.vault, person: root.dataset.vaultPerson || '' })) {
   document.querySelectorAll('.vt-needs-script').forEach((n) => { n.hidden = true; });
   root.hidden = false;
   await session.init({ background: false });
