@@ -41,7 +41,7 @@ import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 
-const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
+const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 521: tk('app.err521'), 522: tk('app.err522'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
 const TAKEN_OVER = 'Another connection took over this session.';
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
