@@ -73,7 +73,7 @@ public sealed class SshUploadException(string code) : Exception(code)
 /// <summary>What a file for the host must look like (the server checks it again whatever the page checked): the same rules as the upload of the files app of JulOS, moved.</summary>
 public static class SshUploadRules
 {
-    public const string Off = "off", Busy = "busy", BadDir = "bad_dir", BadName = "bad_name", Exists = "exists", TooLarge = "too_large", Failed = "failed";
+    public const string Off = "off", StepUp = "stepup", Busy = "busy", BadDir = "bad_dir", BadName = "bad_name", Exists = "exists", TooLarge = "too_large", Failed = "failed";
     public const long MaxBytes = 2L * 1024 * 1024 * 1024;       // as in the files app of JulOS
     public const int MaxNameLength = 255, MaxDirLength = 1024;
 

@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Web;
@@ -84,7 +85,10 @@ public static class SessionDoors
         if (target is null) { await HttpErrors.WriteAsync(ctx, NoTicket); return; }
         await scope.Sql.ReleaseAsync();
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-        await ctx.RequestServices.GetRequiredService<SshRelay>().RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted);
+        // the step-up of an upload (AUTH-15): at every file the relay asks base whether the person confirmed it is them lately. The caller of this socket was read when it opened, so the answer comes from base's own read of the session (ReadStepUp), never from a copy.
+        var stepUp = ctx.RequestServices.GetRequiredService<ReadStepUp>();
+        await ctx.RequestServices.GetRequiredService<SshRelay>().RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted,
+            uploadProof: async ct => await scope.Run(stepUp, new None(), ct) is { Ok: true, Value.Fresh: true });
     }
 
     /// <summary>
