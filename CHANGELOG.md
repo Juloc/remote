@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
+- Fixed: when a terminal closes, a reply that is still being sent (for example the answer to a file upload) is finished first, so the connection ends cleanly instead of being torn down.
 
 ## 0.2.1 (2026-12-13)
 
