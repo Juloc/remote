@@ -40,6 +40,10 @@ public sealed class RdpOptions
 
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    // One limit for the whole of ConnectAsync: the TCP connect, the X.224 answer, TLS, the sign-in before the session, the MCS connect and
+    // the server's own finishing messages. A host that accepts and then stays silent ends here with "did not answer in time".
+    public TimeSpan SignInTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
     // Whether the remote desktop should send its sound at all (the sound channel has to be added as well).
     public bool Sound { get; init; }
 

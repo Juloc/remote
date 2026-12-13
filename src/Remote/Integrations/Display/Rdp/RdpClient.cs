@@ -90,6 +90,8 @@ public sealed partial class RdpClient : IScreenSource
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
         try
         {
+            // One deadline for everything up to the active desktop, not only for the TCP connect.
+            limit.CancelAfter(_options.SignInTimeout);
             await OpenTransportAsync(limit.Token);
             _writer = Task.Run(WriteLoopAsync, CancellationToken.None);
             await McsConnectAsync(limit.Token);
@@ -97,7 +99,6 @@ public sealed partial class RdpClient : IScreenSource
 
             // The licence, the capabilities and the finishing messages come from the server in its own order;
             // the same code handles them later too, when the desktop is resized.
-            limit.CancelAfter(TimeSpan.FromSeconds(60));
             while (!_active)
             {
                 await ReadAndProcessAsync(limit.Token);

@@ -25,13 +25,14 @@ public sealed class RdpConnectTests
         public void CursorDefault() { }
     }
 
-    private static RdpOptions Options(FakeRdpServer server, string user = "anna", string password = Password, Func<bool>? known = null) => new()
+    private static RdpOptions Options(FakeRdpServer server, string user = "anna", string password = Password, Func<bool>? known = null, TimeSpan? timeout = null) => new()
     {
         Host = "127.0.0.1",
         Port = server.Port,
         UserName = user,
         Password = password,
         ConnectTimeout = TimeSpan.FromSeconds(5),
+        SignInTimeout = timeout ?? TimeSpan.FromSeconds(30),
         CertificateWasKnown = known,
     };
 
@@ -75,5 +76,20 @@ public sealed class RdpConnectTests
         Assert.NotEqual(0u, flags & AutoLogon);
         Assert.Equal(Password.Length * 2, passwordBytes);
         Assert.True(inClear);
+    }
+
+    [Fact]
+    public async Task A_connect_to_a_server_that_stays_silent_ends_at_the_deadline()
+    {
+        using var server = new FakeRdpServer { Silent = true };
+        await using var client = new RdpClient(Options(server, timeout: TimeSpan.FromSeconds(1)), new NoHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var started = DateTime.UtcNow;
+
+        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+
+        Assert.Contains("did not answer in time", failure.Message);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(20));
+        Assert.False(cts.IsCancellationRequested);
     }
 }
