@@ -20,6 +20,8 @@ public sealed partial class RdpClient
     private int _fragmentsCode = -1;
     private bool _licensed;
     private volatile bool _active;
+    // True from the Confirm Active of the current activation until the next Deactivate All: only then may a Font Map end the activation.
+    private bool _confirmedActive;
     private uint _shareId;
     private int _chunkSize = 1600;
     private bool _serverFastPathInput;
@@ -139,6 +141,7 @@ public sealed partial class RdpClient
                 case 6:
                     // Deactivate All: the server is about to offer its capabilities again (a new desktop size).
                     _active = false;
+                    _confirmedActive = false;
                     break;
                 case 7:
                     Data(body);
@@ -241,6 +244,7 @@ public sealed partial class RdpClient
         _orders.Reset(ColorDepth is 8 or 15 or 16 or 24 or 32 ? ColorDepth : 32);
 
         ConfirmActive();
+        _confirmedActive = true;
         FinishActivation();
         if (resized)
         {
@@ -403,7 +407,13 @@ public sealed partial class RdpClient
                 SlowPointer(reader.Rest());
                 break;
             case 0x28:
-                // The font map: the last of the server's finishing messages. The desktop is live.
+                // The font map: the last of the server's finishing messages. The desktop is live - but only after the server's
+                // capabilities were answered; a Font Map before that would end the connect with no desktop size and no share id.
+                if (!_confirmedActive)
+                {
+                    throw new RdpProtocolException("a font map before the capabilities were exchanged");
+                }
+
                 _active = true;
                 OpenChannels();
                 break;

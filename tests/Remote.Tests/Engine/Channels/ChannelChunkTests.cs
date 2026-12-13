@@ -246,6 +246,24 @@ public class ChannelChunkTests
     }
 
     [Fact]
+    public void The_device_channel_is_held_to_a_small_message_and_the_others_keep_the_large_limit()
+    {
+        Assert.Equal(DriveService.MaxReadBytes + 64, RdpClient.MessageLimit("rdpdr"));
+        Assert.Equal(ChannelReassembler.MaxMessageLength, RdpClient.MessageLimit("cliprdr"));
+
+        var log = new List<string>();
+        var reassembler = new ChannelReassembler(RdpClient.MessageLimit("rdpdr")) { Log = log.Add };
+
+        // a request padded to 64 MB is refused with its first chunk
+        Assert.False(reassembler.Add(Chunk(64 * 1024 * 1024, First, 1), out _));
+        Assert.Single(log);
+
+        // a request up to the limit still goes through
+        Assert.True(reassembler.Add(Chunk(4, First | Last, 1, 2, 3, 4), out var message));
+        Assert.Equal(4, message.Length);
+    }
+
+    [Fact]
     public void A_refused_length_reserves_nothing_at_all()
     {
         var reassembler = new ChannelReassembler();

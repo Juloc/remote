@@ -108,4 +108,12 @@ public class ConnectionInputTests
         Assert.DoesNotContain("BEGIN", text);
         Assert.DoesNotContain("jos_made-up-key", FakeDoors.Access.ToString());
     }
+
+    [Theory]
+    [InlineData("CORP\\")]
+    [InlineData("  CORP\\  ")]
+    public void A_name_with_nothing_after_the_backslash_is_not_a_user(string user) => Assert.Equal("invalid", Fields(Rdp() with { User = user })!["user"]);
+
+    [Fact]
+    public void A_domain_and_a_user_written_together_are_fine() => Assert.Null(Fields(Rdp() with { User = "CORP\\anna" }));
 }

@@ -101,6 +101,16 @@ public sealed class LoginFailureTests
     }
 
     [Fact]
+    public async Task A_name_with_a_domain_but_no_user_counts_as_no_credentials()
+    {
+        using var server = new DemandingServer();
+
+        var failure = await ConnectAsync(server, "CORP\\", "geheim");
+
+        Assert.True(failure.IsCredentialsMissing);
+    }
+
+    [Fact]
     public async Task The_relay_reports_missing_credentials_as_status_770_and_not_as_769()
     {
         Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");

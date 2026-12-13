@@ -21,13 +21,17 @@ public sealed partial class RdpClient
     private uint _selectedProtocol;
     private bool _certificateRefused;
     private bool _certificateDeclined;
+    // Credentials were offered for the sign-in before the session, the server chose plain TLS and its certificate is no known one:
+    // the password is not sent in the Client Info (the server shows its own sign-in).
+    private bool _passwordWithheld;
     private string? _presentedFingerprint;
     private ushort _userChannel;
     private ushort _ioChannel = DefaultIoChannel;
     private IPAddress _localAddress = IPAddress.Any;
 
     // True when the options carry what a sign-in before the session needs.
-    private bool HasCredentials => _options.UserName.Trim().Length > 0 && _options.Password.Length > 0;
+    // The user counts as it stands after the split of "DOMAIN\user": "DOMAIN\" alone is no user.
+    private bool HasCredentials => Account().User.Length > 0 && _options.Password.Length > 0;
 
     private (string Domain, string User) Account()
     {
@@ -106,6 +110,11 @@ public sealed partial class RdpClient
         {
             await SignInBeforeSessionAsync(ssl, cancellationToken);
         }
+        else if (HasCredentials && _options.CertificateWasKnown?.Invoke() != true)
+        {
+            _passwordWithheld = true;
+            _log?.Invoke("the server chose plain TLS and its certificate is new: the password is not sent");
+        }
     }
 
     // The X.224 connection request with what this client can do, and the server's choice.
@@ -177,6 +186,12 @@ public sealed partial class RdpClient
         if (type != 0x02 || (value & (ProtocolSsl | ProtocolHybrid | ProtocolHybridEx)) == 0)
         {
             throw new RdpException("The RDP server and Remote found no common way to secure the connection.");
+        }
+
+        // The server may only choose among what was offered; a protocol that was not offered is a server that breaks the standard.
+        if ((value & ~wanted) != 0)
+        {
+            throw new RdpException("The RDP server chose a way to secure the connection that Remote did not offer.");
         }
 
         _selectedProtocol = value;
@@ -478,7 +493,7 @@ public sealed partial class RdpClient
     private void SendClientInfo()
     {
         var (domain, user) = Account();
-        var password = _options.Password;
+        var password = _passwordWithheld ? "" : _options.Password;
         const uint Mouse = 0x1, DisableCtrlAltDel = 0x2, AutoLogon = 0x8, Unicode = 0x10, MaximizeShell = 0x20, LogonNotify = 0x40;
         const uint EnableWindowsKey = 0x100, LogonErrors = 0x10000, MouseHasWheel = 0x20000, NoAudioPlayback = 0x80000;
         var flags = Mouse | DisableCtrlAltDel | Unicode | MaximizeShell | LogonNotify | EnableWindowsKey | LogonErrors | MouseHasWheel;

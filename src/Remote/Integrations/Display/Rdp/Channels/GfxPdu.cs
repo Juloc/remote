@@ -114,6 +114,14 @@ internal static class GfxPdu
                     return false;
                 }
 
+                // The segments cannot hold more than the message has left once their size fields and bulk bytes (5 each) are taken out.
+                // A claim above that is refused before the array is made: eight bytes on the wire must not cost 16 MB.
+                if (total > reader.Remaining - 5L * count)
+                {
+                    problem = "a multipart container that claims more than the message carries";
+                    return false;
+                }
+
                 var result = new byte[total];
                 var filled = 0;
                 for (var i = 0; i < count; i++)
