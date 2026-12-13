@@ -62,7 +62,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Agent | Health, windows, activate, minimize, close, apps, launch, mode | AgentEndpoints.cs | same (decision 15) | |
 | Agent | Install command of the host agent in a new terminal; host actions | w/hostactions.js | not Remote's (JulOS hosts page) | |
 | Other | Keep and resume a session with a token | w/resume.js | same | |
-| Other | Take a kept session back after reload or from another device | w/kept.js | partly (server only, no page) | W4 |
+| Other | Take a kept session back after reload or from another device | w/kept.js | built: `kept-take.js`, the page asks "take back" or "start new" before it opens a session (one watched elsewhere needs the yes) | W4 |
 | Other | Type a password from a password manager | w/app.js | same (vault) | |
 
 Counts on 13 Dec: 48 same, 13 partly, 19 missing, 9 left out, plus a few that belong to JulOS or base.

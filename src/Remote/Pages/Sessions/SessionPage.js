@@ -41,7 +41,8 @@ import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { watchKeyLock } from './kb-lock.js';
-import { openExtra } from './extra-session.js';
+import { openExtra, isExtra } from './extra-session.js';
+import { offerKept, minutesSince } from './kept-take.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
@@ -69,7 +70,7 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
-  let clipText = '', reconnecting = false, reconnectedAt = 0;
+  let keptAsked = false, clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
   const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   let cursor = { ibeam: false }, stopWatch = null;
@@ -383,6 +384,12 @@ function RemoteSession(rootEl) {
     clearTimeout(retryTimer);
     fatal = false; intentional = false;
     if (!(await StreamClient.supported())) return frame.message(t('app.errNoDecoder'), [back()]);
+    if (!keptAsked && !everConnected && !resume.usable() && !isExtra(location.search)) {      // a kept session of this person: take it back or start new (kept-take.js)
+      keptAsked = true;
+      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
+        ask: (c) => new Promise((res) => frame.message(t(c.watched ? 'rs.js.kept_watched' : 'rs.js.kept_text', { device: c.item.device || '?', n: minutesSince(c.item.since, Date.now()) }), [{ label: t('rs.js.kept_take'), primary: true, run: () => { frame.message(t('app.connecting'), [], true); res('take'); } }, { label: t('rs.js.kept_new'), run: () => res('new') }])) });
+      if (gen !== generation || r === 'taken') return;
+    }
     if (spec.ask && login.password === undefined && !resume.usable()) return askLogin('');
     frame.message(t('app.connecting'), [], true);
     let ticket = null, query;
