@@ -21,6 +21,9 @@ public sealed partial class RdpClient
     private uint _selectedProtocol;
     private bool _certificateRefused;
     private bool _certificateDeclined;
+    // Credentials were offered for the sign-in before the session, the server chose plain TLS and its certificate is no known one:
+    // the password is not sent in the Client Info (the server shows its own sign-in).
+    private bool _passwordWithheld;
     private string? _presentedFingerprint;
     private ushort _userChannel;
     private ushort _ioChannel = DefaultIoChannel;
@@ -105,6 +108,11 @@ public sealed partial class RdpClient
         if ((_selectedProtocol & (ProtocolHybrid | ProtocolHybridEx)) != 0)
         {
             await SignInBeforeSessionAsync(ssl, cancellationToken);
+        }
+        else if (HasCredentials && _options.CertificateWasKnown?.Invoke() != true)
+        {
+            _passwordWithheld = true;
+            _log?.Invoke("the server chose plain TLS and its certificate is new: the password is not sent");
         }
     }
 
@@ -478,7 +486,7 @@ public sealed partial class RdpClient
     private void SendClientInfo()
     {
         var (domain, user) = Account();
-        var password = _options.Password;
+        var password = _passwordWithheld ? "" : _options.Password;
         const uint Mouse = 0x1, DisableCtrlAltDel = 0x2, AutoLogon = 0x8, Unicode = 0x10, MaximizeShell = 0x20, LogonNotify = 0x40;
         const uint EnableWindowsKey = 0x100, LogonErrors = 0x10000, MouseHasWheel = 0x20000, NoAudioPlayback = 0x80000;
         var flags = Mouse | DisableCtrlAltDel | Unicode | MaximizeShell | LogonNotify | EnableWindowsKey | LogonErrors | MouseHasWheel;
