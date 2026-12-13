@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Base.Web.Net;
 using Base.Web.Settings;
 using Remote.Sessions;
 using Remote.Vault;
@@ -16,10 +17,11 @@ namespace Remote.Settings;
 [Page("/settings/remote", BasePermissions.Settings, MaxBody = 8192)]
 public sealed class RemoteSettingsPage(ReadInstallationSettings read, SaveInstallationSettings save, SettingRules rules, VaultAddress vault) : Page
 {
-    private static readonly SettingsSection[] Sections = [new("rs.set.sessions", SessionSettingRules.Fields), new("rs.set.vault", VaultSettingRules.Fields)];
+    private static readonly SettingsSection[] Sections = [new("rs.set.sessions", SessionSettingRules.Fields), new("rs.set.network", SessionSettingRules.NetworkFields), new("rs.set.vault", VaultSettingRules.Fields)];
     private static readonly IReadOnlyList<SettingField> AllFields = [.. Sections.SelectMany(section => section.Fields)];
 
     private IReadOnlyDictionary<string, string> _stored = new Dictionary<string, string>();
+    private string _wrongNetworks = "";        // the entries of the network list that are no network, named beside the field (FORM-02)
 
     public override async ValueTask Load(PageContext c)
     {
@@ -31,7 +33,7 @@ public sealed class RemoteSettingsPage(ReadInstallationSettings read, SaveInstal
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var (input, error) = SettingsGroup.Read(form, AllFields, rules, SettingScope.Instance);
-        if (error is not null) return PageResult.From(NamedAddressError(error));
+        if (error is not null) return PageResult.From(NamedAddressError(NamedNetworkError(error, form)));
         var result = await c.Run(save, input!);
         if (!result.Ok) return PageResult.From(result.Error!);
         // the content policy holds the vault's origin in memory: tell it what was stored (the rule's normal form), so the change holds from the next page
@@ -46,9 +48,26 @@ public sealed class RemoteSettingsPage(ReadInstallationSettings read, SaveInstal
             ? error with { Fields = new Dictionary<string, string>(fields) { [VaultSettingRules.Address] = VaultSettingRules.WrongAddress } }
             : error;
 
+    /// <summary>A wrong network list stands at its field with its own words, and every entry that is no network is named (<see cref="Define"/> shows them); the base's parser says which.</summary>
+    private Error NamedNetworkError(Error error, FormData form)
+    {
+        if (error.Fields is not { } fields || !fields.ContainsKey(SessionSettingRules.OwnNetworks)) return error;
+        var parsed = Outbound.ParseNetworks(string.Join('\n', form.Get(SessionSettingRules.OwnNetworks).Split('\n').Select(line => line.Trim())));
+        if (parsed.Ok) return error;
+        _wrongNetworks = string.Join(", ", parsed.Error!.Fields?.Keys ?? []);
+        return error with { Fields = new Dictionary<string, string>(fields) { [SessionSettingRules.OwnNetworks] = SessionSettingRules.WrongOwnNetworks } };
+    }
+
     public override void Define(PageBody page)
     {
         page.Title("rs.set.title").Sub("rs.set.sub").Back("/settings").Layout("narrow stack");
+        if (_wrongNetworks.Length > 0) page.Add(new Notice("danger", new NamedEntries("rs.set.own_wrong", _wrongNetworks)));
         page.Add(new SettingsForm(Sections, _stored, Form, "/settings/remote") { Save = true });
     }
+}
+
+/// <summary>A sentence with the entries a person typed (data, written as text and never as markup, SEC-05).</summary>
+internal sealed class NamedEntries(string key, string entries) : IComponent
+{
+    public void Write(ref Html h) => h.T(key, "entries", entries);
 }

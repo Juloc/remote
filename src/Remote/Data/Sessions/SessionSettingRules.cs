@@ -1,3 +1,4 @@
+using Base.Web.Net;
 using Base.Web.Settings;
 using Remote.Integrations.Display;
 
@@ -24,6 +25,12 @@ public static class SessionSettingRules
     /// <summary>Whether a file may be put on the host of a terminal session (a pasted or dropped file, SFTP on the login of the session). Off until the administrator turns it on.</summary>
     public const string TerminalUpload = "remote.terminal_upload";
 
+    /// <summary>Networks that connections may reach although they lie in the server's own networks (decision 24): one network or address per line (<c>192.0.2.0/24</c>), checked by the base's <c>Outbound.ParseNetworks</c>. Empty: none.</summary>
+    public const string OwnNetworks = "remote.own_networks";
+
+    /// <summary>The code a wrong list stands under at its field (<c>form.error.own_networks</c>); the wrong entries are named beside it by the page.</summary>
+    public const string WrongOwnNetworks = "own_networks";
+
     public const int DefaultKeepSeconds = 300, DefaultMaxSessions = 8;
 
     public static IReadOnlyList<SettingRule> All { get; } =
@@ -33,6 +40,7 @@ public static class SessionSettingRules
         SettingRule.Bool(RdpGfx, SettingScope.Instance),
         SettingRule.Text(DriveRoot, SettingScope.Instance, 200),
         SettingRule.Bool(TerminalUpload, SettingScope.Instance),
+        SettingRule.TextList(OwnNetworks, SettingScope.Instance, 50, 100, line => Outbound.ParseNetworks(line).Ok),
     ];
 
     /// <summary>The fields of the settings card, in the order shown.</summary>
@@ -44,4 +52,7 @@ public static class SessionSettingRules
         SettingField.Text(DriveRoot, "rs.set.drive", 200, "", "rs.set.drive_hint"),
         SettingField.Switch(TerminalUpload, "rs.set.upload", false, "rs.set.upload_hint"),
     ];
+
+    /// <summary>The network card: what a connection may reach although the server itself sits there.</summary>
+    public static IReadOnlyList<SettingField> NetworkFields { get; } = [SettingField.List(OwnNetworks, "rs.set.own", 50, 100, "rs.set.own_hint")];
 }

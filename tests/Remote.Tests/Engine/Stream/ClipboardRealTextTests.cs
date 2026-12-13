@@ -111,7 +111,7 @@ public sealed class ClipboardRealTextTests
         var host = Environment.GetEnvironmentVariable("REMOTE_TEST_RDP_HOST");
         Assert.SkipWhen(host is null, "REMOTE_TEST_RDP_HOST nicht gesetzt (deploy/dev/test-display.sh benutzen)");
         Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
-        var stream = new ScreenStream(new RdpOptions { Host = host!, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 640 });
+        var stream = new ScreenStream(new RdpOptions { Network = TestNetwork.Loose, Host = host!, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 640 });
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var run = stream.RunAsync(cts.Token);
         var probe = new Probe(host!);

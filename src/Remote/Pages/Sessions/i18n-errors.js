@@ -23,6 +23,8 @@ export const SERVER_TEXTS = {
   "Anmeldung am Ziel abgelehnt. Bitte Benutzername und Passwort prüfen.": "err.logonRefused",
   "Das Ziel antwortet nicht (Zeitüberschreitung).": "err.targetTimeout",
   "Das Ziel ist nicht erreichbar.": "err.targetUnreachable",
+  "Diese Adresse gehört zum Server selbst oder zu seinen eigenen Netzen. Ein Administrator kann sie in den Einstellungen erlauben.": "err.ownNetwork",
+  "Diese Adresse ist für Verbindungen nicht erlaubt.": "err.addressNotAllowed",
   "Die Verbindung zum Ziel ist fehlgeschlagen.": "err.connectFailed",
   "Host-Schlüssel nicht vertraut.": "err.hostKeyNotTrusted",
   "Zeitüberschreitung beim Verbinden.": "err.connectTimeout",

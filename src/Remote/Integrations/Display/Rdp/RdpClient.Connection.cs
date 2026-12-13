@@ -50,20 +50,9 @@ public sealed partial class RdpClient
 
     private async Task OpenTransportAsync(CancellationToken cancellationToken)
     {
-        var tcp = new TcpClient { NoDelay = true };
-        _tcp = tcp;
-        using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
-        {
-            connecting.CancelAfter(_options.ConnectTimeout);
-            await tcp.ConnectAsync(_options.Host, _options.Port, connecting.Token);
-        }
-
-        if (tcp.Client.LocalEndPoint is IPEndPoint local)
-        {
-            _localAddress = local.Address;
-        }
-
-        var network = tcp.GetStream();
+        // The one door to the target (SEC-09, decision 24): the base's guard looks the name up, judges every address and connects to a checked one; a refusal throws before any byte is sent.
+        var network = await Base.Web.Net.Outbound.ConnectAsync(_options.Host, _options.Port, _options.Network, cancellationToken);
+        _network = network;
         await NegotiateAsync(network, cancellationToken);
 
         var ssl = new SslStream(network, false, (_, certificate, _, errors) =>
@@ -118,7 +107,7 @@ public sealed partial class RdpClient
     }
 
     // The X.224 connection request with what this client can do, and the server's choice.
-    private async Task NegotiateAsync(NetworkStream network, CancellationToken cancellationToken)
+    private async Task NegotiateAsync(Stream network, CancellationToken cancellationToken)
     {
         // Without a user name and password there is nothing to sign in with beforehand: ask for TLS alone, and
         // the server shows its own sign-in screen - unless it insists (see the failure code below).

@@ -37,6 +37,9 @@ public sealed class RdpOptions
     // is the one the person meant, and whoever answered could have talked the client out of the safer sign-in.
     public Func<bool>? CertificateWasKnown { get; init; }
 
+    // What the connection may reach (SEC-09, decision 24): by default the LAN but never the server itself or its own networks. The session planner sets the rules of the settings; a test that connects to its own machine sets them on purpose.
+    public Base.Web.Net.OutboundRules Network { get; init; } = Remote.Integrations.RemoteOutbound.Strict;
+
     public string ClientName { get; init; } = "Remote";
 
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);

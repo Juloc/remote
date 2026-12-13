@@ -131,7 +131,7 @@ public sealed class CertificateTrustTests
 
     private static async Task<(string? Presented, RdpException? Failure)> ConnectAsync(string host, CertificateTrust trust, string password = "ubuntu")
     {
-        var options = new RdpOptions { Host = host, UserName = "ubuntu", Password = password, Width = 800, Height = 600, CertificateCheck = trust.Check };
+        var options = new RdpOptions { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = password, Width = 800, Height = 600, CertificateCheck = trust.Check };
         await using var stream = new ScreenStream(options, trust: trust);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var run = stream.RunAsync(cts.Token);
