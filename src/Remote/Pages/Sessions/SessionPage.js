@@ -38,6 +38,7 @@ import { createSender } from './remote-send.js';
 import { filesFromTransfer } from './clip-send.js';
 import { coverPage } from './cover.js';
 import { followLayout } from './layout-follow.js';
+import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
@@ -64,6 +65,7 @@ function RemoteSession(rootEl) {
   let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false;
   let login = { password: undefined, username: undefined, domain: undefined };
+  const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   let clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
@@ -394,7 +396,7 @@ function RemoteSession(rootEl) {
         return frame.message(got.message, [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
       }
       ticket = got.data.ticket; query = 'ticket=' + encodeURIComponent(ticket);
-      login.password = undefined;      // spent: the ticket holds it on the server now (the next retry asks again, or the connection's own is used)
+      login = spentLogin.spend(login);      // spent: the ticket holds it on the server now (the next retry asks again, or the connection's own is used); kept for a certificate question
     }
     open(query, ticket ? '' : 'resumed');
   }
@@ -424,7 +426,7 @@ function RemoteSession(rootEl) {
     c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
@@ -439,6 +441,8 @@ function RemoteSession(rootEl) {
     if (client !== c) return;
     const code = err && err.code;
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
+    if (code === 800 || code === 801) login = spentLogin.restore(login);         // "Trust" makes a new ticket: the person does not type the password again
+    else spentLogin.clear();
     if (code === 800) { fatal = true; return certWarning(err); }
     if (code === 801) { fatal = true; return certAsk(err); }
     if (isLoginError(code)) return askLogin(err.message, code);
@@ -454,7 +458,7 @@ function RemoteSession(rootEl) {
     trustWarning(frame, {
       title: t('app.certTitle'), text: t('app.certText'), before: err.previous, now: err.fingerprint, hint: t('app.certHint'), trustLabel: t('app.certTrust'),
       onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
-      onCancel: () => end(t('app.certCancelled')),
+      onCancel: () => { spentLogin.clear(); login.password = undefined; end(t('app.certCancelled')); },
     });
   }
   // Decision 29: a first-use certificate on a target that does not sign in before the session: nothing was sent; "Trust and sign in" connects again with this fingerprint accepted.
@@ -462,7 +466,7 @@ function RemoteSession(rootEl) {
     trustWarning(frame, {
       title: t('app.certNewTitle'), text: t('app.certNewText'), before: '', now: err.fingerprint, hint: t('app.certNewHint'), trustLabel: t('app.certNewTrust'),
       onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
-      onCancel: () => end(t('app.certNewCancelled')),
+      onCancel: () => { spentLogin.clear(); login.password = undefined; end(t('app.certNewCancelled')); },
     });
   }
   function askLogin(text, code) {

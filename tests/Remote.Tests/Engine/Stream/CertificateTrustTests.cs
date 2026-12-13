@@ -95,6 +95,14 @@ public sealed class CertificateTrustTests
     }
 
     [Fact]
+    public void The_log_says_remembered_for_a_first_use_and_replaced_only_for_a_changed_certificate()
+    {
+        Assert.Equal("gemerkt", CertificateTrust.Describe(CertificateDecision.FirstUse));
+        Assert.Equal("gemerkt", CertificateTrust.Describe(CertificateDecision.TrustedFirstUse));
+        Assert.StartsWith("ersetzt", CertificateTrust.Describe(CertificateDecision.AcceptedChange));
+    }
+
+    [Fact]
     public void The_trust_question_carries_the_fingerprint_and_the_error_code_801()
     {
         var message = ScreenProtocol.CertificateUnknown(B);
