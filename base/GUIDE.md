@@ -562,21 +562,23 @@ public sealed class OpenWidget(ReadCounts counts) : Widget
 
 The widget page has no shell, a transparent background and one box of the exact tile size (`wg-page`): use the kit's parts (`RowList` with `ListVariant.Dense`, `Meter`, `Spark`, `d-big` for a big number), keep a part's height inside the box, and give it no scroll. The text is the person's language through `Texts` as on every page. Your own desk (an app with `Desk`) lists its widgets with `WidgetCatalog.Own(options, c)`; a hub reads another app's with `WidgetCatalog.FromAbout(appId, appName, origin, about.widgets, language)` and passes both lists as `DeskFrame.WidgetCatalog` (the origin of the other app must be in `Frames`, else the tile is a link). The desk page also passes `WidgetsOpen = c.Query("widgets") == "1"` for the picker, and posts go to `ChangeDesk` as for the other changes of the desk.
 
-## Sub-items of an app in the desk's dock (decision 475, SEC-05)
+## Windows of an app in the desk's taskbar (decisions 475, 500, 501, SEC-05)
 
-An app that shows a list of its own (for Remote: the windows of the remote machine) can show them as pills in the dock of the hub's desk, next to its icon. The desk only draws and passes clicks back; what the items mean stays the app's. Three steps:
+An app that runs in a window of the hub's desk can ask the desk for another window of its own (for Remote: one per session) and set the title of its window. The desk shows them grouped under the app's icon in the taskbar, with the list of their titles. Three steps:
 
-1. Declare it once: `Dock = true` in `BaseAppOptions` (it needs `Embeddable = true`; the start stops otherwise). The manifest then says `"base_dock": true`, the desk reads it like `base_symbol` (strict: the boolean `true` only, cached 6 hours), and only then listens to this app's window. An app that does not declare it is never heard.
-2. Send the list from the page's script. The page loads `dock.js` itself (first of the modules) and names the desk's origin, taken from the hub the app is connected to, in `<meta name="base-desk">`; nothing is sent when the page is not framed.
+1. Declare it once: `Dock = true` in `BaseAppOptions` (it needs `Embeddable = true`; the start stops otherwise). The page then loads `dock.js` itself and names the desk's origin, taken from the hub the app is connected to, in `<meta name="base-desk">`; nothing is sent when the page is not framed.
+2. Ask from the page's script:
 
 ```js
-baseDock.set([{ id: 'w1', title: 'Terminal', active: true, count: 2 }, { id: 'w2', title: 'Editor', active: false }]);   // replaces the pills; [] removes them
-const stop = baseDock.onPick((id) => activate(id));      // a click on a pill; the desk has brought the window to the front already
+baseDesk.open('/sessions/7', 'Session 7');   // another window of THIS app at that address (relative, or absolute at this origin)
+baseDesk.title('Session 7 · build');          // the title of this window; '' gives the app's name again
 ```
 
-3. The shape is fixed: at most 50 items; `id` 1 to 64 of `A-Za-z0-9_.:-`, unique; `title` text (cut to 80 characters); `active` a boolean; `count` an integer 0 to 99 (optional); `icon` (optional) a `data:image/png;base64,...` of at most 16 KB, else the item shows a letter. One bad item drops the whole message (a half list would lie). Send the full list again after every change; the desk replaces what it shows, removes it when the window closes and asks again (`base.dock.hello`, answered by `dock.js`) after every load of the frame.
+3. The shape is fixed: `url` is an address of the app's own origin (anything else is not sent, and the desk drops it again), `title` is text of at most 120 characters. A window that shows the same address already is brought to the front instead of a second one.
 
-How it stays safe: the desk takes a message only from the iframe it made for that app, from exactly that app's origin, and only if the app opted in; it draws with `textContent` and sets the one image by property, never markup; a click goes to that frame alone with its exact origin as target, never `"*"`. `dock.js` posts to `window.parent` with the desk's origin as target and hears only that parent. The phone's desk shows nothing of this at first. The window of an app is marked by the desk once its manifest has been read (the first page after the app starts may come without; the next one has it).
+How it stays safe: the desk takes a message only from the iframe it made for that window, from exactly that window's origin (`DeskOpenFilter.js`, a pure function tested in node), and only for an address of that origin; it draws titles with `textContent`, never markup; it never answers (no message goes back). The pills of decision 475 are gone: `baseDock.set` and `baseDock.onPick` remain as calls that do nothing, and `base.dock` messages are ignored (breaking for an app that showed pills).
+
+**An app's own places as windows (decisions 502 and 503).** An app with a desk sets `DeskOptions.OwnPlaces = true` and gives the desk page `Places = <the app's own entry>`. Its pages (not the desk, a workspace, a door or a never-framed page) are then framed by their own origin only, a link to one of them inside the desk opens a window, and a visit from the address bar leads to the desk with that window open (`/?open=/hosts`; `?nodesk=1` keeps a visit on its page). The desk page never opens inside a window.
 
 ## An app that is itself a hub or a sign-in centre (decision 400)
 
@@ -782,3 +784,21 @@ page.Add(new ActionBar(null, null,
 A bar without `Pill` is as before: on a phone folded into the pill of the places ("+" and "..."). For a list with check boxes: `SelectionForm = "bulk-items"` (the id of the form the boxes belong to) and `SelectionActions = [new Button("common.delete", ButtonKind.QuietDanger) { FormId = "bulk-items", Name = "action", Value = "delete" }]`; with script the pill turns into "N selected, actions, clear" while a box is ticked, without script the pill stays and the form keeps its own bulk buttons.
 
 **Tags.** `new Badge("state.open", "wait")` has its icon by itself (`ok` check-circle, `warn` alert, `danger` x-circle, `wait` clock, `no` pause, `info` info); a badge without a kind is a label and has none. `IconName` names another, `IconName = ""` takes it away. A column of tags is even with `Fixed = true` (or `Badge.Write(ref h, key, kind, fixedWidth: true)` in a cell); `StateTag` has `Fixed` too. **Tabs** (`Tabs`) are links in a pill track, the active tab raised; no script.
+
+## The patterns of the family sheet: dialog over the page, undo, confirm, details (decisions 483 to 490)
+
+**A dialog over the page (decision 483, P3).** A link whose address is a dialog page (a `DialogCard`) is marked `Dialog = true` (`LinkButton`, `MenuItem.Link(..., dialog: true)`; the choosing of rows: `TableSelection { Dialog = true }`). With script (`DialogHost.js`) a click fetches that address (this origin only, `DialogUrl.js`), takes the card out of the answer and shows it as a modal `<dialog>` over the page; the form posts by fetch; on success the page underneath loads again in place (and the toast of the redirect shows there), or, when that page is gone (the entry was deleted on its own page), the person goes where the redirect says; a card that comes back (a mistake in a field) replaces the dialog. Without script the same address is a page of the shell. A dialog opened by its address posts the same way and replaces its history entry, so Back never returns to a saved form. The page that answers a post needs nothing: `PageResult.Redirect(...)` as before.
+
+**The bin and Undo (decision 484, P4).** A table that has a bin has `user_id` and `deleted_at timestamptz` and every read says `deleted_at is null`; `Bin.DeleteAsync`/`RestoreAsync`/`PurgeAsync` do the three steps (the table name is the app's, checked), `services.AddBinPurge("my_table")` runs the purge hourly. A step that can be undone is posted at once; the page answers `PageResult.Redirect(next, "hint.item_trashed", action: new HintAction("/items/{id}/undo", "common.undo", Post: true))`, and the undo page calls `Bin.RestoreAsync` (404 for another person's row and for one older than 30 days). The toast waits while a pointer or a key is on it and goes after about 8 seconds. Texts say what happened ("Entry deleted"), never just "Saved".
+
+**Asking before what cannot be undone (decision 485).** `Confirm` and `ConfirmDialog` are the small dialog; `Confirm.TitleValues` names the thing in the title ("Delete {n} entries for good?"), the button names the action (`common.delete_for_good`). A bulk form marked `TableSelection { Dialog = true }` shows it over the list.
+
+**Details on their own page (decision 486, UI-22).** A table without `Panel` follows a row's link: the item's page shows the facts and, in one row (`.actions-row`), its actions with Delete at the right. `SidePanel` is for lists a person switches through often.
+
+**The person menu (decision 487, UI-14).** The foot of the side menu holds the settings place and a person button that opens `#foot-menu` (a popover): Account, Look, Sign out.
+
+**Settings inside the app's menu (decision 488, UI-12).** An app's `/settings` page writes `new SettingsAreas()` (the areas as sections, personal first, then Administration); a place can stand under another one (`Place.Parent`); a page under the settings gets the way back to `/settings` from the frame; `new ActionBar(...) { Pill = true, ShowOnChangeOf = "form-id" }` shows Save and Cancel only after a change.
+
+**Page actions in the head on a computer (decision 489).** `new ActionBar(...) { Pill = true, InHeadWide = true }`: on a computer its own actions are written in the page head at the right of the title and the bar floats only while rows are chosen; on a phone the pill and its round button stay.
+
+**The foot of a dialog (decision 490).** Delete as a danger button in the first group of the foot, Cancel and the main button in the second: one row on every width.
