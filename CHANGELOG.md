@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: files of an SSH connection: the menu has "Files on the computer", a panel that lists a folder over SFTP (up, down), downloads a file (with Range, so a browser can resume) and a folder as a ZIP that is streamed while it is read; nothing is stored on this server and nothing is written on the target. Only your own connection and only the host key saved for it (open the terminal once first); a path is relative to what SFTP shows. Every download is written to the audit log with its direction, the connection, the number of files and the bytes, never a name or content.
 - Added: tabs and split panes in the terminal: several shells of the same connection in one page (new tab, close, switch; Ctrl+Shift+T, Ctrl+Tab and the other keys of the terminal work; the View menu has New tab, Split right, Split down, Close pane). Every pane is its own shell with its own ticket, socket and tmux session, and counts against the sessions-per-person setting. A phone has tabs in a compact row and no splits.
 - Added: a terminal that runs in tmux ("keeps running") attaches itself again after the connection drops, with a short notice in the top band and up to five tries with growing pauses; then the Reconnect button shows. A connection that asks for its login each time is not reattached silently.
 - Added: the terminal menu has Copy and Paste as rows (View menu on a computer, the sheet on a phone); Copy is greyed without a selection.

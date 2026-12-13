@@ -3,7 +3,7 @@
  * the same bottom band, the same key rows. The picture's own parts (frame rate, display zoom, sound, the Windows menu) do not exist for a terminal; the machine's windows and the load bars exist for both,
  * but only when the connection has a machine with an agent. Here too: the rows of the PC band's menus and of the phone sheet, the zoom presets, the volume and the touch-mode row.
  * ===================================================================== */
-export const MAX_MENU_ROWS = 14;
+export const MAX_MENU_ROWS = 15;
 
 /** { kind: 'rdp' | 'vnc' | 'ssh', machine: the connection has a machine of JulOS } -> the parts of the frame. */
 export function bandParts({ kind, machine = false }) {
@@ -21,7 +21,7 @@ export function bandParts({ kind, machine = false }) {
 
 /** The rows of the terminal's phone sheet, in order: Copy, Paste, Reconnect, Full screen, Font size -, +, reset, Search, Open address, Password from the vault (only with a vault), Disconnect. */
 export function terminalMenuKeys({ vault = false, fullscreen = true } = {}) {
-  return ['copy', 'paste', 'newTab', 'closeTab', 'reconnect', ...(fullscreen ? ['fullscreen'] : []), 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', ...(vault ? ['vault'] : []), 'disconnect'];
+  return ['copy', 'paste', 'newTab', 'closeTab', 'files', 'reconnect', ...(fullscreen ? ['fullscreen'] : []), 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', ...(vault ? ['vault'] : []), 'disconnect'];
 }
 
 /* ---------- decision 22: the top band of a computer (as in JulOS 0.37), the sheet of a phone ---------- */

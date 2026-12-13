@@ -24,6 +24,7 @@ import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { Reattach } from './reattach.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
+import { createFilesPanel } from './files-panel.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
 
 const root = document.querySelector('.rs-session');
@@ -163,6 +164,11 @@ function TerminalSession(rootEl) {
   followLayout(layoutQuery, relayout);
 
   const uploader = createUploader({ get view() { return view; }, say: note });
+
+  /* the file panel: browse the computer over SFTP and download (a sheet like the clipboard's) */
+  const filesSheet = createSheet(frame, { title: t('rs.js.files_open'), cls: 'sheet-files', persist: true });
+  const filesPanel = createFilesPanel({ sheet: filesSheet, connId: spec.id, say: note });
+  layoutApi.files = () => filesPanel.toggle();
 
   /* ---------- tabs and panes (docs/PARITY-0.37.md, term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);

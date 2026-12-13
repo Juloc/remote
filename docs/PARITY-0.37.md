@@ -53,7 +53,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Files | Clipboard diagnostics | w/clipdiag.js | built: `clipdiag.js`, `diag-sheet.js`; shorter than 0.37 | W4 |
 | Files | Terminal upload with second-factor approval | w/term-upload.js | partly (admin switch, no step-up) | W3 |
 | Files | Audit log of transfers | FileAuditStore.cs | missing | W3 |
-| Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | missing | W5 |
+| Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | built | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | built (phone menu row and indicator) | W4 |
 | Sound | Sound and microphone diagnostics | w/audiodiag.js | built: `audioLines` in `audiodiag.js`, `diag-sheet.js` | W4 |

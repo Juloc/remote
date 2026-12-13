@@ -16,8 +16,8 @@ test('taskbar and load bars only with a machine, for a terminal too', () => {
   assert.equal(bandParts({ kind: 'rdp', machine: false }).load, false);
 });
 test('the terminal menu: the named rows in order, at most 8', () => {
-  assert.deepEqual(terminalMenuKeys({ vault: true }), ['copy', 'paste', 'newTab', 'closeTab', 'reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
-  assert.deepEqual(terminalMenuKeys({ vault: false, fullscreen: false }), ['copy', 'paste', 'newTab', 'closeTab', 'reconnect', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'disconnect']);
+  assert.deepEqual(terminalMenuKeys({ vault: true }), ['copy', 'paste', 'newTab', 'closeTab', 'files', 'reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
+  assert.deepEqual(terminalMenuKeys({ vault: false, fullscreen: false }), ['copy', 'paste', 'newTab', 'closeTab', 'files', 'reconnect', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'disconnect']);
   assert.ok(terminalMenuKeys({ vault: true }).length <= MAX_MENU_ROWS);
 });
 test('the info line of a terminal is the latency only, with no fps', () => {
@@ -49,7 +49,7 @@ test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the
 test('the phone sheet: the rows in order by kind, no sections', () => {
   assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'sound', 'volume', 'mic', 'performance', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'diagAudio', 'diagClip', 'vault', 'disconnect']);
   assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'extra', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'diagAudio', 'diagClip', 'disconnect']);
-  assert.deepEqual(phoneSheetKeys({ kind: 'ssh', vault: true }), ['copy', 'paste', 'newTab', 'closeTab', 'reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
+  assert.deepEqual(phoneSheetKeys({ kind: 'ssh', vault: true }), ['copy', 'paste', 'newTab', 'closeTab', 'files', 'reconnect', 'fullscreen', 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', 'vault', 'disconnect']);
 });
 test('volume to gain: percent of the list is 0 to 1, a bad value is full; the nearest entry; kept on the device', () => {
   assert.deepEqual([100, 75, 50, 25, 0].map(volumeToGain), [1, 0.75, 0.5, 0.25, 0]);

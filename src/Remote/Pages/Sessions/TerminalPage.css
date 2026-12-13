@@ -369,3 +369,15 @@
 .term-tab-x { opacity: .6; padding: 0 2px; }
 .term-tab-x:hover { opacity: 1; }
 .rs-phone .term-tab { min-height: 44px; padding: 0 14px; }
+
+/* The file panel (files-panel.js): a sheet with the path, the folder as ZIP, and rows for the entries. */
+.sheet-files { width: min(520px, 94vw); max-height: min(70vh, 560px); }
+.fp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; }
+.fp-path { font-family: ui-monospace, monospace; font-size: .8125rem; overflow-wrap: anywhere; }
+.fp-list { display: flex; flex-direction: column; overflow-y: auto; max-height: 52vh; }
+.fp-row { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.fp-name { flex: 1 1 auto; min-width: 0; justify-content: flex-start; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-size, .fp-date { flex: 0 0 auto; font-size: .75rem; opacity: .7; }
+.fp-date { display: none; }
+.fp-note { padding: 12px 4px; opacity: .8; }
+@media (min-width: 600px) { .fp-date { display: inline; } }
