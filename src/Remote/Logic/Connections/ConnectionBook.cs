@@ -9,13 +9,16 @@ namespace Remote.Connections;
 /// so two devices that change the same connection never overwrite each other (a conflict is an error with a text). No transaction: the vault is the one store, and one entry is one call. Secrets stay inside the entry and the
 /// <see cref="StoredConnection"/>; every result for a page is a <see cref="Connection"/> that only says whether a secret is stored.
 /// </summary>
-public sealed class ConnectionBook(IJulOsDoors doors)
+public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = null)
 {
     /// <summary>How many entries are read at the same time when the list is made (the vault gives the keys; every value is one call).</summary>
     public const int ReadParallel = 6;
 
     /// <summary>How often a change of the trust (a host key, a certificate) tries again after another change came in between.</summary>
     public const int TrustTries = 3;
+
+    /// <summary>The "version" of a quick connection (it has none in the vault): a write of it goes to the server's memory, never to the vault.</summary>
+    public const long QuickVersion = -1;
 
     // ---- reads ----
 
@@ -41,7 +44,8 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
         var rows = read.Where(r => r.Value is not null)
             .Select(r => Row(r.Value!, r.Entry.Version, r.Entry.Updated, byHost))
-            .OrderBy(r => r.Connection.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Connection.Id).ToList();
+            .ToList();
+        rows = [.. ConnectionOrder.Sort(rows)];
         var withConnection = rows.Select(r => r.Connection.HostId).OfType<Guid>().ToHashSet();
         var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
         return new ConnectionList(rows, machines, read.Count(r => r.Value is null && !r.Gone), hosts.Ok);
@@ -64,7 +68,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             var hosts = await doors.ListHostsAsync(access, ct);
             if (hosts.Ok) host = hosts.Value!.FirstOrDefault(h => h.Id == hostId);
         }
-        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null);
+        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null, Quick: version == QuickVersion);
     }
 
     /// <summary>The machine (host id) of one of the person's own connections, read from the connection only: no list of machines is asked (the agent door polls every 2 s).</summary>
@@ -91,8 +95,17 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         return hosts.Value!.FirstOrDefault(h => h.Id == hostId)?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : Error.Conflict("session.no_address", "This machine has no host name.");
     }
 
-    private async ValueTask<Result<(StoredConnection Stored, long Version, DateTimeOffset Updated)>> GetAsync(JulOsAccess access, Guid id, CancellationToken ct)
+    /// <summary>Keeps a quick connection (a target and a login typed to connect once) in the server's memory for the person, under a new id; nothing goes to the vault.</summary>
+    public Result<Guid> AddQuick(JulOsAccess access, StoredConnection stored)
     {
+        if (quick is null) return Error.Conflict("connections.quick_off", "Quick connect is not available.");
+        return quick.Add(access.Sub, stored with { Connection = stored.Connection with { Id = Ids.New(), HasPassword = stored.Secret.Password.Length > 0, HasKey = stored.Secret.PrivateKey.Length > 0 } });
+    }
+
+    /// <summary>One connection of the person: a quick one from the server's memory (version <see cref="QuickVersion"/>) or else the vault entry. <paramref name="vaultOnly"/>: the vault entry only (a change or a delete never touches a quick connection).</summary>
+    private async ValueTask<Result<(StoredConnection Stored, long Version, DateTimeOffset Updated)>> GetAsync(JulOsAccess access, Guid id, CancellationToken ct, bool vaultOnly = false)
+    {
+        if (!vaultOnly && quick?.Get(access.Sub, id) is { } q) return (q.Stored, QuickVersion, q.Made);
         var got = await doors.GetEntryAsync(access, ConnectionJson.KeyOf(id), ct);
         if (!got.Ok) return DoorErrors.Of(got);
         var stored = ConnectionJson.Read(id, got.Value!.Value);
@@ -119,7 +132,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             return put.Ok ? new SavedConnection(made, put.Value) : DoorErrors.Of(put);
         }
 
-        var got = await GetAsync(access, id, ct);
+        var got = await GetAsync(access, id, ct, vaultOnly: true);
         if (!got.Ok) return got.Error!;
         var (before, version, _) = got.Value;
         if (version != input.Version) return DoorErrors.Of(DoorFailure.Conflict);
@@ -133,11 +146,46 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         return saved.Ok ? new SavedConnection(id, saved.Value) : DoorErrors.Of(saved);
     }
 
+    /// <summary>Writes a changed entry with the version read; a quick connection (<see cref="QuickVersion"/>) is replaced in the server's memory instead and never reaches the vault.</summary>
+    private async Task<DoorResult<long>> PutAsync(JulOsAccess access, Guid id, StoredConnection value, long version, CancellationToken ct)
+    {
+        if (version == QuickVersion) return quick?.Replace(access.Sub, id, value) == true ? new DoorResult<long>(QuickVersion) : DoorResult<long>.Fail(DoorFailure.NotFound, "not_found");
+        return await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(value), version, ct);
+    }
+
     /// <summary>What is stored after a change: what was typed now wins field by field; with <paramref name="drop"/> only what was typed now stays.</summary>
     internal static ConnectionSecret Merge(ConnectionSecret stored, ConnectionSecret typed, bool drop)
     {
         var keep = drop ? ConnectionSecret.None : stored;
         return new ConnectionSecret(typed.Password.Length > 0 ? typed.Password : keep.Password, typed.PrivateKey.Length > 0 ? typed.PrivateKey : keep.PrivateKey, typed.Passphrase.Length > 0 ? typed.Passphrase : keep.Passphrase);
+    }
+
+    /// <summary>
+    /// "Move up" / "Move down": swaps the connection with its neighbour in its group (<see cref="ConnectionOrder.Move"/>). Only the person's own connections are in the list it works on, so another person's is not found. Each changed entry is read again and
+    /// written with the version just read (only its position changes), so the secrets and a change made elsewhere meanwhile stay.
+    /// </summary>
+    public async ValueTask<Result<None>> MoveAsync(JulOsAccess access, Guid id, int direction, CancellationToken ct)
+    {
+        var list = await ListAsync(access, ct);
+        if (!list.Ok) return list.Error!;
+        var changes = ConnectionOrder.Move(list.Value.Connections, id, direction);
+        if (changes is null) return Error.NotFound();
+        foreach (var (target, position) in changes)
+        {
+            var done = false;
+            for (var attempt = 0; attempt < TrustTries && !done; attempt++)
+            {
+                var got = await GetAsync(access, target, ct, vaultOnly: true);
+                if (!got.Ok) return got.Error!;
+                var (stored, version, _) = got.Value;
+                if (stored.Connection.Position == position) { done = true; break; }
+                var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(target), ConnectionJson.Write(new StoredConnection(stored.Connection with { Position = position }, stored.Secret)), version, ct);
+                if (put.Ok) done = true;
+                else if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
+            }
+            if (!done) return DoorErrors.Of(DoorFailure.Conflict);
+        }
+        return new None();
     }
 
     public async ValueTask<Result<None>> DeleteAsync(JulOsAccess access, Guid id, CancellationToken ct)
@@ -167,7 +215,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             if (kind == TrustKind.HostKey && stored.Connection.Kind != ConnectionKinds.Ssh || kind == TrustKind.Certificate && stored.Connection.Kind == ConnectionKinds.Ssh)
                 return Error.Invalid("connections.trust_kind", "This kind of connection has no such trust.");
             var c = kind == TrustKind.HostKey ? stored.Connection with { HostKey = fingerprint } : stored.Connection with { CertFingerprint = fingerprint };
-            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(c, stored.Secret)), version, ct);
+            var put = await PutAsync(access, id, new StoredConnection(c, stored.Secret), version, ct);
             if (put.Ok) return new None();
             if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
         }
@@ -188,7 +236,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             if (!got.Ok) return got.Error!;
             var (stored, version, _) = got.Value;
             if (stored.Connection.VaultItem == clean) return new None();
-            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(id), ConnectionJson.Write(new StoredConnection(stored.Connection with { VaultItem = clean }, stored.Secret)), version, ct);
+            var put = await PutAsync(access, id, new StoredConnection(stored.Connection with { VaultItem = clean }, stored.Secret), version, ct);
             if (put.Ok) return new None();
             if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
         }
@@ -209,7 +257,7 @@ public sealed class ConnectionBook(IJulOsDoors doors)
             var next = Apply(stored.Connection, change);
             if (next is null) return Error.Invalid("connections.setting_kind", "This kind of connection has no such setting.");
             if (next == stored.Connection) return new None();
-            var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(change.Connection), ConnectionJson.Write(new StoredConnection(next, stored.Secret)), version, ct);
+            var put = await PutAsync(access, change.Connection, new StoredConnection(next, stored.Secret), version, ct);
             if (put.Ok) return new None();
             if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
         }

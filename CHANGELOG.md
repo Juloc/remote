@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: quick connect (a link on the connection list): type kind, address, port, user and password and connect once without saving; the login stays in the server's memory for four hours of no use (never in the vault), the session page works as for a saved connection but has no link to change it. Like every session it needs the JulOS connection.
+- Added: a terminal connection has "New Claude connection" and "New Codex connection" in its row menu (and on its page): the new-connection form comes filled in from it (machine, address, port, user, working folder, the program, the name "name · Claude"); the stored login is not copied.
+- Added: connections can be put in order by hand: an optional place in the form, and "Move up" / "Move down" in the row menu of the list; the list sorts by place, then name.
+- Added: a connection can be put in a folder (an optional text, at most 60 characters, with the existing folders to pick from); when any connection has a folder the list is grouped by folder and shows the machine in the second line of a row.
+- Added: a connection can have an icon of its own (one of 16 from the base icon set); the list shows it before the name, and the kind's icon when none is chosen.
 - Changed: the picture and terminal session pages switch between the computer's and the phone's bands when the width crosses 600 px or the device is turned, without a reload and without dropping the connection (the same phone test as the vault).
 - Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.
 - Changed: an RDP computer that does not sign in before the session and shows a certificate Remote has not seen is no longer connected without the password: Remote stops before sending it, shows the certificate's fingerprint and asks once "Trust and sign in"; after that the certificate is remembered and the stored password goes out (decision 29). A changed certificate still asks as before.
