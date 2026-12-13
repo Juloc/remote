@@ -202,6 +202,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             Download = (batch, download) => _events.Writer.TryWrite(new ScreenDownloadReady(batch, download)),
             DownloadState = (batch, state, done, total, text) => _events.Writer.TryWrite(new ScreenFileState(batch, state, done, total, text)),
             Result = (id, code, message) => _events.Writer.TryWrite(new ScreenTransferResult(id, code, message)),
+            Transfer = record => TransferLog?.Invoke(record),
             Note = (note, count) =>
             {
                 // nur die Art und die Laenge, nie der Text
@@ -219,6 +220,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     /// <summary>Der Ton der Sitzung: pro Verbindung aus, bis der Browser ihn einschaltet.</summary>
     public AudioBridge Audio { get; }
+
+    /// <summary>Where the audit of the transfers goes (set by the relay for the browser that is attached now; never a name or a content, see <see cref="TransferRecord"/>).</summary>
+    public volatile Action<TransferRecord>? TransferLog;
 
     /// <summary>Nur fuer Tests und Diagnose: ob die Bilder des Servers durchgereicht werden (true), und warum RDPGFX aufgegeben wurde (sonst null).</summary>
     internal (bool Passthrough, string? Left) GfxState
