@@ -379,6 +379,36 @@ public sealed class DriveServiceTests : IDisposable
         Assert.Equal(NameCollision, Start(true).Create("\\hello.txt", GenericWrite, CreateNew).Status);
     }
 
+    [Theory]
+    [InlineData(6u)]
+    [InlineData(7u)]
+    [InlineData(0xFFFFFFFFu)]
+    public void A_disposition_above_5_is_refused_and_creates_nothing_on_a_read_only_drive(uint disposition)
+    {
+        var c = Start(false);
+
+        Assert.Equal(0xC000000Du, c.Create("\\new.txt", ReadData, disposition).Status);
+        Assert.Equal(0xC000000Du, c.Create("\\newfolder", ReadData, disposition, DirectoryFile).Status);
+
+        Assert.False(File.Exists(Disk("new.txt")));
+        Assert.False(Directory.Exists(Disk("newfolder")));
+    }
+
+    [Fact]
+    public void A_read_only_drive_refuses_every_creating_disposition_for_a_missing_name()
+    {
+        var c = Start(false);
+
+        foreach (var disposition in new[] { Supersede, CreateNew, OpenIf, OverwriteIf })
+        {
+            Assert.Equal(AccessDenied, c.Create("\\fresh.txt", ReadData, disposition).Status);
+            Assert.Equal(AccessDenied, c.Create("\\freshfolder", ReadData, disposition, DirectoryFile).Status);
+        }
+
+        Assert.False(File.Exists(Disk("fresh.txt")));
+        Assert.False(Directory.Exists(Disk("freshfolder")));
+    }
+
     [Fact]
     public void Unknown_requests_get_a_status_not_silence_and_a_directory_notification_stays_open()
     {
