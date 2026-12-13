@@ -8,6 +8,7 @@
  * "Setting rows" ({ id, kind: 'switch'|'choice', label, on/toggle | value/items }) are the ones the session page offers (sound, volume, mic, speed over looks, resolution, frame rate); the phone sheet uses them too.
  * ===================================================================== */
 import { zoomState } from './session-parts.js';
+import { appChoices } from './remote-apps.js';
 
 /** A setting row of the page as the item of a menu. */
 export function rowItem(r, t) {
@@ -68,8 +69,8 @@ export function windowsItems(a) {
   return [
     { label: apps ? t('rs.js.win_mode_desktop') : t('rs.js.win_mode_apps'), icon: apps ? 'monitor' : 'app', run: () => a.setMode(apps ? 'desktop' : 'apps') },
     { label: t('rs.js.wb_add'), icon: 'plus', lazy: async () => {
-      const list = [...(await a.loadApps())].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 80);
-      return list.length ? list.map((p) => ({ label: p.name.slice(0, 60), run: () => a.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }];
+      const list = appChoices(await a.loadApps());
+      return list.length ? list.map((p) => ({ label: p.label, run: () => a.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }];
     } },
     { sep: true },
     { head: s.windows.length ? t('rs.js.win_open') : t('rs.js.win_none') },

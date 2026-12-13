@@ -30,9 +30,19 @@ public sealed class RdpOptions
     // replaces IgnoreCertificate: whether the certificate is signed by anybody does not matter, only whether it is the one that was seen before.
     public Func<string, bool>? CertificateCheck { get; init; }
 
+    // Asked after the handshake: is the certificate the server showed one this machine already knew (a stored or confirmed fingerprint)?
+    // Only used when the client offered the sign-in before the session (it had credentials) and the server chose plain TLS: then the
+    // password goes in the Client Info only for a known certificate. Unset means "not known": a first use is no proof that the server
+    // is the one the person meant, and whoever answered could have talked the client out of the safer sign-in.
+    public Func<bool>? CertificateWasKnown { get; init; }
+
     public string ClientName { get; init; } = "Remote";
 
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    // One limit for the whole of ConnectAsync: the TCP connect, the X.224 answer, TLS, the sign-in before the session, the MCS connect and
+    // the server's own finishing messages. A host that accepts and then stays silent ends here with "did not answer in time".
+    public TimeSpan SignInTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
     // Whether the remote desktop should send its sound at all (the sound channel has to be added as well).
     public bool Sound { get; init; }

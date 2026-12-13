@@ -103,7 +103,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private readonly VncOptions? _vncOptions;
     private readonly int _maxKilobitsPerSecond;
     private readonly ILogger? _log;
-    private readonly Channel<ScreenEvent> _events = Channel.CreateUnbounded<ScreenEvent>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly ScreenEventQueue _events = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _stop = new();
@@ -1700,5 +1700,111 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         _events.Writer.TryComplete();
         _stop.Dispose();
         _wake.Dispose();
+    }
+}
+
+/// <summary>
+/// Die Warteschlange der Ereignisse zum Browser. Was der entfernte Rechner beliebig oft schicken kann und was nur in seiner neuesten Fassung zaehlt,
+/// liegt hoechstens einmal darin: die Zeigerform, der Text und das Bild der Zwischenablage (je ein Platz, das Neue ersetzt das Alte, die Stelle in der
+/// Reihenfolge bleibt die des ersten). So waechst die Warteschlange bei einem langsamen Browser nicht ohne Grenze (hoechstens die Zwischenablage
+/// 1 MiB Text und 32 MiB Bild, dazu die kleinen Ereignisse). Bilder des eigenen Kodierers begrenzt das Fenster, die des Servers (RDPGFX) <see cref="ScreenStream.MaxGfxPending"/>.
+/// </summary>
+internal sealed class ScreenEventQueue
+{
+    private const int Kinds = 3;
+
+    private readonly Channel<ScreenEvent> _inner = Channel.CreateUnbounded<ScreenEvent>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Lock _gate = new();
+    private readonly ScreenEvent?[] _latest = new ScreenEvent?[Kinds];
+    private readonly bool[] _queued = new bool[Kinds];
+
+    public ScreenEventQueue()
+    {
+        Writer = new CoalescingWriter(this);
+        Reader = new CoalescingReader(this);
+    }
+
+    public ChannelWriter<ScreenEvent> Writer { get; }
+
+    public ChannelReader<ScreenEvent> Reader { get; }
+
+    private static int KindOf(ScreenEvent evt) => evt switch
+    {
+        ScreenCursor => 0,
+        ScreenClipboardText => 1,
+        ScreenClipboardImage => 2,
+        _ => -1,
+    };
+
+    private bool Write(ScreenEvent evt)
+    {
+        var kind = KindOf(evt);
+        if (kind < 0)
+        {
+            return _inner.Writer.TryWrite(evt);
+        }
+
+        lock (_gate)
+        {
+            _latest[kind] = evt;
+            if (_queued[kind])
+            {
+                return true;        // der Platz in der Reihenfolge ist schon belegt; beim Lesen kommt die neueste Fassung
+            }
+
+            if (!_inner.Writer.TryWrite(evt))
+            {
+                return false;
+            }
+
+            _queued[kind] = true;
+            return true;
+        }
+    }
+
+    private bool Read(out ScreenEvent evt)
+    {
+        while (_inner.Reader.TryRead(out var next))
+        {
+            var kind = KindOf(next);
+            if (kind < 0)
+            {
+                evt = next;
+                return true;
+            }
+
+            lock (_gate)
+            {
+                _queued[kind] = false;
+                var latest = _latest[kind];
+                _latest[kind] = null;
+                if (latest is not null)
+                {
+                    evt = latest;
+                    return true;
+                }
+            }
+        }
+
+        evt = null!;
+        return false;
+    }
+
+    private sealed class CoalescingWriter(ScreenEventQueue queue) : ChannelWriter<ScreenEvent>
+    {
+        public override bool TryWrite(ScreenEvent item) => queue.Write(item);
+
+        public override ValueTask<bool> WaitToWriteAsync(CancellationToken cancellationToken = default) => queue._inner.Writer.WaitToWriteAsync(cancellationToken);
+
+        public override bool TryComplete(Exception? error = null) => queue._inner.Writer.TryComplete(error);
+    }
+
+    private sealed class CoalescingReader(ScreenEventQueue queue) : ChannelReader<ScreenEvent>
+    {
+        public override Task Completion => queue._inner.Reader.Completion;
+
+        public override bool TryRead(out ScreenEvent item) => queue.Read(out item);
+
+        public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) => queue._inner.Reader.WaitToReadAsync(cancellationToken);
     }
 }

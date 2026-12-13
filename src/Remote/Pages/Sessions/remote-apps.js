@@ -10,6 +10,8 @@ export const ICON_MAX_BYTES = 16 * 1024;
 
 const lower = (s) => (typeof s === 'string' ? s.toLowerCase() : '');
 const bareId = (id) => lower(id).replace(/\.desktop$/, '');
+/** A name from the agent is text or nothing: a number or an object (foreign data) is no name. */
+const text = (v) => (typeof v === 'string' ? v : '');
 const firstWord = (name) => lower(name).trim().split(/\s+/)[0] || '';
 
 /**
@@ -42,7 +44,7 @@ export function groupWindows(windows, apps, pins, prev = []) {
     const key = app ? app.id : 'class:' + lower(w.class || w.app || '?');
     let g = groups.get(key);
     if (!g) {
-      g = { key, name: app ? app.name : (w.app || w.class || '?'), icon: (app && app.icon) || w.icon || '', windows: [], pinned: false, running: true, active: false };
+      g = { key, name: app ? app.name : (text(w.app) || text(w.class) || '?'), icon: (app && app.icon) || w.icon || '', windows: [], pinned: false, running: true, active: false };
       if (app) g.appId = app.id;
       groups.set(key, g);
     }
@@ -110,3 +112,15 @@ export function chipLetter(g) {
   const pick = (s) => { for (const ch of Array.from(typeof s === 'string' ? s : '')) if (/[\p{L}\p{N}]/u.test(ch)) return ch.toLocaleUpperCase(); return ''; };
   return pick(g && g.name) || pick(g && g.windows && g.windows[0] && g.windows[0].title) || '?';
 }
+
+/** The programs of the machine for a list (the "+" of the bar, "Start a program" of the menu, the phone's sheet): sorted by name, at most 80, each with its label cut to 60. @returns [{ id, label }] */
+export function appChoices(apps) {
+  const list = Array.isArray(apps) ? apps.filter((a) => a && typeof a.name === 'string') : [];
+  return [...list].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 80).map((p) => ({ id: p.id, label: p.name.slice(0, 60) }));
+}
+
+/** What a redraw of the window bar depends on: the same text means the same picture, so the bar is left alone (PC and phone use the same). */
+export const windowsSignature = (groups) => groups.map((g) => [g.key, g.name, g.active ? 1 : 0, g.windows.map((x) => [x.id, x.minimized ? 1 : 0, x.title].join(':')).join(','), (g.icon || '').length].join('|')).join('||');
+
+/** Whether every window of a program is minimised (its button is dimmed). */
+export const allMinimized = (g) => !!(g.windows.length && g.windows.every((x) => x.minimized));

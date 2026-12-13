@@ -98,4 +98,3 @@ export const QUALITIES = [
 
 export const normalizeQuality = (id) => (QUALITIES.some((q) => q.id === id) ? id : 'auto');
 export const qualityOf = (id) => QUALITIES.find((q) => q.id === id) || QUALITIES[0];
-export const nextQuality = (id) => QUALITIES[(QUALITIES.indexOf(qualityOf(id)) + 1) % QUALITIES.length].id;

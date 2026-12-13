@@ -46,6 +46,28 @@ public class GfxPduTests
     }
 
     [Fact]
+    public void A_container_that_claims_more_than_it_carries_is_refused_before_anything_is_allocated()
+    {
+        // seven bytes: no segment, a claim of 16 MB (the most the client takes)
+        byte[] claim = [0xE1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.False(GfxPdu.TryUnwrap(claim, out _, out var problem));
+
+        Assert.False(string.IsNullOrEmpty(problem));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
+    }
+
+    [Fact]
+    public void A_container_whose_segments_fill_it_exactly_is_still_taken()
+    {
+        byte[] message = [0xE1, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 1, 2, 0x02, 0x00, 0x00, 0x00, 0x04, 3];
+
+        Assert.True(GfxPdu.TryUnwrap(message, out var payload, out _));
+        Assert.Equal(new byte[] { 1, 2, 3 }, payload);
+    }
+
+    [Fact]
     public void Pdus_are_cut_by_their_own_length()
     {
         var data = GfxServer.Container(GfxServer.EndFrame(3), GfxServer.StartFrame(4))[2..];

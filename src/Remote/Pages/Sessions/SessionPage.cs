@@ -15,12 +15,14 @@ namespace Remote.Sessions;
 public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
+    private Guid _person;
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
+        _person = c.Caller!.UserId;
         if (_row.Connection.Kind == ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}/terminal");
     }
 
@@ -28,7 +30,7 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault()));
+        page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault(), _person));
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
@@ -42,12 +44,14 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
 public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
+    private Guid _person;
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
+        _person = c.Caller!.UserId;
         if (_row.Connection.Kind != ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}");
     }
 
@@ -55,7 +59,7 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault()));
+        page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault(), _person));
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
@@ -65,10 +69,10 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
 internal static class SessionFrame
 {
     /// <summary>
-    /// With a vault address (the installation's setting, decision 10) the page also carries what the vault's popover begins with: the vault's origin, the host and port the items are matched against and the item the person chose for this connection (an id only).
+    /// With a vault address (the installation's setting, decision 10) the page also carries what the vault's popover begins with: the vault's origin, the host and port the items are matched against and the item the person chose for this connection (an id only) and the id of the signed-in person (not secret): the vault in the browser is bound to that person, so another person in the same browser profile does not get it.
     /// The host is a name or address the person typed or JulOS lists, no secret; without a vault address none of it is written.
     /// </summary>
-    public static IComponent For(ConnectionRow row, Workspace workspace, string? vault)
+    public static IComponent For(ConnectionRow row, Workspace workspace, string? vault, Guid person)
     {
         var c = row.Connection;
         // a login is typed on the page when the connection asks each time or holds none (a VNC server may have no password at all, so it asks only when told to)
@@ -77,11 +81,11 @@ internal static class SessionFrame
             .Class("rs-session")
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
-            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program)
+            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)
             .Set(Attr.Data("machine"), c.HostId is null ? "0" : "1");       // only whether a machine of JulOS stands behind it: the window bar asks its agent
         if (string.IsNullOrEmpty(vault)) return frame;
         var host = c.Address.Length > 0 ? c.Address : row.MachineHost ?? row.MachineName ?? "";
         return frame.Set(Attr.Data("vault"), vault).Set(Attr.Data("host"), host).Set(Attr.Data("port"), c.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            .Set(Attr.Data("vault-item"), c.VaultItem ?? "");
+            .Set(Attr.Data("vault-item"), c.VaultItem ?? "").Set(Attr.Data("vault-person"), person.ToString());
     }
 }

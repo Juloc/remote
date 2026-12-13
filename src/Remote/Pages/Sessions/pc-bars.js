@@ -6,7 +6,8 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
-import { iconSrc, chipLetter } from './remote-apps.js';
+import { appChoices, windowsSignature } from './remote-apps.js';
+import { programButton } from './program-button.js';
 import { bandMenus, connectionMenuKeys, keysMenuKeys } from './session-parts.js';
 import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
 
@@ -17,7 +18,7 @@ export function createPopups() {
   document.addEventListener('pointerdown', (e) => { if (open && !open.node.contains(e.target) && !open.anchor.contains(e.target)) close(); }, true);
   document.addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } });
   return {
-    close, isOpen: () => !!open,
+    close, isOpen: () => !!open, has: (node) => !!open && open.node === node,
     toggle(node, anchor) { const was = open && open.node === node; close(); if (was) return false; node.hidden = false; anchor.setAttribute('aria-expanded', 'true'); open = { node, anchor }; return true; },
     show(node, anchor) { close(); node.hidden = false; anchor.setAttribute('aria-expanded', 'true'); open = { node, anchor }; },
   };
@@ -73,10 +74,15 @@ export function buildComputerBars(frame, a) {
     }));
     const home = () => draw(build());
     noFocus(btn);
+    const fill = () => { if (custom) menu.replaceChildren(...custom()); else home(); };
+    let touched = false;
+    menu.addEventListener('pointerdown', () => { touched = true; }, true);
     btn.addEventListener('click', async () => {
-      if (start) await start();
-      if (custom) menu.replaceChildren(...custom()); else home();
-      pop.toggle(menu, btn);
+      if (pop.has(menu)) { pop.close(); return; }          // an open menu closes at once, whatever a refresh is doing
+      touched = false; fill(); pop.toggle(menu, btn);       // and a closed one opens at once with what it knows
+      if (!start) return;
+      await start();                                        // then the fresh values are drawn, unless the menu was closed or the person already works in it
+      if (pop.has(menu) && !touched) fill();
     });
     wrap.append(btn, menu);
     return { wrap, btn, menu };
@@ -167,10 +173,7 @@ export function buildComputerBars(frame, a) {
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
   let sig = '';
   const tbtn = (g) => {
-    const w = el('span', 'tb-wrap'), b = el('button', 'tbtn' + (g.active ? ' on' : '') + (g.windows.length && g.windows.every((x) => x.minimized) ? ' dim' : '')); b.type = 'button'; b.setAttribute('aria-label', String(g.name).slice(0, 80));
-    const src = iconSrc(g.icon);
-    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else { b.classList.add('letter'); b.append(el('span', 'ltr', chipLetter(g))); }
-    if (g.windows.length > 1) b.append(el('span', 'cnt', String(g.windows.length)));
+    const w = el('span', 'tb-wrap'), b = programButton(g, 'tbtn', 80);
     if (g.windows.length) b.append(el('i', 'run'));
     const tip = el('div', 'tip menu'); tip.append(el('b', '', String(g.name).slice(0, 80)));
     if (g.windows.length) for (const x of g.windows.slice(0, 8)) tip.append(el('span', '', String(x.title || g.name).slice(0, 80)));
@@ -182,7 +185,7 @@ export function buildComputerBars(frame, a) {
   function renderWindows(groups, st) {
     const available = !!(st && st.available);
     frame.bot.hidden = !available;
-    const s = available ? groups.map((g) => [g.key, g.name, g.active ? 1 : 0, g.windows.map((x) => [x.id, x.minimized ? 1 : 0, x.title].join(':')).join(','), (g.icon || '').length].join('|')).join('||') : '';
+    const s = available ? windowsSignature(groups) : '';
     if (s === sig) return;
     sig = s; pop.close();
     bar.replaceChildren();
@@ -193,8 +196,8 @@ export function buildComputerBars(frame, a) {
     add.addEventListener('pointerdown', (e) => e.preventDefault());
     add.addEventListener('click', async () => {
       const apps = await a.taskbar.loadApps();
-      const list = [...apps].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 80);
-      showList(addW, add, list.length ? list.map((p) => ({ label: p.name.slice(0, 60), run: () => a.taskbar.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
+      const list = appChoices(apps);
+      showList(addW, add, list.length ? list.map((p) => ({ label: p.label, run: () => a.taskbar.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
     });
     addW.append(add); bar.append(addW);
   }

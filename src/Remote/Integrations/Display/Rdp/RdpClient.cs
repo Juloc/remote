@@ -70,8 +70,13 @@ public sealed partial class RdpClient : IScreenSource
     {
         public StaticChannel Channel { get; } = channel;
 
-        public ChannelReassembler Reassembler { get; } = new();
+        public ChannelReassembler Reassembler { get; } = new(MessageLimit(channel.Name));
     }
+
+    // What one message of a channel may come to. The drive's requests are the server's to fill, and each is copied and queued: the
+    // largest real one is a write of MaxReadBytes plus its headers, so anything beyond that is refused before a byte of it is kept.
+    internal static int MessageLimit(string channelName) =>
+        channelName == "rdpdr" ? Drive.DriveService.MaxReadBytes + 64 : ChannelReassembler.MaxMessageLength;
 
     // Before ConnectAsync: the channels this session should have (clipboard, dynamic channels, sound).
     public void AddChannel(StaticChannel channel)
@@ -90,6 +95,8 @@ public sealed partial class RdpClient : IScreenSource
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
         try
         {
+            // One deadline for everything up to the active desktop, not only for the TCP connect.
+            limit.CancelAfter(_options.SignInTimeout);
             await OpenTransportAsync(limit.Token);
             _writer = Task.Run(WriteLoopAsync, CancellationToken.None);
             await McsConnectAsync(limit.Token);
@@ -97,7 +104,6 @@ public sealed partial class RdpClient : IScreenSource
 
             // The licence, the capabilities and the finishing messages come from the server in its own order;
             // the same code handles them later too, when the desktop is resized.
-            limit.CancelAfter(TimeSpan.FromSeconds(60));
             while (!_active)
             {
                 await ReadAndProcessAsync(limit.Token);

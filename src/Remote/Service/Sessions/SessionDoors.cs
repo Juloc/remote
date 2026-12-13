@@ -93,10 +93,11 @@ public static class SessionDoors
     /// </summary>
     private static async Task ClipAsync(HttpContext ctx, string ticket)
     {
-        if (await EnterAsync(ctx, socket: false) is not var (_, caller)) return;
+        if (await EnterAsync(ctx, socket: false) is not var (scope, caller)) return;
         var relay = ctx.RequestServices.GetRequiredService<ScreenRelay>();
         var download = ticket.Length is > 0 and <= 64 ? relay.Downloads.Take(ticket, caller.UserId) : null;
         if (download is null) { await HttpErrors.WriteAsync(ctx, Error.NotFound("session.download_gone", "The download is not available any more.")); return; }
+        await scope.Sql.ReleaseAsync();         // the stream is paced by the browser and may run for minutes: it holds no read connection while it does
         ctx.Response.ContentType = download.IsArchive ? "application/zip" : "application/octet-stream";
         ctx.Response.Headers.ContentDisposition = ContentDisposition(download.FileName);
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";

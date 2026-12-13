@@ -278,9 +278,17 @@ public sealed class DriveService : IDisposable
             return;
         }
 
+        // MS-SMB2 knows the dispositions 0 to 5 only. Anything above would fall past every check below and still create (a read-only drive included).
+        if (disposition > OverwriteIf)
+        {
+            Fail(request, StatusInvalidParameter);
+            return;
+        }
+
         var exists = File.Exists(full) || Directory.Exists(full);
         var isDirectory = exists && Directory.Exists(full);
-        var creates = disposition is CreateNew || (disposition is OpenIf && !exists);
+        // Every way to make something new is a write: whatever is missing and is not merely opened.
+        var creates = !exists && disposition is not (Open or Overwrite);
         var wantsWrite = (desired & WriteAccess) != 0 || disposition is Supersede or CreateNew or Overwrite or OverwriteIf || (options & DeleteOnClose) != 0 || creates;
 
         // Nur Lesen: alles, was ein Schreiben, Anlegen oder Loeschen waere, scheitert hier, nicht erst beim Schreiben

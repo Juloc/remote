@@ -53,4 +53,24 @@ public sealed class TicketTests
         Assert.NotEqual(a, b);
         Assert.True(a.Length >= 20);
     }
+
+    // Review doors 3 (13 Dec): a payload that holds something is handed back when its ticket goes unredeemed, so it can be freed
+    [Fact]
+    public void An_expired_or_refused_ticket_hands_its_payload_back_once_and_a_redeemed_one_does_not()
+    {
+        var clock = new Clock();
+        var dropped = new List<string>();
+        var tickets = new Tickets<string>(clock, dropped.Add);
+        var redeemed = tickets.Create(Ann, "redeemed", session: Browser)!;
+        var refused = tickets.Create(Ann, "refused", session: Browser)!;
+        tickets.Create(Ann, "expired", session: Browser);
+
+        Assert.Equal("redeemed", tickets.Take(redeemed, Ann, Browser));
+        Assert.Null(tickets.Take(refused, Guid.NewGuid(), Browser));
+        clock.Now += Tickets<string>.Lifetime + TimeSpan.FromSeconds(1);
+        Assert.Equal(1, tickets.Sweep());
+        Assert.Equal(0, tickets.Sweep());
+
+        Assert.Equal(["refused", "expired"], dropped);
+    }
 }

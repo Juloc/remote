@@ -138,4 +138,21 @@ public sealed class LinkPacerTests
         Assert.Equal((0, 0), pacer.RoundTrip);
         Assert.False(pacer.Update(5000));
     }
+
+    [Fact(Timeout = 5000)]
+    public async Task An_acknowledgement_above_the_last_sent_picture_returns_at_once_and_counts_only_up_to_it()
+    {
+        var pacer = new LinkPacer(10_000);
+        pacer.Sent(1, 1000, 0);
+        pacer.Sent(2, 1000, 10);
+        var done = Task.Run(() =>
+        {
+            pacer.Acknowledged(int.MaxValue, 50);
+            pacer.Acknowledged(3, 60);
+        });
+        Assert.Same(done, await Task.WhenAny(done, Task.Delay(3000, TestContext.Current.CancellationToken)));
+        await done;
+
+        Assert.Equal(40, pacer.RoundTrip.Rtt);      // picture 2 (sent at 10, clamped ack at 50); numbers above it add nothing
+    }
 }

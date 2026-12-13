@@ -201,7 +201,8 @@ public sealed class VncClientTests
     [Theory]
     [InlineData(new byte[] { 1, 2 }, true, 2)]       // with a password the password sign-in wins
     [InlineData(new byte[] { 1, 2 }, false, 1)]      // without one: none
-    [InlineData(new byte[] { 19, 2 }, true, 2)]
+    [InlineData(new byte[] { 19, 2 }, true, 19)]     // decision 27: with a password VeNCrypt (TLS) wins over the VNC password
+    [InlineData(new byte[] { 19, 2, 1 }, true, 19)]
     [InlineData(new byte[] { 19, 1 }, true, 19)]
     [InlineData(new byte[] { 19 }, false, 19)]
     [InlineData(new byte[] { 5, 19, 1 }, true, 19)]
@@ -256,6 +257,48 @@ public sealed class VncClientTests
         await using var client = new VncClient(Options(server), new Recorder());
         var error = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(CancellationToken.None));
         Assert.Contains("without a certificate", error.Message);
+    }
+
+    [Fact]
+    public void After_a_fallback_the_password_method_is_chosen_and_not_VeNCrypt_again()
+    {
+        Assert.Equal(2, VncClient.ChooseSecurity(new byte[] { 19, 2 }, true, avoidVeNCrypt: true));
+    }
+
+    [Fact]
+    public async Task VeNCrypt_with_only_anonymous_tls_leads_to_one_reconnect_with_the_vnc_password()
+    {
+        var lines = new List<string>();
+        using var server = new FakeVncServer { Types = [19, 2], SubTypes = [257, 258, 259], Accepts = 2, Password = "geheim" };
+        await using var client = new VncClient(Options(server, "geheim"), new Recorder(), lines.Add);
+        await client.ConnectAsync(CancellationToken.None);
+        await server.Ready;
+        Assert.Equal([19, 2], server.ChosenTypes);                                  // the second connection took the old method
+        Assert.Equal(2, client.SecurityType);
+        Assert.True(server.PasswordAccepted);
+        Assert.Single(lines, l => l.Contains("reconnecting", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task VeNCrypt_without_a_certificate_and_without_the_password_method_is_not_retried()
+    {
+        using var server = new FakeVncServer { Types = [19], SubTypes = [258], Accepts = 2 };
+        await using var client = new VncClient(Options(server), new Recorder());
+        var error = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(CancellationToken.None));
+        Assert.Contains("without a certificate", error.Message);
+        Assert.Equal([19], server.ChosenTypes);
+    }
+
+    [Fact]
+    public async Task A_server_with_only_the_vnc_password_still_works()
+    {
+        using var server = new FakeVncServer { Types = [2], Password = "geheim" };
+        await using var client = new VncClient(Options(server, "geheim"), new Recorder());
+        await client.ConnectAsync(CancellationToken.None);
+        await server.Ready;
+        Assert.Equal(2, client.SecurityType);
+        Assert.Equal([2], server.ChosenTypes);
+        Assert.True(server.PasswordAccepted);
     }
 
     // ---- pictures ----
@@ -352,8 +395,36 @@ public sealed class VncClientTests
         await handler.WaitAsync(() => handler.Sizes.Count == 1);
         Assert.Equal((16, 10), handler.Sizes[0]);
         Assert.Equal((16, 10), (client.Width, client.Height));
-        Assert.Equal(16 * 10 * 4, client.Framebuffer.Length);
+        Assert.True(client.Framebuffer.Length >= 16 * 10 * 4);
         await server.WaitForAsync(m => m[0] == 3 && m[1] == 0 && BinaryPrimitives.ReadUInt16BigEndian(m.AsSpan(6)) == 16 && m.Length > requests);
+        cts.Cancel();
+    }
+
+    [Fact]
+    public async Task Switching_between_two_desktop_sizes_reuses_the_buffers_within_their_capacity()
+    {
+        using var server = new FakeVncServer { Width = 8, Height = 4 };
+        var (client, handler, _, cts) = await StartAsync(server);
+        await using var guard = client;
+        server.Send(Update(Rect(0, 0, 32, 20, -223)));
+        await handler.WaitAsync(() => handler.Sizes.Count == 1);
+        var big = client.Framebuffer;
+        // Shrink, grow back to the same size, shrink again: the same array every time
+        for (var i = 0; i < 3; i++)
+        {
+            server.Send(Update(Rect(0, 0, 16, 10, -223)));
+            await handler.WaitAsync(() => handler.Sizes.Count == 2 + i * 2);
+            Assert.Same(big, client.Framebuffer);
+            server.Send(Update(Rect(0, 0, 32, 20, -223)));
+            await handler.WaitAsync(() => handler.Sizes.Count == 3 + i * 2);
+            Assert.Same(big, client.Framebuffer);
+        }
+
+        // Only a size that needs more pixels allocates anew
+        server.Send(Update(Rect(0, 0, 40, 30, -223)));
+        await handler.WaitAsync(() => handler.Sizes.Count == 8);
+        Assert.NotSame(big, client.Framebuffer);
+        Assert.Equal((40, 30), (client.Width, client.Height));
         cts.Cancel();
     }
 
@@ -611,6 +682,53 @@ public sealed class VncClientTests
         var data = new byte[BinaryPrimitives.ReadUInt32BigEndian(header)];
         unpack.ReadExactly(data);
         Assert.Equal("Hallo €\0", System.Text.Encoding.UTF8.GetString(data));
+        cts.Cancel();
+    }
+
+    private static byte[] Zlib(params byte[][] parts)
+    {
+        var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            foreach (var part in parts) zlib.Write(part);
+        }
+
+        return packed.ToArray();
+    }
+
+    // A damaged or a short "provide" message loses that text, writes one log line, and the session reads on: the good message after it still arrives.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_damaged_or_short_extended_clipboard_is_dropped_and_the_session_goes_on(bool damaged)
+    {
+        using var server = new FakeVncServer();
+        var handler = new Recorder();
+        var received = new List<string>();
+        var logs = new List<string>();
+        var client = new VncClient(Options(server), handler, logs.Add) { ClipboardReceived = received.Add };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await client.ConnectAsync(cts.Token);
+        await server.Ready;
+        await using var guard = client;
+        var run = client.RunAsync(cts.Token);
+
+        const uint Caps = 1u << 24, Text = 1, Request = 1u << 25, Notify = 1u << 27, Provide = 1u << 28;
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-8)), U32(Caps | Text | Request | Notify | Provide), U32(1 << 20));
+        await handler.WaitAsync(() => client.HasExtendedClipboard);
+
+        // (a) bytes that are no zlib stream, or (b) a stream that ends before its own length field says
+        var bad = damaged ? new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } : Zlib(U32(100), [(byte)'a', (byte)'b']);
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-(4 + bad.Length))), U32(Provide | Text), bad);
+
+        // A good one behind it: it arrives, so the loop read on in step
+        var utf8 = System.Text.Encoding.UTF8.GetBytes("fine\0");
+        var good = Zlib(U32((uint)utf8.Length), utf8);
+        server.Send([3, 0, 0, 0], U32(unchecked((uint)-(4 + good.Length))), U32(Provide | Text), good);
+        await handler.WaitAsync(() => received.Count == 1);
+        Assert.Equal("fine", received[0]);
+        Assert.Single(logs, l => l.Contains("clipboard"));
+        Assert.False(run.IsCompleted);
         cts.Cancel();
     }
 }

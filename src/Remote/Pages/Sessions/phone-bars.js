@@ -4,7 +4,8 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
-import { iconSrc, chipLetter } from './remote-apps.js';
+import { appChoices, windowsSignature } from './remote-apps.js';
+import { programButton } from './program-button.js';
 import { createSheet } from './session-frame.js';
 import { phoneSheetKeys } from './session-parts.js';
 
@@ -70,11 +71,7 @@ export function buildPhoneBars(frame, a) {
   let sig = '';
   const winSheet = mk({ title: t('rs.js.m_windows') });
   const chip = (g) => {
-    const b = el('button', 'chip round' + (g.active ? ' on' : '') + (g.windows.length && g.windows.every((x) => x.minimized) ? ' dim' : '')); b.type = 'button';
-    b.setAttribute('aria-label', String(g.name).slice(0, 40)); b.title = String(g.name).slice(0, 80);
-    const src = iconSrc(g.icon);
-    if (src) { const img = el('img'); img.alt = ''; img.src = src; b.append(img); } else { b.classList.add('letter'); b.append(el('span', 'ltr', chipLetter(g))); }
-    if (g.windows.length > 1) b.append(el('span', 'cnt', String(g.windows.length)));
+    const b = programButton(g, 'chip round', 40); b.title = String(g.name).slice(0, 80);
     let timer = 0, fired = false;
     b.addEventListener('pointerdown', () => { fired = false; clearTimeout(timer); timer = setTimeout(() => { fired = true; navigator.vibrate?.(8); showWindows(g); }, LONG_PRESS_MS); });
     const stop = () => clearTimeout(timer);
@@ -104,15 +101,15 @@ export function buildPhoneBars(frame, a) {
     const apps = await a.taskbar.loadApps();
     const sg = el('div', 'sg'); sg.style.margin = '0';
     sg.append(el('p', 'plabel', t('rs.js.wb_add')));
-    const list = [...apps].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 80);
+    const list = appChoices(apps);
     if (!list.length) sg.append(el('p', 'rm', t('rs.js.wb_none')));
-    for (const p of list) { const b = el('button', 'btn mrow'); b.type = 'button'; b.append(el('span', '', p.name.slice(0, 60))); b.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(p.id); }); sg.append(b); }
+    for (const p of list) { const b = el('button', 'btn mrow'); b.type = 'button'; b.append(el('span', '', p.label)); b.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(p.id); }); sg.append(b); }
     winSheet.setBody(sg); winSheet.open();
   }
   function renderWindows(groups, st) {
     const available = !!(st && st.available);
     chips.hidden = !available;
-    const s = available ? st.mode + '|' + groups.map((g) => [g.key, g.name, g.active ? 1 : 0, g.windows.map((x) => [x.id, x.minimized ? 1 : 0, x.title].join(':')).join(','), (g.icon || '').length].join('|')).join('||') : '';
+    const s = available ? st.mode + '|' + windowsSignature(groups) : '';
     if (s === sig) return;
     sig = s; const keep = chips.scrollLeft;
     chips.replaceChildren();

@@ -36,6 +36,57 @@ public sealed class DriveRoot
         return new DriveRoot(jail.Root);
     }
 
-    /// <summary>Das Laufwerk fuer eine Verbindung, oder null, wenn es keine Wurzel gibt.</summary>
-    public SharedDrive? For(bool writable) => Root is null ? null : new SharedDrive(Root, writable);
+    public const int MaxPersonIdLength = 64;
+
+    /// <summary>Ist das die stabile Kennung einer Person, die als Ordnername taugt? Nur Buchstaben und Ziffern (ASCII) und "-"; sonst nie.</summary>
+    public static bool IsSafePersonId(string? id) =>
+        id is { Length: > 0 and <= MaxPersonIdLength } && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') && id[0] != '-';
+
+    /// <summary>
+    /// Der eigene Ordner einer Person unterhalb der Wurzel (Entscheidung 25). Der Name ist die stabile Kennung der Person, nie ihr Anzeigename; eine Kennung mit
+    /// anderen Zeichen wird abgelehnt (null). Der Ordner wird beim ersten Mal angelegt, nur fuer den Besitzer lesbar (0700). Ein Symlink an seiner Stelle wird nie
+    /// verfolgt (null), ebenso eine Datei oder ein Ordner, der ausserhalb der Wurzel landen wuerde.
+    /// </summary>
+    public string? PersonFolder(string? personId)
+    {
+        if (Root is null || !IsSafePersonId(personId) || !OperatingSystem.IsLinux())
+        {
+            return null;
+        }
+
+        var jail = DriveJail.TryCreate(Root, out _);
+        if (jail is null || !jail.TryResolve([personId!], out var path))
+        {
+            return null;                                // ein Symlink an der Stelle
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                return null;
+            }
+
+            if (!Directory.Exists(path))
+            {
+                Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            // nach dem Anlegen noch einmal: kein Symlink, und der echte Pfad ist genau dieser Ordner in der Wurzel
+            if (!jail.TryResolve([personId!], out path) || DriveJail.RealPath(path) != path || !Directory.Exists(path))
+            {
+                return null;
+            }
+
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Das Laufwerk fuer eine Verbindung einer Person: ihr eigener Ordner, nie die Wurzel. null, wenn es keine Wurzel gibt oder die Kennung/der Ordner abgelehnt wird.</summary>
+    public SharedDrive? For(string? personId, bool writable) => PersonFolder(personId) is { } folder ? new SharedDrive(folder, writable) : null;
 }

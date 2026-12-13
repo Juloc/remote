@@ -16,6 +16,7 @@ internal sealed class FakeVncServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly List<byte[]> _messages = [];
     private readonly Lock _gate = new();
+    private readonly List<int> _chosenTypes = [];
     private Stream? _stream;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -38,6 +39,21 @@ internal sealed class FakeVncServer : IDisposable
     public X509Certificate2? Certificate { get; init; }
 
     public string? Refuse { get; init; }
+
+    // How many connections one test makes at most (the client may reconnect once); the server serves them one after the other until one gets through.
+    public int Accepts { get; init; } = 1;
+
+    // The security type chosen on each connection, in order.
+    public IReadOnlyList<int> ChosenTypes
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _chosenTypes];
+            }
+        }
+    }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -160,9 +176,19 @@ internal sealed class FakeVncServer : IDisposable
 
     private void Serve()
     {
+        for (var n = 1; n <= Accepts && !_ready.Task.IsCompleted; n++)
+        {
+            ServeOne(n);
+        }
+    }
+
+    private void ServeOne(int n)
+    {
+        var last = true;
         try
         {
             using var client = _listener.AcceptTcpClient();
+            last = n >= Accepts;                               // read after the accept: serving starts in the constructor, before the initializer has set Accepts
             client.NoDelay = true;
             Stream stream = client.GetStream();
             stream.Write(Encoding.ASCII.GetBytes(Banner));
@@ -194,6 +220,11 @@ internal sealed class FakeVncServer : IDisposable
                 stream.WriteByte((byte)Types.Length);
                 stream.Write(Types);
                 ChosenType = Read(stream, 1)[0];
+            }
+
+            lock (_gate)
+            {
+                _chosenTypes.Add(ChosenType);
             }
 
             switch (ChosenType)
@@ -240,7 +271,10 @@ internal sealed class FakeVncServer : IDisposable
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or SocketException or EndOfStreamException or System.Security.Authentication.AuthenticationException)
         {
-            _ready.TrySetException(exception);
+            if (last)
+            {
+                _ready.TrySetException(exception);
+            }
         }
     }
 

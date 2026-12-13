@@ -90,20 +90,31 @@ public sealed partial class VncClient
         if ((flags & ActionProvide) != 0 && (flags & FormatText) != 0)
         {
             // One zlib stream; for each format in the flags a length and the data. Only text is asked for, so it is the only one.
-            using var input = new MemoryStream(rest.ToArray());
-            using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-            var header = new byte[4];
-            zlib.ReadExactly(header);
-            var length = BinaryPrimitives.ReadUInt32BigEndian(header);
-            if (length > MaxClipboardBytes)
+            // Clipboard text from the server is optional and the message is already read in full: damaged or short data loses that text only.
+            string text;
+            try
             {
+                using var input = new MemoryStream(rest.ToArray());
+                using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+                var header = new byte[4];
+                zlib.ReadExactly(header);
+                var length = BinaryPrimitives.ReadUInt32BigEndian(header);
+                if (length > MaxClipboardBytes)
+                {
+                    return;
+                }
+
+                var data = new byte[length];
+                zlib.ReadExactly(data);
+                var end = Array.IndexOf(data, (byte)0);
+                text = Encoding.UTF8.GetString(data, 0, end < 0 ? data.Length : end).Replace("\r\n", "\n");
+            }
+            catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
+            {
+                _log?.Invoke("VNC: a damaged clipboard message from the server was dropped (" + exception.GetType().Name + ")");
                 return;
             }
 
-            var data = new byte[length];
-            zlib.ReadExactly(data);
-            var end = Array.IndexOf(data, (byte)0);
-            var text = Encoding.UTF8.GetString(data, 0, end < 0 ? data.Length : end).Replace("\r\n", "\n");
             ClipboardReceived?.Invoke(text);
         }
     }

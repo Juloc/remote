@@ -2,6 +2,41 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Changed: each person's shared drive is now their own subfolder of the drive folder (named by their account id, created on first use); sessions no longer see the whole folder or other people's files.
+- Changed: a VNC server that offers both encryption (VeNCrypt) and the old password method is now connected with encryption, and the certificate is asked about on first use; when its encryption has no certificate, Remote reconnects once with the old password method.
+- Fixed: a browser that sent an impossible picture acknowledgement could freeze a session and lock a processor core of the server for good; such a number is now ignored.
+- Fixed: a remote machine that sent mouse pointers or clipboard pictures in a flood could fill the server's memory while a slow browser was watching; only the newest pointer and the newest clipboard text and picture are held now.
+- Fixed: after the picture path fell back to the own encoder, the reconnect no longer accepts a different certificate of the target as if it were the first; it is checked against the one just saved.
+- Fixed: opening a waiting session from two places at once no longer leaves the second one stuck on "connecting"; the newest one wins and the other is told the session was taken.
+- Fixed: the free disk space is checked for every file of a clipboard upload, not only for the first one.
+- Fixed: the text for a too large clipboard picture names the real limit (32 MB, it said 14 MB).
+- Fixed: a clipboard download that the browser never fetched is closed after 30 seconds, so the next download is possible at once.
+- Fixed: a large download from the clipboard of the remote machine no longer holds a database connection while it runs, so several downloads at once cannot make the other pages wait.
+- Fixed: an answer of JulOS in an unexpected shape now gives the usual "JulOS answered badly" message instead of an error page.
+- Fixed: the open vault belongs to the person signed in to Remote. Someone else who signs in in the same browser no longer gets the first person's vault entries, e-mail, token or saved copy.
+- Fixed: an address entry written as a regular expression can no longer freeze the session page; more kinds of heavy patterns (for example ten `.*` in a row, or an optional part repeated many times) are refused and the entry simply does not match.
+- Fixed: the PIN of the vault allows one try at a time, so pressing Enter again while a check runs no longer gives extra guesses, and a used-up PIN is never checked again.
+- Fixed: locking the vault now also removes the shown 2FA code and its copy button, and drops a half-done sign-in that waits for a code.
+- Fixed: the PIN fields in the device settings are marked so that browsers and password managers do not offer to save the PIN.
+- Fixed: the notice that a program or work folder is missing on the machine now names it (it was blank).
+- Fixed: a click on a taskbar icon no longer does nothing when the remote machine reports a window with an odd name.
+- Fixed: the Windows menu closes at once when you click it again, and a double click can no longer leave it open.
+- Fixed: cancelling a file upload to a terminal, sending a file that is too large or too short, or closing the page during an upload now ends the upload at once; before, it kept a connection to the target and a thread of the server blocked until the server restarted.
+- Fixed: only one file at a time goes up in a terminal; a browser can no longer start many uploads on one connection.
+- Fixed: a terminal tab left in the background is no longer closed after a few seconds of silence; it gets the same longer grace as a picture session.
+- Fixed: when a desktop server answers with a plain secure connection although a sign-in before the session was offered, the password is no longer handed over on a first connection to that server; the server shows its own sign-in instead.
+- Fixed: a desktop connection that gets no answer at all now ends after a minute instead of waiting without end.
+- Fixed: a desktop server can no longer start the session before it has told its capabilities; the connection fails with a clear message.
+- Fixed: a user name written as `DOMAIN\` without a user is refused in the form, and a session with such a name asks for the sign-in instead of failing with a confusing message.
+- Fixed: a read-only shared folder can no longer be made to create files or folders by an unusual request from the server.
+- Fixed: a desktop server can no longer fill the memory with oversized requests for the shared folder.
+- Fixed: a graphics message that claims a large size but carries almost nothing no longer takes memory.
+- Fixed: a VNC server that switches the desktop size back and forth can no longer make Remote allocate hundreds of megabytes each time; the picture buffers are reused.
+- Fixed: a damaged picture update from a VNC server (an over-long run in a ZRLE tile) ends the session with the usual "sent something Remote does not understand" message instead of an unexpected error.
+- Fixed: a damaged or cut-off clipboard message from a VNC server now only loses that one text; the session goes on.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).

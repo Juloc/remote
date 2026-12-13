@@ -164,6 +164,39 @@ test('lockNow clears the session and the vault; PIN stays', async () => {
   assert.equal(await (await page(d, acc)).lock.resume(), false);
 });
 
+test('PIN: a second try while one runs is refused; an entry with its tries used up is not checked; a right PIN does not bring back a deleted entry', async () => {
+  const acc = makeAccount();
+  const d = device();
+  let { lock } = await page(d, acc);
+  await unlockPw(lock, acc);
+  await lock.enablePin('471182');
+  lock.lockNow();
+
+  ({ lock } = await page(d, acc));
+  const first = lock.unlockWithPin('0000').catch((e) => e);
+  const second = await lock.unlockWithPin('0000').catch((e) => e);            // started while the first still derives
+  assert.equal(second.code, 'vault.pin_busy');
+  assert.equal((await first).triesLeft, 4, 'the refused call did not count');
+  assert.equal(JSON.parse(d.localStorage.getItem(KEY_PIN)).tries, 1);
+  assert.equal((await lock.unlockWithPin('0000').catch((e) => e)).triesLeft, 3, 'the next call is free again');
+
+  // an entry whose tries are used up is refused before anything is derived, even with the right PIN
+  const e = JSON.parse(d.localStorage.getItem(KEY_PIN));
+  d.localStorage.setItem(KEY_PIN, JSON.stringify({ ...e, tries: 5 }));
+  await assert.rejects(lock.unlockWithPin('471182'), { code: 'vault.pin_reset' });
+  assert.equal(d.localStorage.getItem(KEY_PIN), null);
+
+  // the entry is deleted while a right guess still derives: it is not written back and nothing opens
+  d.localStorage.setItem(KEY_PIN, JSON.stringify({ ...e, tries: 0 }));
+  const vault = new Vault();
+  const l2 = new VaultLock(vault, d); await l2.useAccount(acc.email, ORIGIN);
+  const right = l2.unlockWithPin('471182').catch((x) => x);
+  d.localStorage.removeItem(KEY_PIN);
+  assert.equal((await right).code, 'vault.pin_missing');
+  assert.equal(d.localStorage.getItem(KEY_PIN), null);
+  assert.equal(vault.unlocked, false);
+});
+
 test('PIN: right PIN unlocks and opens a session; wrong PIN counts down; the 5th wrong PIN deletes the entry', async () => {
   const acc = makeAccount();
   const d = device();

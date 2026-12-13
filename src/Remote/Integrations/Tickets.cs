@@ -7,7 +7,8 @@ namespace Remote.Integrations;
 /// Einmal-Tickets fuer WebSockets. Der Browser holt per API ein Ticket (mit den Verbindungsdaten, auch dem getippten Passwort) und
 /// oeffnet damit den WebSocket. Das Ticket liegt nur im Speicher, gilt 30 Sekunden, genau einmal und nur fuer denselben Benutzer.
 /// </summary>
-public class Tickets<T>(TimeProvider time) where T : class
+/// <param name="dropped">Called with the payload of a ticket that goes without being redeemed (expired in <see cref="Sweep"/>, or refused in <see cref="Take"/>), so a payload that holds something can free it.</param>
+public class Tickets<T>(TimeProvider time, Action<T>? dropped = null) where T : class
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(30);
     public const int MaxPerUser = 20;
@@ -31,14 +32,21 @@ public class Tickets<T>(TimeProvider time) where T : class
     public T? Take(string ticket, Guid userId, Guid session = default)
     {
         if (!_tickets.TryRemove(ticket, out var e)) return null;
-        return e.UserId == userId && (e.Session == Guid.Empty || e.Session == session) && e.Expires > time.GetUtcNow() ? e.Payload : null;
+        if (e.UserId == userId && (e.Session == Guid.Empty || e.Session == session) && e.Expires > time.GetUtcNow()) return e.Payload;
+        dropped?.Invoke(e.Payload);
+        return null;
     }
 
     public int Sweep()
     {
         var now = time.GetUtcNow();
         var n = 0;
-        foreach (var (key, e) in _tickets) if (e.Expires <= now && _tickets.TryRemove(key, out _)) n++;
+        foreach (var (key, e) in _tickets)
+        {
+            if (e.Expires > now || !_tickets.TryRemove(key, out var gone)) continue;
+            dropped?.Invoke(gone.Payload);
+            n++;
+        }
         return n;
     }
 }

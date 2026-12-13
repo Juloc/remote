@@ -58,11 +58,20 @@ internal sealed class FakeSshSession : ISshSession
     /// <summary>What the uploads got: the request and the bytes; Upload throws this code when set.</summary>
     public List<(SshUploadRequest Request, byte[] Data)> Uploads { get; } = [];
     public string? UploadFails { get; set; }
+    /// <summary>Set when the read of an upload has ended (done, failed or cancelled).</summary>
+    public TaskCompletionSource UploadEnded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public int UploadCalls;
     public async Task<string> UploadAsync(SshUploadRequest request, Stream data, CancellationToken ct)
     {
+        Interlocked.Increment(ref UploadCalls);
         using var all = new MemoryStream();
         if (UploadFails is { } code) throw new SshUploadException(code);
-        await data.CopyToAsync(all, ct);
+        try
+        {
+            // like SSH.NET: a blocking read on a pool thread
+            await Task.Run(() => data.CopyTo(all), ct);
+        }
+        finally { UploadEnded.TrySetResult(); }
         lock (Uploads) Uploads.Add((request, all.ToArray()));
         return (request.Dir.Length == 0 ? "/home/tester" : request.Dir) + "/" + request.Name;
     }
@@ -258,6 +267,126 @@ public sealed class SshRelayTests
         Assert.Empty(session.Uploads);
         await b2.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_cancelled_upload_ends_the_blocked_write()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(4, "a", 10));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 4, 1, 2));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileCancel, 4));
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        Assert.Empty(session.Uploads);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_file_that_is_too_large_ends_the_blocked_write_and_is_refused()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(5, "a", 2));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 5, 1, 2, 3));
+        Assert.Equal("too_large", (await ResultAsync(browser)).GetProperty("code").GetString());
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        Assert.Empty(session.Uploads);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_socket_that_closes_in_the_middle_of_an_upload_ends_the_write_and_the_session()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(6, "a", 10));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 6, 1, 2));
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        await run.WaitAsync(Wait);
+        Assert.True(session.Disposed);
+        Assert.Empty(session.Uploads);
+    }
+
+    [Fact]
+    public async Task A_short_file_ends_the_write()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(8, "a", 5));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 8, 1));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileEnd, 8));
+        Assert.Equal("failed", (await ResultAsync(browser)).GetProperty("code").GetString());
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_begin_with_a_negative_id_is_refused_and_starts_nothing()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        for (var i = 0; i < 3; i++)
+        {
+            await SendAsync(browser, Begin(-1, "a", 1));
+            Assert.Equal("failed", (await ResultAsync(browser)).GetProperty("code").GetString());
+        }
+
+        Assert.Equal(0, session.UploadCalls);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_second_begin_while_an_upload_runs_is_answered_busy()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(1, "a", 10));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 1, 1, 2));
+        await SendAsync(browser, Begin(2, "b", 1));
+        var r = await ResultAsync(browser);
+        Assert.Equal(2, r.GetProperty("id").GetInt32());
+        Assert.Equal("busy", r.GetProperty("code").GetString());
+        Assert.Equal(1, session.UploadCalls);
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileCancel, 1));
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_relaxed_silent_link_stays_open_past_the_normal_dead_time_and_ends_when_the_page_is_back_and_silent()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var relay = new SshRelay(NullLogger<SshRelay>.Instance, () => session, linkDeadAfter: TimeSpan.FromSeconds(1));
+        var run = relay.RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, SshProtocol.ToShellPing, 0, 0, 0, 1);              // a new browser: from now on silence counts
+        Assert.Equal(SshProtocol.FromPong, (await ReceiveAsync(browser))[0]);
+        await SendAsync(browser, SshProtocol.ToShellBackground, 1);                 // the page is hidden: the long limit
+        await Task.Delay(TimeSpan.FromSeconds(3.5));                                // more than three times the normal dead time
+        Assert.False(run.IsCompleted);
+        await SendAsync(browser, SshProtocol.ToShellBackground, 0);                 // visible again: the normal limit, and nothing more comes
+        await run.WaitAsync(Wait);
+        Assert.True(session.Disposed);
     }
 
     [Fact]

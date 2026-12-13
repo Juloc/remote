@@ -27,9 +27,9 @@ function loadLib() {
 }
 
 // Protokoll (siehe SshProtocol.cs)
-const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5 };
+const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5, background: 10 };   // background + 1 byte (1 = the page is hidden: the browser slows its timers, the server waits longer for a sign of life)
 const FROM_FILE = 6;                // the result of a file put on the host (term-upload.js)
-const FROM = { data: 1, ready: 2, end: 3, pong: 4, share: 5 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
+const FROM = { data: 1, ready: 2, end: 3, pong: 4 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
 const MAX_FRAME = 16 * 1024;                          // Eingaben werden in Stuecken dieser Groesse gesendet (der Server nimmt bis 64 kB)
 const HIGH_WATER = 256 * 1024, LOW_WATER = 64 * 1024; // so viel unverarbeitete Ausgabe, dann bittet der Browser den Server um Pause
@@ -140,7 +140,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
- * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), onShare(info), externalKeyboard }
+ * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
  * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: die Bildschirmtastatur gehoert der Seite
  * (ein eigenes Eingabefeld): ein Tippen oeffnet sie ueber onTap, das Eingabefeld von xterm nimmt dann keinen Fokus und zeigt keine Tastatur.
  * Zustaende: 'connecting' | 'connected' | 'closed' ({message, code, fatal}) | 'error' ({message, fatal}); fatal = nicht wiederholen (Anmeldung abgelehnt, Schluessel abgelehnt).
@@ -239,8 +239,6 @@ export class TerminalView {
     switch (m[0]) {
       case FROM.pong: { const at = this.pingTimes.shift(); if (at !== undefined) this.rtt = Math.round(performance.now() - at); break; }
       case FROM_FILE: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* broken: nothing */ } if (info) this.opts.onFileResult?.(info); break; }
-      // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): an mit Zugang und Ende, aus mit Grund. Die Sitzung zeigt die Marke.
-      case FROM.share: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* kaputt: nichts */ } if (info) this.opts.onShare?.(info); break; }
       case FROM.data: {
         const chunk = m.subarray(1);
         this.pending += chunk.length;
@@ -256,6 +254,7 @@ export class TerminalView {
         const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
         this.connected = true; this.everConnected = true; this.fingerprint = info.fingerprint;
         if (info.link) this.link.enable();
+        if (document.hidden) this._sendRaw(TO.background, new Uint8Array([1]));          // a connection that opens while the page is hidden
         if (info.hostKey === 'new') this._banner(t('term.hostKeyNew', { fingerprint: info.fingerprint }));
         else if (info.hostKey === 'changed-accepted') this._banner(t('term.hostKeyAccepted', { fingerprint: info.fingerprint }));
         // Programm-Sitzung: was der Server gefunden hat (fehlendes Programm, Verzeichnis oder tmux) nie still lassen: als Hinweis und als Zeile im Terminal
@@ -297,6 +296,7 @@ export class TerminalView {
     clearTimeout(this.resizeTimer); clearTimeout(this.fitFrame); cancelAnimationFrame(this.flingFrame);
     this.resizeObserver?.disconnect(); this.themeObserver?.disconnect();
     this.mql?.removeEventListener('change', this.onScheme);
+    if (this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);
     try { this.term?.dispose(); } catch { /* egal */ }
     this.host.remove();
   }
@@ -415,6 +415,8 @@ export class TerminalView {
     this.onScheme = () => this._applyTheme();
     this.mql = matchMedia('(prefers-color-scheme: dark)');
     this.mql.addEventListener('change', this.onScheme);
+    this.onVisibility = () => { if (this.connected) this._sendRaw(TO.background, new Uint8Array([document.hidden ? 1 : 0])); };
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.themeObserver = new MutationObserver(() => this._applyTheme());
     this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
     this._setupSelection();

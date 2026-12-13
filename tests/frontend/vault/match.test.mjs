@@ -100,10 +100,24 @@ test('defaultMatch can be changed (host instead of domain)', () => {
 });
 
 test('regex: nested repetition, repeated alternation and the like are refused; ordinary patterns still work', () => {
-  for (const bad of ['(a+)+', '(a*)*', '(a|a)*', '(a+){2,}', '(?:a+)+$', '((a+))+', '([a-z]+)*x', '(a|b)+', '(\\d+\\.?)+']) assert.equal(isSafeRegex(bad), false, bad);
-  for (const ok of ['^rdp://build\\.', 'host-(1|2)\\.example\\.com', '(\\d+)\\.example', '^ssh://[a-z0-9.-]+:22$', '(a+)?b', '(foo)bar', '\\(a+\\)+', '[(+*]+', '(a){2}']) assert.equal(isSafeRegex(ok), true, ok);
+  for (const bad of ['(a+)+', '(a*)*', '(a|a)*', '(a+){2,}', '(?:a+)+$', '((a+))+', '([a-z]+)*x', '(a|b)+', '(\\d+\\.?)+', '(.?){30}.{30}', '(a?){30}a{30}', '(a+)?b', '(x{1,5}){1,5}', '(a|b){2}', '(?:a*)*', '(a+?)+']) assert.equal(isSafeRegex(bad), false, bad);
+  for (const ok of ['^rdp://build\\.', 'host-(1|2)\\.example\\.com', '(\\d+)\\.example', '^ssh://[a-z0-9.-]+:22$', '(foo)bar', '\\(a+\\)+', '[(+*]+', '(a){2}']) assert.equal(isSafeRegex(ok), true, ok);
+  assert.equal(isSafeRegex('(.?){30}.{30}'), false, 'a ? and a fixed {n} are quantifiers too');
+  assert.equal(isSafeRegex('.*.*.*.*.*.*.*.*.*.*!'), false, 'ten .* in a row');
+  assert.equal(isSafeRegex('a?'.repeat(30) + 'a'.repeat(30)), false, 'thirty optional atoms');
+  for (const bad of ['.*.*', '.+.*x', '\\d+\\w*', '[a-z]*[0-9]+', 'a*a*', 'a??a??', '.{1,5}.{2,}', '.*a.*a.*a.*a!', 'a?a?a?a?a?a?a?a?a?b?c?d?']) assert.equal(isSafeRegex(bad), false, bad);
+  for (const ok of ['^rdp://.*\\.example\\.com:.*', 'a*b*', '.{30}', '(?:foo|bar)\\.example', '^(ssh|rdp)://host-\\d{2}\\.example\\.com:\\d+$', 'x?y?z?', '(?<h>a)b', '\\bbuild\\b']) assert.equal(isSafeRegex(ok), true, ok);
   assert.equal(isSafeRegex('(a'), false, 'unbalanced');
   assert.equal(isSafeRegex('a)'), false, 'unbalanced');
+});
+
+test('regex: the patterns of the review do not hang the page', () => {
+  const t0 = Date.now();
+  const items = ['(.?){30}.{30}', '.*.*.*.*.*.*.*.*.*.*!'].map((uri, n) => login('r' + n, 'R', 'u', [{ uri, match: MATCH.regex }]));
+  assert.deepEqual(matchItems(items, { host: 'server.example.com', port: 3389, protocol: 'rdp', user: 'admin' }), []);
+  assert.ok(Date.now() - t0 < 200);
+  assert.equal(compileUriRegex('(.?){30}.{30}'), null);
+  assert.equal(compileUriRegex('.*.*.*.*.*.*.*.*.*.*!'), null);
 });
 
 test('regex: a catastrophic pattern is not run against a host that would make it explode, and a compiled pattern is reused', () => {

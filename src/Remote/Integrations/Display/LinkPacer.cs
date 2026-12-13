@@ -36,6 +36,7 @@ internal sealed class LinkPacer
     private long _blockedAt = Never;
     private int _congestedRuns;
     private int _acked;
+    private int _lastSent;
     private long _lastAckAt = Never;
     private double _smallRtt = -1;
     private double _minRtt = double.MaxValue;
@@ -65,6 +66,7 @@ internal sealed class LinkPacer
     /// <summary>Ein Bild geht hinaus.</summary>
     public void Sent(int sequence, int bytes, long now)
     {
+        _lastSent = Math.Max(_lastSent, sequence);
         var slot = sequence & (Ring - 1);
         _sentAt[slot] = now;
         _sentBytes[slot] = bytes;
@@ -74,6 +76,8 @@ internal sealed class LinkPacer
     /// <summary>Der Browser hat alles bis zu dieser Folgenummer dekodiert (kumulativ wie <see cref="PictureWindow"/>).</summary>
     public void Acknowledged(int sequence, long now)
     {
+        // Eine Nummer, die nie gesendet wurde, aendert nichts (wie PictureWindow.Acknowledge): so endet die Schleife immer, auch bei int.MaxValue.
+        sequence = Math.Min(sequence, _lastSent);
         if (sequence <= _acked)
         {
             return;
@@ -134,6 +138,7 @@ internal sealed class LinkPacer
     public void Reset(int lastSequence)
     {
         _acked = Math.Max(_acked, lastSequence);
+        _lastSent = Math.Max(_lastSent, lastSequence);
         _lastAckAt = Never;
     }
 

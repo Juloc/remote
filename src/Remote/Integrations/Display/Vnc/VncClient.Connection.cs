@@ -24,14 +24,31 @@ public sealed partial class VncClient
         limit.CancelAfter(_options.ConnectTimeout);
         try
         {
-            _tcp = new System.Net.Sockets.TcpClient { NoDelay = true };
-            await _tcp.ConnectAsync(_options.Host, _options.Port, limit.Token);
-            _stream = _tcp.GetStream();
-            _reader = new RfbReader(_stream);
-            // The handshake reads blocking; the registration closes the socket when the time is up or the caller gives up.
-            using var abort = limit.Token.Register(Abort);
-            // A thread of its own: the handshake blocks on reads, and the pool must not be held up by that
-            await Task.Factory.StartNew(() => Handshake(limit.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var avoidVeNCrypt = false;
+            while (true)
+            {
+                _tcp = new System.Net.Sockets.TcpClient { NoDelay = true };
+                await _tcp.ConnectAsync(_options.Host, _options.Port, limit.Token);
+                _stream = _tcp.GetStream();
+                _reader = new RfbReader(_stream);
+                // The handshake reads blocking; the registration closes the socket when the time is up or the caller gives up.
+                using var abort = limit.Token.Register(Abort);
+                try
+                {
+                    // A thread of its own: the handshake blocks on reads, and the pool must not be held up by that
+                    var skip = avoidVeNCrypt;
+                    await Task.Factory.StartNew(() => Handshake(skip, limit.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    break;
+                }
+                catch (VncFallbackException) when (!avoidVeNCrypt)
+                {
+                    // Once VeNCrypt is chosen there is no way back to the password method on the same connection: close and connect again, for this attempt only.
+                    _log?.Invoke("VNC: the server's VeNCrypt offers no certificate (TLS without one is not supported); reconnecting with the VNC password method");
+                    Abort();
+                    avoidVeNCrypt = true;
+                }
+            }
+
             _writer = Task.Run(WriteLoopAsync, CancellationToken.None);
             SendSetup();
         }
@@ -41,7 +58,7 @@ public sealed partial class VncClient
         }
     }
 
-    private void Handshake(CancellationToken cancellationToken)
+    private void Handshake(bool avoidVeNCrypt, CancellationToken cancellationToken)
     {
         var stream = _stream!;
         var reader = _reader!;
@@ -52,7 +69,10 @@ public sealed partial class VncClient
         stream.Flush();
 
         var types = ReadSecurityTypes(reader, minor);
-        var type = ChooseSecurity(types, _options.Password.Length > 0);
+        var hasPassword = _options.Password.Length > 0;
+        var type = ChooseSecurity(types, hasPassword, avoidVeNCrypt);
+        // VeNCrypt that turns out to have no certificate may be left for the password method, if the server offered it (the first attempt only)
+        _canFallBack = hasPassword && !avoidVeNCrypt && minor >= 7 && types.Contains((byte)SecurityVnc);
         if (minor >= 7)
         {
             stream.WriteByte((byte)type);
@@ -124,11 +144,14 @@ public sealed partial class VncClient
         return reader.Bytes(count);
     }
 
-    // The most wanted of what the server offers: with a password the classic sign-in, then VeNCrypt (TLS), then none; without one none first.
+    // The most wanted of what the server offers: with a password VeNCrypt (TLS) first, then the classic sign-in, then none (decision 27); without one none first.
+    // After a VeNCrypt that offered no certificate (VncFallbackException) the retry of that connect attempt skips VeNCrypt (avoidVeNCrypt).
     // A server that offers only what this client cannot do (RSA-AES, Apple's sign-in, ...) gets a message that names the types.
-    internal static int ChooseSecurity(ReadOnlySpan<byte> offered, bool hasPassword)
+    internal static int ChooseSecurity(ReadOnlySpan<byte> offered, bool hasPassword, bool avoidVeNCrypt = false)
     {
-        var order = hasPassword ? new[] { SecurityVnc, SecurityVeNCrypt, SecurityNone } : new[] { SecurityNone, SecurityVeNCrypt };
+        var order = hasPassword
+            ? (avoidVeNCrypt ? new[] { SecurityVnc, SecurityNone } : new[] { SecurityVeNCrypt, SecurityVnc, SecurityNone })
+            : new[] { SecurityNone, SecurityVeNCrypt };
         foreach (var wanted in order)
         {
             if (offered.Contains((byte)wanted))
@@ -214,6 +237,11 @@ public sealed partial class VncClient
         for (var i = 0; i < count; i++)
         {
             subtypes.Add(reader.I32());
+        }
+
+        if (_canFallBack && !subtypes.Any(t => t is VeNCryptX509None or VeNCryptX509Vnc or VeNCryptX509Plain))
+        {
+            throw new VncFallbackException();
         }
 
         var subtype = ChooseVeNCrypt(subtypes, _options.Password.Length > 0, _options.UserName.Length > 0);
@@ -325,16 +353,21 @@ public sealed partial class VncClient
         throw new RdpException("The VNC server offers VeNCrypt only without a certificate (types " + string.Join(", ", offered) + "), which Remote does not support. Turn on the X509 variants (X509Vnc or X509Plain) on the server, or use the plain VNC password.");
     }
 
+    // Raised inside VeNCrypt when the server offers no certificate-based TLS but also the VNC password method; ConnectAsync answers it with one reconnect.
+    private sealed class VncFallbackException : Exception;
+
     private void Allocate(int width, int height)
     {
         lock (FrameLock)
         {
             Width = width;
             Height = height;
-            Framebuffer = new byte[checked(width * height * 4)];
+            // Both buffers keep their capacity: a new array only when the new size needs more pixels than they hold (the array may be longer than the
+            // picture; readers use Width * 4 as the stride).
+            Framebuffer = RfbCanvas.Buffer(Framebuffer, checked(width * height * 4));
         }
 
-        _back = new RfbCanvas(width, height);
+        _back = new RfbCanvas(width, height, _back.Pixels);
     }
 
     // SetPixelFormat (32 bits a pixel, 24 of colour, blue in the lowest byte, little endian: the framebuffer's BGRX), SetEncodings, and the first picture.

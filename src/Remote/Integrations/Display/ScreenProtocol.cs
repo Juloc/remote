@@ -56,7 +56,8 @@ namespace Remote.Integrations.Display;
 ///                                                        mit nur H.264, wenn der H.265-Dekodierer nicht geht: der Server wechselt dann mit einem Schluesselbild)
 ///  18 Keysym        keysym(4) unten(1)   (nur VNC: eine Taste als X11-Keysym, das getippte Zeichen statt eines Scancodes; bei RDP ohne Wirkung)
 ///  50 Ping          nummer(4)   (nur nach Nachricht 50 des Servers, wenn 5 s nichts floss: der Server antwortet mit 51; kommt von einem Browser mehr als 12 s nichts, gilt die Leitung als tot und wird geschlossen, die Sitzung bleibt erhalten)
-///  31 Bildrate       stufe(1: 0 automatisch, 1 hoechstens 60 Bilder/s, 2 hoechstens 30, 3 sparsam: 15 Bilder/s und weniger Bitrate; siehe StreamQuality)
+///  31 Bildrate       stufe(1: 0 automatisch, 1 hoechstens 60 Bilder/s, 2 hoechstens 30, 3 sparsam: 15 Bilder/s und weniger Bitrate,
+///                                                        4 schnellste Reaktion: nur 0,15 s Bitrate vorhalten, hoechstens 2 Bilder unterwegs; siehe StreamQuality)
 ///                                                        (je Sitzung, gilt bis zur naechsten Nachricht und bleibt beim Wiederaufnehmen; unbekannte Stufen werden ignoriert;
 ///                                                        ohne Wirkung, solange die Bilder des Servers durchgereicht werden, RDPGFX)
 /// </summary>

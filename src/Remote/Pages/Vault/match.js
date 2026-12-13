@@ -41,6 +41,8 @@ export function baseDomain(host) {
   return labels.slice(-take).join('.');
 }
 
+const ANY = Symbol('any');
+
 const stripSlash = (s) => s.replace(/\/+$/, '');
 
 /** Die Schreibweisen der Ziel-Adresse, gegen die "Beginnt mit", "Genau" und der Ausdruck laufen. */
@@ -52,33 +54,84 @@ function candidates(t) {
 }
 
 /**
- * Ein Muster, das in einer Wiederholung noch eine Wiederholung oder eine Auswahl hat ((a+)+, (a*)*, (a|a)*, (a+){2,}), kann den Browser minutenlang
- * beschaeftigen (katastrophales Zurueckverfolgen), und ein Eintrag stammt aus einem Tresor, den auch ein anderes Geraet fuellen kann. Eine einfache,
- * vorsichtige Pruefung: eine Gruppe, auf die ein Wiederholungszeichen (+ * {n,}) folgt und die selbst ein Wiederholungszeichen, eine Auswahl (|) oder eine
- * solche Gruppe enthaelt, wird abgelehnt. Auch harmlose Muster wie (a|b)+ fallen so heraus; ein Eintrag mit "Host" statt Ausdruck geht dann genauso.
+ * Ein Muster, das den Browser minutenlang beschaeftigen kann (katastrophales Zurueckverfolgen), wird abgelehnt; ein Eintrag stammt aus einem Tresor, den auch ein
+ * anderes Geraet fuellen kann. Eine einfache, vorsichtige Pruefung, in der JEDES Wiederholungszeichen zaehlt: + * ? {n} {n,} {n,m}, auch die traege Form (+? *? ?? {n,m}?).
+ *  1. Eine Gruppe mit einer Wiederholung, einer Auswahl (|) oder einer solchen Gruppe darin, auf die ein Wiederholungszeichen folgt, wird abgelehnt ((a+)+, (a|a)*, (.?){30}).
+ *  2. Zwei Teile hintereinander mit veraenderlicher Wiederholung (? * + {n,} {n,m}), die dieselben Zeichen treffen koennen, werden abgelehnt (.*.*, a?a?, \d+\w*).
+ *     Ein Teil, der "alles" trifft (. , eine Zeichenklasse, \d \w \s, eine Gruppe), trifft sich mit jedem; zwei verschiedene Zeichen nicht (a*b*).
+ *  3. Hoechstens 3 unbegrenzte Wiederholungen (* + {n,}) und 8 veraenderliche im ganzen Muster: auch durch Zeichen getrennt waechst die Zeit mit n hoch k (.*a.*a.*a.*a...).
+ * Auch harmlose Muster wie (a|b)+ oder (a+)? fallen so heraus; ein Eintrag mit "Host" statt Ausdruck geht dann genauso.
  */
+const MAX_UNBOUNDED = 3, MAX_VARIABLE = 8;
+
+/** Das Wiederholungszeichen an Stelle i: `{len, variable, unbounded}` oder null. `variable`: die Anzahl ist nicht fest ({n} ist fest). */
+function quantifierAt(p, i) {
+  let len, variable, unbounded;
+  if (p[i] === '?') { len = 1; variable = true; unbounded = false; }
+  else if (p[i] === '*' || p[i] === '+') { len = 1; variable = true; unbounded = true; }
+  else if (p[i] === '{') {
+    const m = /^\{(\d+)(,(\d*))?\}/.exec(p.slice(i, i + 24));
+    if (!m) return null;
+    len = m[0].length;
+    unbounded = m[2] !== undefined && m[3] === '';
+    variable = m[2] !== undefined && (m[3] === '' || m[3] !== m[1]);
+  } else return null;
+  if (p[i + len] === '?') len++;                    // die traege Form
+  return { len, variable, unbounded };
+}
+
 export function isSafeRegex(pattern) {
-  const stack = [{ risky: false }];               // risky: enthaelt ein Wiederholungszeichen, eine Auswahl oder eine wiederholte Gruppe
-  const quantifierAt = (i) => pattern[i] === '+' || pattern[i] === '*' || (pattern[i] === '{' && /^\{\d+,\d*\}/.test(pattern.slice(i)));
-  for (let i = 0; i < pattern.length; i++) {
+  const frame = () => ({ risky: false, last: null });     // risky: enthaelt ein Wiederholungszeichen, eine Auswahl oder eine wiederholte Gruppe; last: der Teil davor `{desc, variable}`
+  const stack = [frame()];
+  let unbounded = 0, variable = 0;
+  const overlap = (a, b) => a === ANY || b === ANY || a === b;
+  /** Ein Teil (`desc`) ist zu Ende bei Stelle i: sein Wiederholungszeichen lesen und gegen den Teil davor pruefen. Rueckgabe: die Stelle danach, oder -1 (unsicher). */
+  const atom = (desc, i) => {
+    const top = stack[stack.length - 1];
+    const q = quantifierAt(pattern, i);
+    let isVariable = false;
+    if (q) {
+      i += q.len; top.risky = true; isVariable = q.variable;
+      if (q.unbounded) unbounded++;
+      if (q.variable) variable++;
+    }
+    if (isVariable && top.last?.variable && overlap(top.last.desc, desc)) return -1;
+    top.last = { desc, variable: isVariable };
+    return i;
+  };
+  for (let i = 0; i < pattern.length;) {
     const ch = pattern[i];
-    if (ch === '\\') { i++; continue; }
-    if (ch === '[') {                              // eine Zeichenklasse: bis zur schliessenden Klammer, ohne Sonderzeichen darin
-      i++; if (pattern[i] === '^') i++;
-      while (i < pattern.length && pattern[i] !== ']') { if (pattern[i] === '\\') i++; i++; }
-      continue;
-    }
-    if (ch === '(') { stack.push({ risky: false }); continue; }
-    if (ch === ')') {
-      if (stack.length === 1) return false;       // unausgewogen: nicht anfassen
+    const top = stack[stack.length - 1];
+    if (ch === '\\') {
+      const n = pattern[i + 1];
+      if (n === undefined) return false;
+      if (n === 'b' || n === 'B') { i += 2; continue; }                  // eine Grenze: kein Teil
+      i = atom('dDwWsS'.includes(n) || /\d/.test(n) ? ANY : n.toLowerCase(), i + 2);
+    } else if (ch === '[') {                                              // eine Zeichenklasse: bis zur schliessenden Klammer, ohne Sonderzeichen darin
+      let j = i + 1; if (pattern[j] === '^') j++;
+      while (j < pattern.length && pattern[j] !== ']') { if (pattern[j] === '\\') j++; j++; }
+      if (j >= pattern.length) return false;
+      i = atom(ANY, j + 1);
+    } else if (ch === '(') {
+      stack.push(frame());
+      i++;
+      if (pattern[i] === '?') {                                            // (?: (?= (?! (?<= (?<! (?<name>
+        if (pattern[i + 1] === '<' && pattern[i + 2] !== '=' && pattern[i + 2] !== '!') { const e = pattern.indexOf('>', i); if (e < 0) return false; i = e + 1; }
+        else i += pattern[i + 1] === '<' ? 3 : 2;
+      }
+    } else if (ch === ')') {
+      if (stack.length === 1) return false;                                // unausgewogen: nicht anfassen
       const group = stack.pop();
-      if (quantifierAt(i + 1)) { if (group.risky) return false; stack[stack.length - 1].risky = true; }
-      else if (group.risky) stack[stack.length - 1].risky = true;
-      continue;
-    }
-    if (ch === '|' || quantifierAt(i)) stack[stack.length - 1].risky = true;
+      if (group.risky && quantifierAt(pattern, i + 1)) return false;
+      if (group.risky) stack[stack.length - 1].risky = true;
+      i = atom(ANY, i + 1);
+    } else if (ch === '|') { top.risky = true; top.last = null; i++; }
+    else if (ch === '^' || ch === '$') i++;
+    else if (ch === '*' || ch === '+' || ch === '?') return false;        // Wiederholung ohne Teil davor: ungueltig
+    else i = atom(ch === '.' ? ANY : ch.toLowerCase(), i + 1);
+    if (i < 0) return false;
   }
-  return stack.length === 1;
+  return stack.length === 1 && unbounded <= MAX_UNBOUNDED && variable <= MAX_VARIABLE;
 }
 
 const regexCache = new Map();                      // Muster -> RegExp oder null (abgelehnt/ungueltig): einmal uebersetzt, nicht bei jeder Suche

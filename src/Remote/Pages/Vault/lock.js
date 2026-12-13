@@ -22,7 +22,7 @@
  *    Fingerabdruck nur nutzbar, wenn `remote.vault.started` in sessionStorage steht; das schreibt nur ein Entsperren
  *    mit dem Master-Passwort in dieser Browser-Sitzung. GRENZE: sessionStorage gilt in manchen Browsern je Tab; ein
  *    neuer Tab verlangt dann das Master-Passwort. In einem echten Browser nicht geprueft (docs/STATE.md).
- *  - Jeder Eintrag traegt einen Hash aus Server-Ursprung und E-Mail des Kontos (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos oder Servers.
+ *  - Jeder Eintrag traegt einen Hash aus Server-Ursprung, E-Mail des Kontos und der angemeldeten Person von Remote (`acct`); `useAccount()` loescht Eintraege eines anderen Kontos oder Servers.
  *
  * Nur Web Crypto (Regel C-13): AES-GCM, PBKDF2, HKDF, SHA-256. Stabile Fehlercodes `vault.*`.
  */
@@ -78,12 +78,13 @@ export class VaultLock {
 
   // --- Konto ---------------------------------------------------------------------------------------------------
   /**
-   * Bindet an das Konto: E-Mail UND Server (Ursprung). Eintraege eines anderen Kontos oder eines anderen Servers (und unlesbare, auch die
+   * Bindet an das Konto: E-Mail, Server (Ursprung) UND die angemeldete Person von Remote (`person`, die Kennung, die die Seite gibt; nicht geheim).
+   * Ohne die Person bekaeme eine zweite Person im gleichen Browserprofil den offenen Tresor der ersten. Eintraege eines anderen Kontos oder eines anderen Servers (und unlesbare, auch die
    * aelteren, die nur an die E-Mail gebunden waren) werden geloescht: ein anderer Server mit der gleichen E-Mail bekommt nichts, was zum
    * ersten gehoert. Vor allen anderen Aufrufen zu rufen.
    */
-  async useAccount(email, origin) {
-    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeOrigin(origin) + '\n' + normalizeEmail(email)));
+  async useAccount(email, origin, person = '') {
+    const hash = await this.#crypto.subtle.digest('SHA-256', utf8(normalizeOrigin(origin) + '\n' + normalizeEmail(email) + '\n' + String(person)));
     const acct = b64encode(new Uint8Array(hash));
     if (acct !== this.acct) this.#hadSession = false;
     this.acct = acct;
@@ -305,12 +306,25 @@ export class VaultLock {
 
   disablePin() { this.#local.removeItem(KEY_PIN); }
 
+  /**
+   * Entsperren mit der PIN. Es laeuft nie zwei Versuche zugleich (`vault.pin_busy`): jeder liest den Eintrag und zaehlt, bevor die 600000 Runden laufen,
+   * und mehrere gleichzeitige Versuche gaeben mehr Versuche als PIN_TRIES. Ein Eintrag, dessen Zaehler schon aufgebraucht ist, wird nicht mehr geprueft.
+   */
   async unlockWithPin(pin) {
     this.#needAccount();
+    if (this.#pinBusy) throw new VaultError('vault.pin_busy');
+    this.#pinBusy = true;
+    try { await this.#unlockWithPin(pin); } finally { this.#pinBusy = false; }
+  }
+  #pinBusy = false;
+
+  async #unlockWithPin(pin) {
     const e = this.#entry(KEY_PIN);
     if (!e) throw new VaultError('vault.pin_missing');
     if (!this.#restartOk()) throw new VaultError('vault.master_first');
-    const used = (Number.isInteger(e.tries) ? e.tries : 0) + 1;
+    const before = Number.isInteger(e.tries) ? e.tries : 0;
+    if (before >= PIN_TRIES) { this.disablePin(); throw new VaultError('vault.pin_reset'); }   // used up: nothing is derived
+    const used = before + 1;
     // Der Versuch wird vor der Pruefung gezaehlt, damit ein Abbruch mittendrin ihn nicht umgeht.
     this.#local.setItem(KEY_PIN, JSON.stringify({ ...e, tries: used }));
     let raw = null;
@@ -336,7 +350,9 @@ export class VaultLock {
       raw?.fill(0);
       throw err;
     }
-    this.#local.setItem(KEY_PIN, JSON.stringify({ ...e, tries: 0 }));
+    const now = this.#entry(KEY_PIN);                           // the entry may be gone meanwhile (another tab used the tries up): then a right PIN does not bring it back
+    if (!now || now.salt !== e.salt || now.wrapped !== e.wrapped) { raw.fill(0); throw new VaultError('vault.pin_missing'); }
+    this.#local.setItem(KEY_PIN, JSON.stringify({ ...now, tries: 0 }));
     await this.#openWith(raw);
   }
 

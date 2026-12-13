@@ -29,7 +29,7 @@ public sealed class SettingsPage(VaultAddress vault) : Page
         {
             page.Add(new Card("rs.vault.dev_title", new Muted("rs.vault.dev_sub"),
                 new El(Tag.Div, new Notice("", new T("vt.dev.script"))).Class("vt-needs-script"),
-                new El(Tag.Div).Class("vt-device").Flag(Attr.Hidden).Set(Attr.Data("vault"), origin)) { Wide = true });
+                new El(Tag.Div).Class("vt-device").Flag(Attr.Hidden).Set(Attr.Data("vault"), origin).Set(Attr.Data("vault-person"), _caller.UserId.ToString())) { Wide = true });
             page.Add(new VaultTexts());
         }
     }
