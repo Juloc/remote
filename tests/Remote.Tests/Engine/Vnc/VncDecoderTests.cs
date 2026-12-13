@@ -260,6 +260,35 @@ public sealed class VncDecoderTests
     }
 
     [Fact]
+    public void A_zrle_run_that_would_overflow_int_is_refused_and_paints_nothing_below_the_tile()
+    {
+        using var compressor = new Compressor();
+        using var inflation = new VncDecoders.Inflation();
+        var canvas = new RfbCanvas(64, 64);
+        // Plain RLE tile: a run of one pixel, then a run of 1 + 255 * 8,421,504 + 0x7E = int.MaxValue (the sum used to wrap and pass the check)
+        var overflow = new List<byte>();
+        overflow.AddRange([128]);
+        overflow.AddRange(Cpx(1, 2, 3)); overflow.Add(0);
+        overflow.AddRange(Cpx(4, 5, 6));
+        overflow.AddRange(Enumerable.Repeat((byte)255, 8_421_504));
+        overflow.Add(0x7E);
+        var rect = Zrle(compressor, overflow.ToArray());
+        Assert.Throws<VncProtocolException>(() => VncDecoders.DecodeZrle(Reader(rect), canvas, inflation, 0, 0, 64, 64));
+        Assert.Equal(((byte)0, (byte)0, (byte)0), At(canvas, 5, 5));
+    }
+
+    [Fact]
+    public void A_zrle_run_longer_than_what_is_left_of_the_tile_is_refused()
+    {
+        using var compressor = new Compressor();
+        using var inflation = new VncDecoders.Inflation();
+        var canvas = new RfbCanvas(8, 8);
+        // 8 x 8 tile of 64 pixels: one pixel, then a run of 64 (byte 63) leaves it by one
+        var rect = Zrle(compressor, [128], Cpx(1, 2, 3), [0], Cpx(4, 5, 6), [63]);
+        Assert.Throws<VncProtocolException>(() => VncDecoders.DecodeZrle(Reader(rect), canvas, inflation, 0, 0, 8, 8));
+    }
+
+    [Fact]
     public void Zrle_goes_on_in_the_same_zlib_stream_in_the_next_rectangle()
     {
         using var compressor = new Compressor();

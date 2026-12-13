@@ -390,7 +390,7 @@ internal static class VncDecoders
             if (paletteSize == 0)
             {
                 data.ReadExactly(pixel);
-                run = RunLength(data);
+                run = RunLength(data, total - done);
                 done = Paint(canvas, px, py, tw, th, done, run, pixel);
                 continue;
             }
@@ -402,7 +402,7 @@ internal static class VncDecoders
                 throw new VncProtocolException("a ZRLE palette index out of range");
             }
 
-            run = (entry & 0x80) != 0 ? RunLength(data) : 1;
+            run = (entry & 0x80) != 0 ? RunLength(data, total - done) : 1;
             done = Paint(canvas, px, py, tw, th, done, run, palette.Slice(index * 3, 3));
         }
     }
@@ -415,8 +415,9 @@ internal static class VncDecoders
         pixels[at + 3] = 0xFF;
     }
 
-    // Each byte adds to the length; 255 says another byte follows. The length is one more than the sum.
-    private static int RunLength(Pieces data)
+    // Each byte adds to the length; 255 says another byte follows. The length is one more than the sum. `left` is the pixels still to paint in the
+    // tile: a run that goes past it is refused as soon as the sum shows it, so the sum can neither wrap nor make the loop read on for ever.
+    private static int RunLength(Pieces data, int left)
     {
         var length = 1;
         byte next;
@@ -424,6 +425,10 @@ internal static class VncDecoders
         {
             next = data.U8();
             length += next;
+            if (length > left)
+            {
+                throw new VncProtocolException("a ZRLE run that leaves its tile");
+            }
         }
         while (next == 255);
         return length;
@@ -432,7 +437,7 @@ internal static class VncDecoders
     // Paints `run` pixels of a tile in reading order, starting with the `done`th; returns the new count.
     private static int Paint(RfbCanvas canvas, int px, int py, int tw, int th, int done, int run, ReadOnlySpan<byte> colour)
     {
-        if (done + run > tw * th)
+        if ((long)done + run > (long)tw * th)
         {
             throw new VncProtocolException("a ZRLE run that leaves its tile");
         }
