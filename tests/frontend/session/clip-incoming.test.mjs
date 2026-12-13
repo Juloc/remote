@@ -178,3 +178,17 @@ test('a download that ran when the line broke is over after the reconnect', () =
   assert.equal(inc.running, false);
   assert.equal(log.progress.at(-1)[0], null);
 });
+
+test('a waiting offer is dropped by a timer after the limit, and dispose lets go of the picture and the wait', () => {
+  const timers = [];
+  const { inc } = make({ later: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, unlater: () => {} });
+  inc.waitText('x');
+  assert.ok(inc.pending);
+  const last = timers[timers.length - 1];
+  assert.equal(last[1], PENDING_MAX_MS);
+  last[0]();
+  assert.equal(inc.pending, null);
+  inc.waitText('y');
+  inc.dispose();
+  assert.equal(inc.pending, null);
+});

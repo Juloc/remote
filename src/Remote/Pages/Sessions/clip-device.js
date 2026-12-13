@@ -4,9 +4,24 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 
+/** A picture above this many pixels is not decoded (40 megapixels: about 160 MB of canvas). */
+export const MAX_PIXELS = 40 * 1000 * 1000;
+
+/** The width and height of a BMP from its header (BITMAPINFOHEADER at 14, or the old core header), or null when it is not one. */
+export function bmpSize(bytes) {
+  if (!bytes || bytes.length < 26 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return null;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const head = v.getUint32(14, true);
+  if (head === 12) return { width: v.getUint16(18, true), height: v.getUint16(20, true) };
+  if (head < 40 || bytes.length < 26) return null;
+  return { width: Math.abs(v.getInt32(18, true)), height: Math.abs(v.getInt32(22, true)) };
+}
+
 /** The bytes of a picture the machine copied (format 1 PNG, 2 BMP) as a PNG blob. */
 export async function pngFromBytes(bytes, format) {
   if (format === 1) return new Blob([bytes], { type: 'image/png' });
+  const size = bmpSize(bytes);
+  if (!size || size.width * size.height > MAX_PIXELS) throw new Error(t('rs.js.clip_image_unreadable'));      // read from the header first: a picture of a huge size is never decoded
   const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/bmp' }));
   const canvas = document.createElement('canvas'); canvas.width = bmp.width; canvas.height = bmp.height;
   canvas.getContext('2d').drawImage(bmp, 0, 0);
