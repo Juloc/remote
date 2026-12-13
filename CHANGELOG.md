@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: what the remote machine copies shows in the clip sheet: a picture (view, save, copy) and files with download, a folder or the whole selection as a ZIP, progress and cancel; an offer the browser refuses for want of a tap is offered again at the next tap or key and again after a reconnect.
+- Added: "send folder" in the clip sheet (a folder picker, also on a phone) with the relative paths kept; progress and cancel; too many files, too large, or a bad path is refused in words before anything is sent.
+- Added: photos: an auto-paste switch (kept per device) and a "paste image" key; a single picture sent with the switch on is pasted on the machine at once.
+- Changed: uploading a file through a terminal asks for the base's second step (confirm it is you; valid five minutes) before it starts, checked on the server for every upload.
+- Added: every transfer of files or pictures, either way, writes one line to the account's security history (direction, connection, number of files, bytes, result; never a name or content).
 - Changed: the picture and terminal session pages switch between the computer's and the phone's bands when the width crosses 600 px or the device is turned, without a reload and without dropping the connection (the same phone test as the vault).
 - Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.
 - Changed: an RDP computer that does not sign in before the session and shows a certificate Remote has not seen is no longer connected without the password: Remote stops before sending it, shows the certificate's fingerprint and asks once "Trust and sign in"; after that the certificate is remembered and the stored password goes out (decision 29). A changed certificate still asks as before.
