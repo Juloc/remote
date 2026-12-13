@@ -29,7 +29,20 @@ public sealed class SshNetSftpConnector : ISftpConnector
 {
     public async Task<ISftpSource> ConnectAsync(SshConnectOptions o, string? storedHostKey, CancellationToken ct)
     {
-        var info = new Renci.SshNet.ConnectionInfo(o.Host, o.Port, o.User, SshNetSession.BuildAuthMethods(o)) { Timeout = o.ConnectTimeout };
+        // as the shell (SshNetSession): the name is looked up here, every address is judged by the guard of decision 24 (the own networks, with the administrator's exceptions in o.Network), and the client connects to the checked address as a number
+        string address;
+        try { address = (await RemoteOutbound.ResolveAsync(o.Host, o.Port, o.Network, ct).ConfigureAwait(false)).ToString(); }
+        catch (Base.Web.Net.OutboundRefusedException refused)
+        {
+            throw refused.Code switch
+            {
+                "outbound.own_network" => new SshException(SshFailure.OwnNetwork, RemoteOutbound.OwnNetworkText, refused),
+                "outbound.unresolved" => new SshException(SshFailure.Unreachable, "The target is not reachable.", refused),
+                _ => new SshException(SshFailure.NotAllowed, RemoteOutbound.NotAllowedText, refused),
+            };
+        }
+        catch (System.Net.Sockets.SocketException e) { throw new SshException(SshFailure.Unreachable, "The target is not reachable.", e); }
+        var info = new Renci.SshNet.ConnectionInfo(address, o.Port, o.User, SshNetSession.BuildAuthMethods(o)) { Timeout = o.ConnectTimeout };
         var client = new SftpClient(info) { OperationTimeout = TimeSpan.FromSeconds(30) };
         var rejected = false;
         client.HostKeyReceived += (_, e) =>
