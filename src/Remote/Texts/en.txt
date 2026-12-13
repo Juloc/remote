@@ -836,3 +836,5 @@ rs.js.keyrows.l_ctrl_d = Ctrl+D
 rs.js.keyrows.l_ctrl_l = Ctrl+L
 rs.js.keyrows.l_ctrl_r = Ctrl+R
 rs.js.keyrows.l_ctrl_shift_t = Ctrl+Shift+T
+rs.js.kblock_on = Full screen: Esc, Alt, the Windows key, Ctrl+W, Ctrl+T, Ctrl+N, F4 and F5 now go to the machine. Hold Esc to leave full screen.
+rs.js.kblock_off = Full screen: this browser keeps Esc, Alt, the Windows key and Ctrl+W, T, N for itself (only Chrome and Edge can pass them on).
