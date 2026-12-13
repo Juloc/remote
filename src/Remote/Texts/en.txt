@@ -142,6 +142,7 @@ rs.js.back = To the connections
 rs.js.session_ended = Your sign-in has run out. Sign in again.
 rs.js.connected = Connected
 rs.js.connecting = Connecting …
+rs.js.reattaching = Connection lost. Attaching to the running session again ({n} of {max}) …
 rs.js.host_key = Host key:
 rs.js.paste = Paste
 rs.js.copy = Copy

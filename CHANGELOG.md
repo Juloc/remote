@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: a terminal that runs in tmux ("keeps running") attaches itself again after the connection drops, with a short notice in the top band and up to five tries with growing pauses; then the Reconnect button shows. A connection that asks for its login each time is not reattached silently.
 - Added: the terminal menu has Copy and Paste as rows (View menu on a computer, the sheet on a phone); Copy is greyed without a selection.
 - Changed: the picture and terminal session pages switch between the computer's and the phone's bands when the width crosses 600 px or the device is turned, without a reload and without dropping the connection (the same phone test as the vault).
 - Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.

@@ -21,6 +21,7 @@ import { KeyRows } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { followLayout } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
+import { Reattach } from './reattach.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
 
 const root = document.querySelector('.rs-session');
@@ -39,6 +40,8 @@ function TerminalSession(rootEl) {
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
   let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
+  const reattach = new Reattach();
+  let keep = false, intentional = false, retryTimer = 0, retryText = '';       // keep: the session runs in tmux (the server said so), so a drop is reattached by itself (reattach.js)
   let view = null, login = { password: undefined, username: undefined }, everConnected = false, reconnecting = false, reconnectedAt = 0;
   const hasVault = !!rootEl.dataset.vault;
   const info = createInfo({ phone });
@@ -157,13 +160,14 @@ function TerminalSession(rootEl) {
 
   const uploader = createUploader({ get view() { return view; }, say: note });
 
-  function start() {
+  function start({ quiet = false } = {}) {
+    clearTimeout(retryTimer); intentional = false;
     if (spec.ask && login.password === undefined) return ask('');
     frame.hideMessage();
     if (view) { view.destroy(); view = null; }
     agentBar.stop();
-    frame.msg.hold('conn', t('rs.js.connecting'));
-    frame.message(t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => end() }], true);       // over the terminal until it is connected (fault 3)
+    frame.msg.hold('conn', retryText || t('rs.js.connecting'));
+    if (!quiet) frame.message(t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => end() }], true);       // over the terminal until it is connected (fault 3); a reattach is quiet: tmux draws the screen again
     view = new TerminalView({
       conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
       onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(),
@@ -177,13 +181,23 @@ function TerminalSession(rootEl) {
     if (state === 'connected') {
       if (everConnected) reconnectedAt = Date.now();
       everConnected = true; reconnecting = false;
+      keep = !!i && i.keep === 'tmux'; reattach.reset(); retryText = '';
       frame.msg.release('conn'); frame.hideMessage();
       if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000);
       view.focus(); agentBar.start(); return;
     }
-    if (state === 'connecting') { reconnecting = everConnected; frame.msg.hold('conn', t('rs.js.connecting')); return; }
+    if (state === 'connecting') { reconnecting = everConnected; frame.msg.hold('conn', retryText || t('rs.js.connecting')); return; }
     if (i && i.dialog) { frame.hideMessage(); return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
     frame.msg.release('conn'); rows.releaseMods(); agentBar.stop();
+    // the session runs in tmux: the work lives on, so the page attaches again by itself, a few tries with growing pauses, then the Reconnect button
+    const plan = everConnected ? reattach.next({ keep, state, info: i || {}, intentional, canAsk: !!spec.ask }) : null;
+    if (plan) {
+      retryText = t('rs.js.reattaching', { n: plan.n, max: plan.max });
+      frame.msg.hold('conn', retryText); reconnecting = true;
+      clearTimeout(retryTimer); retryTimer = setTimeout(() => { if (!intentional) start({ quiet: true }); }, plan.delay);
+      return;
+    }
+    retryText = '';
     frame.message(i && i.message ? i.message : t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
   }
 
@@ -194,15 +208,16 @@ function TerminalSession(rootEl) {
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
   /** "Reconnect": ends this connection and opens a new one (a connection that asks each time asks again). */
   function reconnect() {
-    rows.releaseMods(); everConnected = false; reconnecting = false;
+    rows.releaseMods(); reattach.reset(); retryText = ''; everConnected = false; reconnecting = false;
     login = { password: undefined, username: undefined };
     start();
   }
   function end() {
+    intentional = true; clearTimeout(retryTimer); retryText = '';
     if (view) { view.disconnect(); view.destroy(); view = null; }
     rows.releaseMods(); agentBar.stop(); reconnecting = false; frame.msg.release('conn');
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { login = { password: undefined, username: undefined }; start(); }, primary: true }, back()]);
   }
-  addEventListener('pagehide', () => { rows.releaseMods(); if (view) view.disconnect(); });
+  addEventListener('pagehide', () => { intentional = true; clearTimeout(retryTimer); rows.releaseMods(); if (view) view.disconnect(); });
   start();
 }
