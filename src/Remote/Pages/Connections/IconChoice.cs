@@ -11,7 +11,7 @@ internal sealed class IconChoice(string name, string labelKey, FormState state, 
     public void Write(ref Html h)
     {
         foreach (var s in symbols) IconSprite.Require(s);
-        var shown = state.ValueIn(h.FormId, name, start);
+        var shown = state.Value(name, start);
         var error = state.Error(name);
         h.Open(Tag.Div); h.Class("field"u8); if (error is not null) h.Class("invalid"u8);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);

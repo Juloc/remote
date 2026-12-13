@@ -51,7 +51,10 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     }
 
     /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin: the connections are in the JulOS vault, so it stays final (docs/DECISIONS.md 23).</summary>
-    private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id, MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
+    private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id,
+        MenuItem.Post("rs.move_up", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", "up", false, ("dir", "up")),
+        MenuItem.Post("rs.move_down", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", Ic.Down, false, ("dir", "down")),
+        MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
 
     public override void Define(PageBody page)
     {

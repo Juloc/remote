@@ -33,6 +33,9 @@ internal static class ConnectionForm
     public static IReadOnlyList<string> FoldersOf(IEnumerable<ConnectionRow> rows) =>
         [.. rows.Select(r => r.Connection.Folder).Where(f => f.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
 
+    /// <summary>The position: empty is none; a text that is not a number is told as wrong (0 fails the range check of the input).</summary>
+    public static int? PositionOf(FormData form) => form.Get("position").Trim() is { Length: > 0 } text ? (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0) : null;
+
     public static Guid? HostOf(FormData form) => Guid.TryParse(form.Get("host"), out var host) ? host : null;
 
     /// <summary>The form posted back as the service takes it. Text fields arrive trimmed by the validator; a checkbox is "1" or absent.</summary>
@@ -50,7 +53,7 @@ internal static class ConnectionForm
             Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
             form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1",
-            Folder: FolderOf(form), Icon: Opt("icon"));
+            Folder: FolderOf(form), Icon: Opt("icon"), Position: PositionOf(form));
     }
 
     /// <summary>
@@ -127,7 +130,8 @@ internal static class ConnectionForm
                 new FormControl("privateKey", "rs.f.key", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxKey).NoEcho().Hint(c?.HasKey == true ? "rs.f.secret_kept" : "rs.f.key_hint"),
                 new FormControl("passphrase", "rs.f.passphrase", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password"))));
         }
-        fields.Add(new Card("rs.g.icon", new IconChoice("icon", "rs.f.icon", state, ConnectionRules.Icons, c?.Icon ?? "")));
+        fields.Add(new Card("rs.g.icon", new IconChoice("icon", "rs.f.icon", state, ConnectionRules.Icons, c?.Icon ?? ""),
+            new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint")));
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
         fields.Add(new El(Tag.Div, new LinkButton("/connections", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions"));
         return new Form(action, [.. fields]) { Id = isNew ? "conn-new" : null };

@@ -41,7 +41,8 @@ public sealed class ConnectionBook(IJulOsDoors doors)
         var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
         var rows = read.Where(r => r.Value is not null)
             .Select(r => Row(r.Value!, r.Entry.Version, r.Entry.Updated, byHost))
-            .OrderBy(r => r.Connection.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Connection.Id).ToList();
+            .ToList();
+        rows = [.. ConnectionOrder.Sort(rows)];
         var withConnection = rows.Select(r => r.Connection.HostId).OfType<Guid>().ToHashSet();
         var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
         return new ConnectionList(rows, machines, read.Count(r => r.Value is null && !r.Gone), hosts.Ok);
@@ -138,6 +139,34 @@ public sealed class ConnectionBook(IJulOsDoors doors)
     {
         var keep = drop ? ConnectionSecret.None : stored;
         return new ConnectionSecret(typed.Password.Length > 0 ? typed.Password : keep.Password, typed.PrivateKey.Length > 0 ? typed.PrivateKey : keep.PrivateKey, typed.Passphrase.Length > 0 ? typed.Passphrase : keep.Passphrase);
+    }
+
+    /// <summary>
+    /// "Move up" / "Move down": swaps the connection with its neighbour in its group (<see cref="ConnectionOrder.Move"/>). Only the person's own connections are in the list it works on, so another person's is not found. Each changed entry is read again and
+    /// written with the version just read (only its position changes), so the secrets and a change made elsewhere meanwhile stay.
+    /// </summary>
+    public async ValueTask<Result<None>> MoveAsync(JulOsAccess access, Guid id, int direction, CancellationToken ct)
+    {
+        var list = await ListAsync(access, ct);
+        if (!list.Ok) return list.Error!;
+        var changes = ConnectionOrder.Move(list.Value.Connections, id, direction);
+        if (changes is null) return Error.NotFound();
+        foreach (var (target, position) in changes)
+        {
+            var done = false;
+            for (var attempt = 0; attempt < TrustTries && !done; attempt++)
+            {
+                var got = await GetAsync(access, target, ct);
+                if (!got.Ok) return got.Error!;
+                var (stored, version, _) = got.Value;
+                if (stored.Connection.Position == position) { done = true; break; }
+                var put = await doors.PutEntryAsync(access, ConnectionJson.KeyOf(target), ConnectionJson.Write(new StoredConnection(stored.Connection with { Position = position }, stored.Secret)), version, ct);
+                if (put.Ok) done = true;
+                else if (put.Failure != DoorFailure.Conflict) return DoorErrors.Of(put);
+            }
+            if (!done) return DoorErrors.Of(DoorFailure.Conflict);
+        }
+        return new None();
     }
 
     public async ValueTask<Result<None>> DeleteAsync(JulOsAccess access, Guid id, CancellationToken ct)
