@@ -2,6 +2,12 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: a VNC server that switches the desktop size back and forth can no longer make Remote allocate hundreds of megabytes each time; the picture buffers are reused.
+- Fixed: a damaged picture update from a VNC server (an over-long run in a ZRLE tile) ends the session with the usual "sent something Remote does not understand" message instead of an unexpected error.
+- Fixed: a damaged or cut-off clipboard message from a VNC server now only loses that one text; the session goes on.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
