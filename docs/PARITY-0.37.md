@@ -21,7 +21,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | built: same, and RDP without NLA asks "Trust and sign in" (decision 29, error 801) | W1 |
 | Session PC | Top band: connection, Keys, Combos, View, Windows, Sound | w/desktop-remote.js | same (decision 22) | |
 | Session PC | Session in its own browser window, pin back | w/popout.js | missing | W4 |
-| Session PC | Free action list in the connection menu | w/desktop-remote.js | partly | W4 |
+| Session PC | Free action list in the connection menu | w/desktop-remote.js | built: `action-list.js`, the own keys of the one key store, per connection or per device | W4 |
 | Session PC | Keys, sticky modifiers, combos, zoom 75-200 %, frame rate, performance line, full screen | w/desktop-remote.js | same | |
 | Session PC | Keyboard lock in full screen (Esc, Alt, Win, Ctrl+W/T/N, F4, F5 go to the machine) | w/app.js `LOCKED_KEYS` | built: `kb-lock.js` (Chrome and Edge; a hint once elsewhere) | W4 |
 | Session PC | Maximize, immersive, several sessions with a switcher | w/sessions.js | left out (decision 21) | |

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: the connection menu of a session lists your own actions (texts, shortcuts, page actions from the key editor), each kept for the whole device or for one connection, with "New action" and "Edit actions".
 - Added: the phone's menu has a switch "Open the keyboard on a text field", the keyboard type (with images and suggestions, with suggestions, without suggestions), display size steps (60 to 160 %), the performance line, and the microphone; while the microphone is on, a small "Microphone on" button in the info line ends it.
 - Added: when a session to a connection is still kept on the server (after a reload, or opened on another device), the page asks "Take back" or "Start new" before it opens a new one; one that is open on another device is taken only after that yes.
 - Added: "Another session to this target" in the connection menu (computer) and the menu sheet (phone) opens the same connection in a new tab as a second session; when the per-person limit of sessions is reached the new tab says so.
