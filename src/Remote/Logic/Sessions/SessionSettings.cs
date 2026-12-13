@@ -43,9 +43,25 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshR
             registry.SetMaxPerUser(max);
             GfxSettings.Enabled = gfx;
             _readAt = time.GetUtcNow();
-            return _current = new SessionLimits(keep, max, gfx, drive, outbound.Rules([]));
+            return _current = new SessionLimits(keep, max, gfx, drive, outbound.Rules(OwnExceptions(stored)));
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>The networks an administrator allowed although they are own (the list setting, checked again by the base's parser; a list that is not valid allows nothing).</summary>
+    private IReadOnlyList<System.Net.IPNetwork> OwnExceptions(IReadOnlyDictionary<string, string> stored)
+    {
+        if (!stored.TryGetValue(SessionSettingRules.OwnNetworks, out var json)) return [];
+        try
+        {
+            var lines = JsonSerializer.Deserialize<string[]>(json) ?? [];
+            var parsed = Outbound.ParseNetworks(string.Join('
+', lines));
+            if (parsed.Ok) return parsed.Value;
+        }
+        catch (JsonException) { /* falls through: nothing is allowed */ }
+        log.LogWarning("The setting {Key} is not a list of networks: no exception is made", SessionSettingRules.OwnNetworks);
+        return [];
     }
 
     private static int Int(IReadOnlyDictionary<string, string> stored, string key, int fallback) =>
