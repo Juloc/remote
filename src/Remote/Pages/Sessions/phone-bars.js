@@ -24,6 +24,11 @@ export function buildPhoneBars(frame, a) {
   const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars, frame.msg.node);
   const chips = el('div', 'phchips'); chips.hidden = true;
   const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
+  // the microphone is on: a small button in the info line that says so and ends it with a tap (0.37 micLive)
+  const micLive = el('button', 'btn micl'); micLive.type = 'button'; micLive.hidden = true; micLive.title = t('rs.js.mic_stop'); micLive.setAttribute('aria-label', t('rs.js.mic_stop'));
+  micLive.append(icon('volume'), el('span', '', t('rs.js.mic_on')));
+  micLive.addEventListener('click', () => { if (a.micStop) a.micStop(); });
+  infoRow.append(micLive);
   frame.top.append(infoRow, chips, vaultAnchor);
 
   // bottom: the grid and the row
@@ -36,6 +41,8 @@ export function buildPhoneBars(frame, a) {
     const sg = el('div', 'sg'), rowsById = a.settings ? a.settings.rows() : [];
     const known = {
       reconnect: () => mrow('refresh', t('rs.js.reconnect'), a.reconnect), fullscreen: () => mrow('monitor', t('rs.js.fullscreen'), a.fullscreen),
+      extra: () => mrow('plus', t('rs.js.extra'), a.extra),
+      diagAudio: () => mrow('volume', t('rs.js.diag_audio'), a.diag.audio), diagClip: () => mrow('clip', t('rs.js.diag_clip'), a.diag.clip),
       fontSmaller: () => mrow('zoom-out', t('rs.js.font_smaller'), a.font.smaller), fontLarger: () => mrow('zoom-in', t('rs.js.font_larger'), a.font.larger), fontReset: () => mrow('refresh', t('rs.js.font_reset'), a.font.reset),
       search: () => mrow('search', t('rs.js.search'), a.font.search), openUrl: () => mrow('globe', t('term.openUrl'), a.openUrl),
       vault: () => mrow('key', t('rs.js.vault_pw'), a.vault), disconnect: () => mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'),
@@ -128,6 +135,7 @@ export function buildPhoneBars(frame, a) {
   return {
     menu,
     vaultAnchor, renderWindows, showWindows,
+    setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },
     toggleMenu: () => toggle(menu, fillMenu),
     closeSheets: () => only(null),
     only,
