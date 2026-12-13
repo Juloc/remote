@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: a large download from the clipboard of the remote machine no longer holds a database connection while it runs, so several downloads at once cannot make the other pages wait.
+- Fixed: an answer of JulOS in an unexpected shape now gives the usual "JulOS answered badly" message instead of an error page.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
