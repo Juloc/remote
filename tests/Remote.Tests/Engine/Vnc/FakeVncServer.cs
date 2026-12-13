@@ -178,15 +178,17 @@ internal sealed class FakeVncServer : IDisposable
     {
         for (var n = 1; n <= Accepts && !_ready.Task.IsCompleted; n++)
         {
-            ServeOne(n == Accepts);
+            ServeOne(n);
         }
     }
 
-    private void ServeOne(bool last)
+    private void ServeOne(int n)
     {
+        var last = true;
         try
         {
             using var client = _listener.AcceptTcpClient();
+            last = n >= Accepts;                               // read after the accept: serving starts in the constructor, before the initializer has set Accepts
             client.NoDelay = true;
             Stream stream = client.GetStream();
             stream.Write(Encoding.ASCII.GetBytes(Banner));
