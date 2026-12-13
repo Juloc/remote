@@ -69,3 +69,11 @@ test('the Windows menu: mode switch, start a program, the open windows; without 
   assert.deepEqual(items.slice(-2).map((i) => [i.label, !!i.checked, i.trail]), [['Notes', true, undefined], ['Mail', false, 'rs.js.win_min']]);
   assert.equal(windowsItems({ t, state: { available: false } })[0].disabled, true);
 });
+test('the View menu of a terminal with tabs: new tab, splits, close pane or tab', async () => {
+  const { layoutItems } = await import('../../../src/Remote/Pages/Sessions/pc-menus.js');
+  const mk = (o) => layoutItems({ canAdd: () => true, canSplit: () => true, add() {}, split() {}, count: () => 1, panes: () => 1, closePane() {}, closeTab() {}, ...o }, (k) => k).filter((i) => i.label);
+  assert.deepEqual(mk({}).map((i) => i.label), ['rs.js.tab_new', 'rs.js.pane_right', 'rs.js.pane_down']);
+  assert.deepEqual(mk({ count: () => 2 }).map((i) => i.label).slice(-1), ['rs.js.tab_close']);
+  assert.deepEqual(mk({ panes: () => 2 }).map((i) => i.label).slice(-1), ['rs.js.pane_close']);
+  assert.ok(mk({ canAdd: () => false, canSplit: () => false }).slice(0, 3).every((i) => i.disabled));
+});

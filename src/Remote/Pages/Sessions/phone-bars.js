@@ -41,6 +41,7 @@ export function buildPhoneBars(frame, a) {
     const sg = el('div', 'sg'), rowsById = a.settings ? a.settings.rows() : [];
     const known = {
       copy: () => mrow('copy', t('rs.js.copy'), a.edit.copy), paste: () => mrow('clip', t('rs.js.paste'), a.edit.paste),
+      newTab: () => mrow('plus', t('rs.js.tab_new'), a.layout.add, a.layout.canAdd() ? '' : 'dis'), closeTab: () => mrow('x', t('rs.js.tab_close'), a.layout.closeTab),
       reconnect: () => mrow('refresh', t('rs.js.reconnect'), a.reconnect), fullscreen: () => mrow('monitor', t('rs.js.fullscreen'), a.fullscreen),
       extra: () => mrow('plus', t('rs.js.extra'), a.extra),
       diagAudio: () => mrow('volume', t('rs.js.diag_audio'), a.diag.audio), diagClip: () => mrow('clip', t('rs.js.diag_clip'), a.diag.clip),
@@ -50,6 +51,7 @@ export function buildPhoneBars(frame, a) {
     };
     for (const key of phoneSheetKeys({ kind: a.kind, vault: !!a.vault })) {
       if ((key === 'copy' || key === 'paste') && !a.edit) continue;
+      if ((key === 'newTab' || key === 'closeTab') && (!a.layout || (key === 'closeTab' && a.layout.count() < 2))) continue;
       if (known[key]) { sg.append(known[key]()); continue; }
       const r = rowsById.find((x) => x.id === key);
       if (r) sg.append(settingRow(r));

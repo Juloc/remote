@@ -39,8 +39,8 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session phone | Install as an app, colours | w/pwa.js, theme | not Remote's (base: manifest, look) | |
 | Terminal | xterm, scrollback, font size, search, host key dialog, OSC 52, paste confirm | w/terminal.js | same | |
 | Terminal | Copy and paste as menu rows | w/desktop-remote.js | built | W5 |
-| Terminal | Tabs | w/terminal-session.js | missing | W5 |
-| Terminal | Split panes | w/term-layout.js | missing | W5 |
+| Terminal | Tabs | w/terminal-session.js | built | W5 |
+| Terminal | Split panes | w/term-layout.js | built (PC only) | W5 |
 | Terminal | Program quick keys | w/terminal-programs.js | left out (decision 20) | |
 | Terminal | Reattach tmux by itself after a drop | w/terminal-session.js | built | W5 |
 | Terminal | Share with an AI agent (MCP) | w/terminal-share.js | left out (IDEAS) | |
