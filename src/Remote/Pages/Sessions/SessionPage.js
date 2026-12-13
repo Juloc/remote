@@ -347,6 +347,11 @@ function RemoteSession(rootEl) {
     if (sym === undefined || !client) return;
     e.preventDefault(); held.delete(e.code); client.sendKeyEvent(false, sym);
   });
+  /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
+  const gesture = () => { incoming.retry(); };
+  addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
+  addEventListener('blur', () => incoming.away()); document.addEventListener('visibilitychange', () => { if (document.hidden) incoming.away(); });
+  for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => incoming.copied(), true);
   frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
   frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -446,7 +451,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
