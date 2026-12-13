@@ -69,8 +69,6 @@ public sealed class ConnectionsPage(ListConnections read) : Page
 
         var shown = _list.Connections.Where(Matches).ToList();
         var byMachine = shown.Where(r => r.MachineName is not null).GroupBy(r => (r.Connection.HostId, r.MachineName)).OrderBy(g => g.Key.MachineName, StringComparer.CurrentCultureIgnoreCase).ToList();
-        var online = _list.Machines.ToDictionary(m => m.Id, m => m.Agent?.Online);
-        foreach (var g in byMachine) if (g.Key.HostId is { } id) online[id] = g.First().AgentOnline;
         var groups = new List<TableGroup<ConnectionRow>>();
         foreach (var g in byMachine)
         {

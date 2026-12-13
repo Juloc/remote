@@ -12,7 +12,6 @@ export const KB_SETTLE_MS = 400;     // so lange muss sich die gewuenschte Groes
 
 /** Gespeicherter Wert -> gueltiger Modus (alles Unbekannte ist der Standard). */
 export const normalizeKbMode = (v) => (KB_MODES.includes(v) ? v : 'pan');
-export const nextKbMode = (v) => KB_MODES[(KB_MODES.indexOf(normalizeKbMode(v)) + 1) % KB_MODES.length];
 export const kbModeLabel = (v) => (normalizeKbMode(v) === 'pan' ? t('term.kbPan') : t('term.kbFollow'));
 
 /**
@@ -48,10 +47,4 @@ export function panOffset({ contentH, viewH, focusY, current = 0, margin = 48 })
   const m = Math.min(margin, viewH / 4);
   if (focusY < off + m || focusY > off + viewH - m) off = focusY - viewH / 3;
   return Math.min(Math.max(off, 0), max);
-}
-
-/** Zwei-Finger-Zug um dy (nach unten > 0): das Bild folgt dem Finger, was am Rand nicht mehr geht, bleibt als rest uebrig (geht ans Scrollen der VM). */
-export function panDrag(offset, max, dy) {
-  const next = Math.min(Math.max(offset - dy, 0), Math.max(0, max));
-  return { offset: next, rest: dy - (offset - next) };
 }
