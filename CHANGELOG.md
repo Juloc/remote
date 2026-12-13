@@ -21,6 +21,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: the notice that a program or work folder is missing on the machine now names it (it was blank).
 - Fixed: a click on a taskbar icon no longer does nothing when the remote machine reports a window with an odd name.
 - Fixed: the Windows menu closes at once when you click it again, and a double click can no longer leave it open.
+- Fixed: cancelling a file upload to a terminal, sending a file that is too large or too short, or closing the page during an upload now ends the upload at once; before, it kept a connection to the target and a thread of the server blocked until the server restarted.
+- Fixed: only one file at a time goes up in a terminal; a browser can no longer start many uploads on one connection.
+- Fixed: a terminal tab left in the background is no longer closed after a few seconds of silence; it gets the same longer grace as a picture session.
 
 ## 0.2.2 (2026-12-13)
 

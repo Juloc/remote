@@ -7,18 +7,18 @@ namespace Remote.Integrations.Ssh;
 /// <summary>
 /// WebSocket-Protokoll des Terminals (/api/remote/ssh), binaer, erstes Byte = Art. Browser -> Server:
 /// 1 Daten (Bytes fuer die Shell), 2 Groesse (u16 Spalten, u16 Zeilen, big endian), 3 Lebenszeichen (Ping; ein neuer Browser haengt eine Nummer u32 an und schickt es nur nach "4 Lebenszeichen moeglich"),
-/// 4 Pause und 5 Weiter (der Browser kommt mit dem Zeichnen nicht nach: der Server liest die Shell nicht weiter, das SSH-Fenster bremst das Ziel).
+/// 4 Pause und 5 Weiter (der Browser kommt mit dem Zeichnen nicht nach: der Server liest die Shell nicht weiter, das SSH-Fenster bremst das Ziel),
+/// 10 Hintergrund (ein Byte: 1 = die Seite ist im Hintergrund, ihre Zeitgeber werden gedrosselt, der Server wartet laenger auf ein Lebenszeichen, <see cref="LinkWatch.DefaultRelaxedAfter"/>; 0 = wieder sichtbar).
 /// Server -> Browser: 1 Daten (Ausgabe der Shell), 2 Bereit (JSON: hostKey "new" | "known" | "changed-accepted", fingerprint; bei einer Programm-Sitzung
 /// zusaetzlich program = was wirklich laeuft ("shell" | "claude" | "codex" | "custom"), keep = "tmux" wenn die Sitzung in tmux laeuft, notice = Hinweise, durch Leerzeichen
 /// getrennt: program-missing, dir-missing, tmux-missing, probe-failed), 3 Ende (JSON: code, message,
 /// bei Code 800 zusaetzlich fingerprint und previous), "Bereit" nennt zusaetzlich link = 1 (der Server antwortet auf 3 mit 5 und beendet eine Leitung,
-/// von der mehr als <see cref="LinkWatch.DefaultDeadAfter"/> nichts kam), 4 Pong (die Nummer des Pings, u32), 5 Teilen mit einem KI-Agenten (docs/MCP-TERMINAL.md, JSON:
-/// on = 1 mit id, client und until, oder on = 0 mit reason). Nach "Ende" schliesst der Server.
+/// von der mehr als <see cref="LinkWatch.DefaultDeadAfter"/> nichts kam), 4 Pong (die Nummer des Pings, u32). Nach "Ende" schliesst der Server.
 /// </summary>
 public static class SshProtocol
 {
-    public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5;
-    public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4, FromShare = 5;
+    public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5, ToShellBackground = 10;
+    public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4;
 
     // A file for the host (docs/CLIPBOARD.md, "Terminal"): browser -> server 6 begin (JSON: id, dir, name, size, overwrite), 7 chunk (u32 id, bytes), 8 end (u32 id), 9 cancel (u32 id);
     // server -> browser 6 result (JSON: id, ok = 1 with path, or ok = 0 with code: off, busy, bad_dir, bad_name, exists, too_large, failed). One file at a time; the bytes go over SFTP on the login of this session.
@@ -46,12 +46,6 @@ public static class SshProtocol
         }
         return Json(FromReady, [.. fields]);
     }
-
-    /// <summary>Die Kachel zeigt damit die Marke "geteilt" (on = 1) oder nimmt sie weg (on = 0, mit dem Grund). Nur Name des Zugangs und Ende, nie ein Schluessel.</summary>
-    public static byte[] Share(string id, string client, DateTimeOffset until) =>
-        Json(FromShare, ("on", 1), ("id", id), ("client", client), ("until", until.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)));
-
-    public static byte[] ShareEnded(string id, string reason) => Json(FromShare, ("on", 0), ("id", id), ("reason", reason));
 
     public static byte[] Pong(ReadOnlySpan<byte> idBytes)
     {

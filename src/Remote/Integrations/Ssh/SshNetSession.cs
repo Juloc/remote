@@ -185,6 +185,8 @@ public sealed class SshNetSession : ISshSession
             {
                 using var sftp = new SftpClient(client.ConnectionInfo);
                 sftp.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e.HostKey) == seen.Fingerprint;
+                // The end of the upload (cancel, session end) cuts a blocking connect, read or write by closing the connection
+                using var cut = ct.Register(() => { try { sftp.Dispose(); } catch (Exception) { /* already gone */ } });
                 sftp.Connect();
                 ct.ThrowIfCancellationRequested();
                 var dir = string.IsNullOrEmpty(r.Dir) ? sftp.WorkingDirectory : r.Dir;
@@ -203,6 +205,10 @@ public sealed class SshNetSession : ISshSession
                 catch { try { if (sftp.Exists(temp)) sftp.DeleteFile(temp); } catch (Exception) { /* nothing more to do */ } throw; }
                 return final;
             }, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
+        {
+            throw new OperationCanceledException(ct);                    // the connection was cut because the upload ended
         }
         catch (Exception e) when (e is not (OperationCanceledException or SshUploadException))
         {
