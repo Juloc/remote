@@ -18,7 +18,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Connection form | "Claude" / "Codex" tile from a terminal connection | w/terminal-programs.js | missing | W2 |
 | Connection form | Delete | w/index.html `connDelete` | same (decision 23) | |
 | Connection form | Quick connect without saving | w/quick.js | missing (left out without a decision) | W2 |
-| Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | same; RDP without NLA: decision 29 | W1 |
+| Connection form | Trust a host key or certificate on first use, warn on change | ConnectionStore.cs | built: same, and RDP without NLA asks "Trust and sign in" (decision 29, error 801) | W1 |
 | Session PC | Top band: connection, Keys, Combos, View, Windows, Sound | w/desktop-remote.js | same (decision 22) | |
 | Session PC | Session in its own browser window, pin back | w/popout.js | missing | W4 |
 | Session PC | Free action list in the connection menu | w/desktop-remote.js | partly | W4 |

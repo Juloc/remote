@@ -21,6 +21,10 @@ public sealed class RdpException : Exception
 
     // Set when the connection was stopped because the server's certificate is not the one that was trusted (the fingerprint it showed).
     public string? CertificateFingerprint { get; init; }
+
+    // Set when the server chose plain TLS (no sign-in before the session), a password was to go out and the certificate is a first use:
+    // nothing was sent, the fingerprint is what the person is asked to trust (decision 29).
+    public string? CertificateToTrust { get; init; }
 }
 
 // The server's bytes do not hold what the protocol says they hold. Never shown as it is: the session turns
