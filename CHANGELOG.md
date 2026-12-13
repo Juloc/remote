@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.
 - Changed: an RDP computer that does not sign in before the session and shows a certificate Remote has not seen is no longer connected without the password: Remote stops before sending it, shows the certificate's fingerprint and asks once "Trust and sign in"; after that the certificate is remembered and the stored password goes out (decision 29). A changed certificate still asks as before.
 - Changed: the session pages draw all their icons from the base's icon sprite (keyboard, terminal, volume, clipboard and zoom came with base 2.0.1-dev.4); the app's own icon drawings are gone.
 - Fixed: an SSH upload that is cancelled (cancel, session end) no longer leaves its hidden `.part` file on the server; it is removed over a short new connection that trusts the same host key.
