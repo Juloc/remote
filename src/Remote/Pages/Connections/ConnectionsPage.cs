@@ -21,7 +21,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     private static readonly Column<ConnectionRow>[] Columns =
     [
         new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
-        new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.T("rs.kind." + r.Connection.Kind); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
+        new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.Open(Tag.Span); h.Set(Attr.Data("kind"), r.Connection.Kind); h.T("rs.kind." + r.Connection.Kind); h.Close(Tag.Span); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
         new("rs.col.target", static (ref Html h, ConnectionRow r) => h.Text(Target(r))) { From = ColumnFrom.M },
         new("rs.col.user", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.User)) { From = ColumnFrom.L },
     ];
@@ -54,6 +54,8 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id,
         MenuItem.Post("rs.move_up", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", "up", false, ("dir", "up")),
         MenuItem.Post("rs.move_down", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", Ic.Down, false, ("dir", "down")),
+        MenuItem.Link("rs.new_claude", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=claude", "bot"),
+        MenuItem.Link("rs.new_codex", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=codex", "bot"),
         MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
 
     public override void Define(PageBody page)

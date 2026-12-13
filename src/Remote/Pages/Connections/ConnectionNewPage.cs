@@ -16,6 +16,7 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     private Guid? _host;
     private IReadOnlyList<HostRow> _machines = [];
     private IReadOnlyList<string> _folders = [];
+    private Connection? _prefill;
     private Error? _problem;
 
     public override async ValueTask Load(PageContext c)
@@ -26,6 +27,13 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
         if (!result.Ok) { _problem = result.Error; return; }
         // a machine that has a connection already may get another: the list of machines of the answer holds only those without one, so the choice is made of both
         _folders = ConnectionForm.FoldersOf(result.Value.Connections);
+        // "New Claude connection" / "New Codex connection" of a terminal: the source is read from the person's own list, so another person's id gives nothing
+        if (c.QueryGuid("from") is { } from && result.Value.Connections.FirstOrDefault(r => r.Connection.Id == from) is { } source && ConnectionForm.Prefill(source.Connection, c.Query("as")) is { } prefill)
+        {
+            _prefill = prefill;
+            _kind = ConnectionKinds.Ssh;
+            _host ??= prefill.HostId;
+        }
         _machines = [.. result.Value.Machines, .. result.Value.Connections.Where(r => r.Connection.HostId is not null && r.MachineName is not null).DistinctBy(r => r.Connection.HostId).Select(r => new HostRow(r.Connection.HostId!.Value, r.MachineName!, null, null, null))];
     }
 
@@ -43,7 +51,7 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     {
         page.Title("rs.new").Back("/connections").Layout("narrow stack");
         if (_problem is { } problem) { page.Add(new Notice("warn", new T("err." + problem.Code))); page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary) { IconName = Ic.Key }).Class("form-actions")); return; }
-        page.Add(ConnectionForm.Build(Action(), _kind, null, 0, _machines, _host, Form, _folders));
+        page.Add(ConnectionForm.Build(Action(), _kind, null, 0, _machines, _host, Form, _folders, _prefill));
     }
 
     private string Action() => ActionOf(_host);
