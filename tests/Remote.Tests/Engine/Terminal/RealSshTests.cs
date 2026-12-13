@@ -191,6 +191,7 @@ public sealed class RealSshTests
         await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 200, 30), _ => true, CancellationToken.None);
         const string sftpSessions = "ps -ef | grep -c '[t]ester@notty'";       // the SFTP connection is a second sshd session without a terminal
         const string partFiles = "ls -a ~ | grep -c '^\\.cut\\.bin\\..*\\.part$'";
+        await WriteAsync(s, "rm -f ~/.cut.bin.*.part\n");                       // leftovers of an earlier red run
         Assert.Equal(0, await CountAsync(s, sftpSessions));
 
         using var cts = new CancellationTokenSource();
