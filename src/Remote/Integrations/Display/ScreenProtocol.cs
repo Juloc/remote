@@ -170,6 +170,11 @@ public static class ScreenProtocol
 
     public static byte[] CertificateChanged(string presented, string? stored) => Error(ErrorCertificateChanged, presented + "\n" + (stored ?? ""));
 
+    // 801: the target has no sign-in before the session and its certificate is new: nothing was sent, the text is the fingerprint to trust (decision 29).
+    public const int ErrorCertificateUnknown = 801;
+
+    public static byte[] CertificateUnknown(string presented) => Error(ErrorCertificateUnknown, presented);
+
     public static byte[] Clipboard(string text)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);

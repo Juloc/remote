@@ -11,12 +11,12 @@ import { programButton } from './program-button.js';
 import { bandMenus, connectionMenuKeys, keysMenuKeys } from './session-parts.js';
 import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
 
-/** A menu or list that opens under/over an anchor, one at a time; a tap outside, Escape or a choice closes it. */
-export function createPopups() {
+/** A menu or list that opens under/over an anchor, one at a time; a tap outside, Escape or a choice closes it. `signal` ends its listeners on the document (the bands were built again). */
+export function createPopups(signal) {
   let open = null;       // { node, anchor }
   const close = () => { if (!open) return; open.node.hidden = true; open.anchor.setAttribute('aria-expanded', 'false'); open = null; };
-  document.addEventListener('pointerdown', (e) => { if (open && !open.node.contains(e.target) && !open.anchor.contains(e.target)) close(); }, true);
-  document.addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } });
+  document.addEventListener('pointerdown', (e) => { if (open && !open.node.contains(e.target) && !open.anchor.contains(e.target)) close(); }, { capture: true, signal });
+  document.addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } }, { signal });
   return {
     close, isOpen: () => !!open, has: (node) => !!open && open.node === node,
     toggle(node, anchor) { const was = open && open.node === node; close(); if (was) return false; node.hidden = false; anchor.setAttribute('aria-expanded', 'true'); open = { node, anchor }; return true; },
@@ -47,7 +47,7 @@ const menuItem = (it, close) => {
  *                          clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
  */
 export function buildComputerBars(frame, a) {
-  const t = a.t, pop = createPopups();
+  const t = a.t, pop = createPopups(frame.bandSignal);
   const menus = bandMenus({ kind: a.kind, machine: a.machine });
   const ibtn = (name, label, extra) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); noFocus(b); if (extra) extra(b); return b; };
   const sep = () => el('span', 'vsep');

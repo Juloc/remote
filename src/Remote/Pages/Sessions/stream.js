@@ -360,6 +360,8 @@ export class StreamClient {
         this.closing = true; this.setState(5);
         // 800: das Zertifikat des Ziels ist nicht das gemerkte (Text: Fingerabdruck jetzt, Zeilenumbruch, Fingerabdruck bisher); es wurde nichts gesendet
         const [fingerprint, previous] = code === 800 ? message.split('\n') : [];
+        // 801: das Ziel meldet nicht vor der Sitzung an und sein Zertifikat ist neu; nichts wurde gesendet (Text: der Fingerabdruck, dem die Person vertrauen soll)
+        if (code === 801) { if (this.onerror) this.onerror({ code, message, fingerprint: message }); break; }
         if (this.onerror) this.onerror(code === 800 ? { code, message: t('stream.certChanged'), fingerprint, previous } : { code, message: serverMsg(message) });
         break;
       }
