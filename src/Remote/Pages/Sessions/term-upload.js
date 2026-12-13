@@ -5,7 +5,8 @@
  * Result of upload(): the absolute paths as the server names them, or null when nothing or not everything went up.
  * ===================================================================== */
 import { t } from './i18n.js';
-import { confirmSheet } from './session-core.js';
+import { confirmSheet, door } from './session-core.js';
+import { proveStepUp } from './term-stepup.js';
 import { planNames } from './term-paste.js';
 import { fmtSize } from './clip-send.js';
 
@@ -15,12 +16,26 @@ const enc = new TextEncoder();
 const idMessage = (kind, id, payload) => { const m = new Uint8Array(5 + (payload ? payload.length : 0)); m[0] = kind; new DataView(m.buffer).setUint32(1, id); if (payload) m.set(payload, 5); return m; };
 
 /**
- * @param {{view: any, say: (text:string)=>void}} o  view: the TerminalView (sendFileMessage, ws); the page passes the results of the server to results(info)
+ * @param {{view: any, say: (text:string)=>void, door?: Function, openTab?: (url:string)=>void}} o  view: the TerminalView (sendFileMessage, ws); the page passes the results of the server to results(info). The step-up (AUTH-15): see term-stepup.js.
  */
 export function createUploader(o) {
   const say = (text) => o.say(text);
   const view = { sendFileMessage: (...a) => o.view.sendFileMessage(...a), get ws() { return o.view.ws; } };
   let nextId = 1, waiting = null, busy = false;
+  const call = o.door || door, openTab = o.openTab || ((url) => window.open(url, '_blank', 'noopener'));
+  const cancel = () => t('rs.js.keyrows.cancel');
+  /** The person's confirmation (the base's step-up) must stand for the next file: the service declares it, the confirm page of the base takes the press. 'ok' or why not (the person was told). */
+  async function proof() {
+    const r = await proveStepUp({
+      call: () => call('POST', '/api/remote/terminal-upload', {}),
+      ask: () => confirmSheet({ title: t('rs.js.up.step_title'), text: t('rs.js.up.step_text'), yes: t('rs.js.up.step_open'), no: cancel() }),
+      open: openTab,
+      done: () => confirmSheet({ title: t('rs.js.up.step_wait_title'), text: t('rs.js.up.step_wait_text'), yes: t('rs.js.up.step_continue'), no: cancel() }),
+      say: () => say(t('rs.js.up.step_failed')),
+    });
+    if (r === 'off') say(t('rs.js.up.err_off'));
+    return r;
+  }
   const results = (info) => { if (waiting && waiting.id === info.id) { const w = waiting; waiting = null; w.resolve(info); } };
 
   /** One file; resolves { ok, path } or { ok: false, code }. */
@@ -53,6 +68,7 @@ export function createUploader(o) {
       lines: plan.map((p) => `${p.name} (${fmtSize(p.file.size)})`), yes: t('rs.js.up.put'), no: t('rs.js.keyrows.cancel'),
     });
     if (!yes) return null;
+    if ((await proof()) !== 'ok') return null;           // the confirmation of the person (AUTH-15) before the first byte
     busy = true;
     const ctl = new AbortController(), done = [];
     const stop = () => ctl.abort();
@@ -62,12 +78,14 @@ export function createUploader(o) {
         const { file, name } = plan[i], tag = `${name} (${i + 1}/${plan.length})`;
         say(tag);
         const progress = (n) => say(`${tag} · ${Math.round(100 * n / Math.max(1, file.size))} %`);
+        if (i > 0 && (await proof()) !== 'ok') return null;       // the confirmation stands for five minutes only: a long upload asks again before the next file
         let r = await putOne(file, name, dir, false, progress, ctl.signal);
+        if (!r.ok && r.code === 'stepup') { if ((await proof()) !== 'ok') return null; r = await putOne(file, name, dir, false, progress, ctl.signal); }          // the relay asked base and found none: confirm, once more
         if (!r.ok && r.code === 'exists') {
           if (!(await confirmSheet({ title: t('rs.js.up.replace', { name }), text: t('rs.js.up.replace_text'), yes: t('rs.js.up.replace_yes'), no: t('rs.js.keyrows.cancel') }))) return null;
           r = await putOne(file, name, dir, true, progress, ctl.signal);
         }
-        if (!r.ok) { say(t('rs.js.up.err_' + (['off', 'busy', 'bad_dir', 'bad_name', 'too_large', 'exists'].includes(r.code) ? r.code : 'failed'), { name })); return null; }
+        if (!r.ok) { say(t('rs.js.up.err_' + (['off', 'stepup', 'busy', 'bad_dir', 'bad_name', 'too_large', 'exists'].includes(r.code) ? r.code : 'failed'), { name })); return null; }
         done.push(r.path);
       }
     } finally { busy = false; removeEventListener('pagehide', stop); }

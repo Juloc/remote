@@ -28,7 +28,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     private readonly Func<ISshSession> _factory = factory ?? (() => new SshNetSession());
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry();
-    public async Task RunAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null)
+    public async Task RunAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Func<CancellationToken, Task<bool>>? uploadProof = null)
     {
         if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false))
         {
@@ -39,7 +39,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
 
         try
         {
-            await RunCoreAsync(ws, target, sessionAlive, ct, sessionCheck ?? SessionCheck).ConfigureAwait(false);
+            await RunCoreAsync(ws, target, sessionAlive, ct, sessionCheck ?? SessionCheck, uploadProof).ConfigureAwait(false);
         }
         finally
         {
@@ -48,7 +48,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
     }
 
-    private async Task RunCoreAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck)
+    private async Task RunCoreAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, Func<CancellationToken, Task<bool>>? uploadProof)
     {
         var started = Environment.TickCount64;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -111,7 +111,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
             var link = new LinkWatch(null, linkDeadAfter);
             var send = PumpToBrowserAsync(ws, session, flow, stop.Token);
-            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, WriteAsync, files = new FileReceiver(session, flow, ws, UploadEnabled), stop.Token);
+            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, WriteAsync, files = new FileReceiver(session, flow, ws, UploadEnabled, uploadProof), stop.Token);
             var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
             var silent = link.WaitDeadAsync(stop.Token);
             var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
@@ -277,9 +277,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
 
     /// <summary>
     /// One file at a time from the browser to the host: begin checks and starts the SFTP write on a task, the chunks go through a small channel (back pressure: the receive loop waits when the SFTP write is slow),
-    /// end closes the channel and the result goes back as message 6. The browser sends one begin and waits for its result before the next file.
+    /// end closes the channel and the result goes back as message 6. The browser sends one begin and waits for its result before the next file. <c>proof</c>: asked at every begin whether the person confirmed it is them lately (null: not asked).
     /// </summary>
-    internal sealed class FileReceiver(ISshSession session, Flow flow, WebSocket ws, bool enabled)
+    internal sealed class FileReceiver(ISshSession session, Flow flow, WebSocket ws, bool enabled, Func<CancellationToken, Task<bool>>? proof = null)
     {
         private int _id = -1;                       // the id of the running upload, for the chunks; not the busy state
         private volatile bool _busy;                // an upload runs: from begin until its task has ended
@@ -300,7 +300,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                 overwrite = o.TryGetProperty("overwrite", out var w) && w.ValueKind == JsonValueKind.True;
             }
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return; }
-            string? fail = !enabled ? SshUploadRules.Off : id < 0 ? SshUploadRules.Failed : _busy ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
+            // the step-up (AUTH-15): a fresh confirmation of the person is asked of base at every begin (the door gives the question); without one the file is refused before anything is written
+            var proven = !enabled || proof is null || await proof(ct).ConfigureAwait(false);
+            string? fail = !enabled ? SshUploadRules.Off : !proven ? SshUploadRules.StepUp : id < 0 ? SshUploadRules.Failed : _busy ? SshUploadRules.Busy : !SshUploadRules.ValidName(name) ? SshUploadRules.BadName : !SshUploadRules.ValidDir(dir) ? SshUploadRules.BadDir
                 : size < 0 || size > SshUploadRules.MaxBytes ? SshUploadRules.TooLarge : null;
             if (fail is not null) { await ReplyAsync(SshProtocol.FileFailed(id, fail), ct).ConfigureAwait(false); return; }
             _busy = true; _id = id; _size = size; _got = 0;
