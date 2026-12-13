@@ -139,12 +139,12 @@ public class JulOsClientTests
     {
         var (client, _) = Make(_ => Json(HttpStatusCode.OK, """{"entries":[{"key":5,"version":1},"x",null,{"key":"conn.ok","version":2}]}"""));
         var entries = await client.ListEntriesAsync(FakeDoors.Access, default);
-        Assert.Equal(["conn.ok"], entries.Value!.Select(e => e.Key));
+        Assert.Equal(new[] { "conn.ok" }, entries.Value!.Select(e => e.Key));
 
         var id = Guid.NewGuid();
         (client, _) = Make(_ => Json(HttpStatusCode.OK, $$"""{"hosts":[1,"x",{"id":5},{"id":"{{id}}","name":7,"agent":"x"}]}"""));
         var hosts = await client.ListHostsAsync(FakeDoors.Access, default);
-        Assert.Equal([id], hosts.Value!.Select(h => h.Id));
+        Assert.Equal(new[] { id }, hosts.Value!.Select(h => h.Id));
 
         (client, _) = Make(_ => Json(HttpStatusCode.Conflict, """[1]"""));
         Assert.Equal(DoorFailure.BadExchange, (await client.DeleteEntryAsync(FakeDoors.Access, "conn.x", 2, default)).Failure);
