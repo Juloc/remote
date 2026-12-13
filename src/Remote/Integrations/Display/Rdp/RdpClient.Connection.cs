@@ -53,6 +53,8 @@ public sealed partial class RdpClient
         // The one door to the target (SEC-09, decision 24): the base's guard looks the name up, judges every address and connects to a checked one; a refusal throws before any byte is sent.
         var network = await Base.Web.Net.Outbound.ConnectAsync(_options.Host, _options.Port, _options.Network, cancellationToken);
         _network = network;
+        // The address the server sees us from, taken from the connected socket (the base's stream owns it); it goes into the client info.
+        if (network is NetworkStream { Socket.LocalEndPoint: IPEndPoint local }) _localAddress = local.Address.IsIPv4MappedToIPv6 ? local.Address.MapToIPv4() : local.Address;
         await NegotiateAsync(network, cancellationToken);
 
         var ssl = new SslStream(network, false, (_, certificate, _, errors) =>

@@ -36,6 +36,17 @@ public sealed class OwnNetworkSettingTests
     [InlineData("\"192.0.2.0/24\"")]                   // not a list
     public void The_rule_refuses_everything_else(string given) => Assert.Null(Stored(given));
 
+    [Fact]
+    public void The_rule_checks_the_joined_list_and_its_cap_of_fifty_networks()
+    {
+        // 26 items of two networks each pass an item check alone but are 52 networks together: the base's cap holds over the whole list
+        string Items(int n) => string.Join(",", Enumerable.Range(0, n).Select(i => $"\"192.0.{i}.0/24 198.51.{i}.0/24\""));
+        Assert.Null(Stored($"[{Items(26)}]"));
+        Assert.NotNull(Stored($"[{Items(25)}]"));
+        // one wrong entry inside an item that carries several
+        Assert.Null(Stored("[\"192.0.2.0/24 300.1.1.1\"]"));
+    }
+
     private static async Task<HttpResponseMessage> Save(AppKit kit, string token, string networks)
     {
         var request = kit.Get("/settings/remote", token);

@@ -40,8 +40,26 @@ public static class SessionSettingRules
         SettingRule.Bool(RdpGfx, SettingScope.Instance),
         SettingRule.Text(DriveRoot, SettingScope.Instance, 200),
         SettingRule.Bool(TerminalUpload, SettingScope.Instance),
-        SettingRule.TextList(OwnNetworks, SettingScope.Instance, 50, 100, line => Outbound.ParseNetworks(line).Ok),
+        OwnNetworksRule(),
     ];
+
+    /// <summary>
+    /// The list is checked as a whole, the way it is read back (<c>SessionSettings</c>): the shape and the length of the items by the base's text list, then every item joined and parsed once by <see cref="Outbound.ParseNetworks"/>,
+    /// which also holds the cap of 50 networks over all items (an item may carry several). So a saved list always parses at read time.
+    /// </summary>
+    private static SettingRule OwnNetworksRule()
+    {
+        var shape = SettingRule.TextList(OwnNetworks, SettingScope.Instance, 50, 100);
+        return shape with
+        {
+            Normalize = v =>
+            {
+                if (shape.Normalize(v) is not { } stored) return null;
+                var lines = System.Text.Json.JsonSerializer.Deserialize<string[]>(stored) ?? [];
+                return Outbound.ParseNetworks(string.Join('\n', lines)).Ok ? stored : null;
+            },
+        };
+    }
 
     /// <summary>The fields of the settings card, in the order shown.</summary>
     public static IReadOnlyList<SettingField> Fields { get; } =

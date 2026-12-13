@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -31,8 +32,8 @@ public sealed class SshNetSession : ISshSession
     {
         // SSH.NET cannot take a socket: the name is looked up here, every address is judged by the base's guard (SEC-09, decision 24), and SSH.NET connects to the checked address as a number, so it never looks the name up
         // itself (nothing can change between the check and the connection). A refusal ends here, before any byte is sent. The host key and the SFTP connection of an upload use this same checked address.
-        string address;
-        try { address = (await RemoteOutbound.ResolveAsync(o.Host, o.Port, o.Network, ct).ConfigureAwait(false)).ToString(); }
+        IPAddress[] addresses;
+        try { addresses = await RemoteOutbound.ResolveAllAsync(o.Host, o.Port, o.Network, ct).ConfigureAwait(false); }
         catch (Base.Web.Net.OutboundRefusedException refused)
         {
             throw refused.Code switch
@@ -43,30 +44,38 @@ public sealed class SshNetSession : ISshSession
             };
         }
         catch (SocketException e) { throw new SshException(SshFailure.Unreachable, "Das Ziel ist nicht erreichbar.", e); }
-        var info = new ConnectionInfo(address, o.Port, o.User, BuildAuthMethods(o)) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
-        var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
-        client.HostKeyReceived += (_, e) =>
+        // Every address passed the guard; they are tried in the order of the resolver and the first that answers is used (a dual-stack name may list an address the target does not listen on).
+        // Only a failed connect (no socket answer) moves on to the next; a refused host key, a failed sign-in or a timeout ends the attempt.
+        for (var i = 0; i < addresses.Length; i++)
         {
-            var key = new SshHostKey(e.HostKeyName, Fingerprint(e.HostKey));
-            PresentedHostKey = key;
-            e.CanTrust = trustHostKey(key);
-            _hostKeyRejected = !e.CanTrust;
-        };
-        _client = client;
-        try
-        {
-            await client.ConnectAsync(ct).ConfigureAwait(false);
-            _cols = o.Cols; _rows = o.Rows;
-            // Terminalart wie ein gewoehnliches Terminal; die Groesse in Zeichen, Pixel unbekannt (0)
-            _shell = client.CreateShellStream("xterm-256color", (uint)o.Cols, (uint)o.Rows, 0, 0, ChunkSize);
-        }
-        catch (Exception e)
-        {
-            throw Translate(e, ct);
+            var info = new ConnectionInfo(addresses[i].ToString(), o.Port, o.User, BuildAuthMethods(o)) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
+            var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
+            client.HostKeyReceived += (_, e) =>
+            {
+                var key = new SshHostKey(e.HostKeyName, Fingerprint(e.HostKey));
+                PresentedHostKey = key;
+                e.CanTrust = trustHostKey(key);
+                _hostKeyRejected = !e.CanTrust;
+            };
+            _client = client;
+            try
+            {
+                await client.ConnectAsync(ct).ConfigureAwait(false);
+                _cols = o.Cols; _rows = o.Rows;
+                // Terminalart wie ein gewoehnliches Terminal; die Groesse in Zeichen, Pixel unbekannt (0)
+                _shell = client.CreateShellStream("xterm-256color", (uint)o.Cols, (uint)o.Rows, 0, 0, ChunkSize);
+                break;
+            }
+            catch (Exception e)
+            {
+                var more = i < addresses.Length - 1 && !ct.IsCancellationRequested && !_hostKeyRejected && (e is SocketException || e.InnerException is SocketException);
+                try { client.Dispose(); } catch (Exception) { /* schon weg */ }
+                if (!more) throw Translate(e, ct);
+            }
         }
 
         _output = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(32) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.Wait });
-        var shell = _shell;
+        var shell = _shell!;
         var output = _output;
         _ = Task.Factory.StartNew(() => PumpShell(shell, output, _stop.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
