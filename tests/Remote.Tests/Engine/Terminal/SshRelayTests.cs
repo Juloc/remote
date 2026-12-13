@@ -334,6 +334,44 @@ public sealed class SshRelayTests
     }
 
     [Fact]
+    public async Task A_begin_with_a_negative_id_is_refused_and_starts_nothing()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        for (var i = 0; i < 3; i++)
+        {
+            await SendAsync(browser, Begin(-1, "a", 1));
+            Assert.Equal("failed", (await ResultAsync(browser)).GetProperty("code").GetString());
+        }
+
+        Assert.Equal(0, session.UploadCalls);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task A_second_begin_while_an_upload_runs_is_answered_busy()
+    {
+        var session = new FakeSshSession();
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session, upload: true).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, Begin(1, "a", 10));
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileChunk, 1, 1, 2));
+        await SendAsync(browser, Begin(2, "b", 1));
+        var r = await ResultAsync(browser);
+        Assert.Equal(2, r.GetProperty("id").GetInt32());
+        Assert.Equal("busy", r.GetProperty("code").GetString());
+        Assert.Equal(1, session.UploadCalls);
+        await SendAsync(browser, FileMsg(SshProtocol.ToShellFileCancel, 1));
+        await session.UploadEnded.Task.WaitAsync(Wait);
+        await browser.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
     public async Task An_existing_file_is_told_with_its_code_and_nothing_secret_is_in_the_answer()
     {
         var session = new FakeSshSession { UploadFails = SshUploadRules.Exists };
