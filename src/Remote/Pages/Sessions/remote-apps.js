@@ -10,6 +10,8 @@ export const ICON_MAX_BYTES = 16 * 1024;
 
 const lower = (s) => (typeof s === 'string' ? s.toLowerCase() : '');
 const bareId = (id) => lower(id).replace(/\.desktop$/, '');
+/** A name from the agent is text or nothing: a number or an object (foreign data) is no name. */
+const text = (v) => (typeof v === 'string' ? v : '');
 const firstWord = (name) => lower(name).trim().split(/\s+/)[0] || '';
 
 /**
@@ -42,7 +44,7 @@ export function groupWindows(windows, apps, pins, prev = []) {
     const key = app ? app.id : 'class:' + lower(w.class || w.app || '?');
     let g = groups.get(key);
     if (!g) {
-      g = { key, name: app ? app.name : (w.app || w.class || '?'), icon: (app && app.icon) || w.icon || '', windows: [], pinned: false, running: true, active: false };
+      g = { key, name: app ? app.name : (text(w.app) || text(w.class) || '?'), icon: (app && app.icon) || w.icon || '', windows: [], pinned: false, running: true, active: false };
       if (app) g.appId = app.id;
       groups.set(key, g);
     }
