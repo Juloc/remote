@@ -29,6 +29,7 @@ public sealed partial class VncClient
             {
                 // The one door to the target (SEC-09, decision 24): the base's guard looks the name up, judges every address and connects to a checked one; a refusal throws before any byte is sent.
                 _network = await Base.Web.Net.Outbound.ConnectAsync(_options.Host, _options.Port, _options.Network, limit.Token);
+                _socket = (_network as System.Net.Sockets.NetworkStream)?.Socket;
                 _stream = _network;
                 _reader = new RfbReader(_stream);
                 // The handshake reads blocking; the registration closes the socket when the time is up or the caller gives up.

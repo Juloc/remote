@@ -9,6 +9,24 @@ namespace Remote.Tests.Engine.VncTests;
 /// <summary>The client against a small server in the test: handshake and versions, sign-in, pictures, pointer, size, clipboard.</summary>
 public sealed class VncClientTests
 {
+    [Fact]
+    public async Task A_server_that_stays_silent_ends_the_blocked_handshake_at_the_deadline()
+    {
+        // accepts and says nothing: the handshake blocks on its first read; the deadline must close the socket so the read ends
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            using var quiet = listener.AcceptTcpClientAsync();
+            await using var vnc = new VncClient(new VncOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = port, Password = "secret12", ConnectTimeout = TimeSpan.FromSeconds(1) }, new Recorder());
+            var started = DateTime.UtcNow;
+            await Assert.ThrowsAsync<RdpException>(() => vnc.ConnectAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        }
+        finally { listener.Stop(); }
+    }
+
     private sealed class Recorder : IScreenHandler
     {
         public readonly List<(int X, int Y, int W, int H)> Updates = [];
