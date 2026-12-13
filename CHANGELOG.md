@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: "Another session to this target" in the connection menu (computer) and the menu sheet (phone) opens the same connection in a new tab as a second session; when the per-person limit of sessions is reached the new tab says so.
 - Added: in full screen a session passes Esc, Alt, the Windows key, Ctrl+W/T/N, F4 and F5 to the machine (Chrome and Edge, over https); it says so once, and other browsers get a hint that they keep these keys. Holding Esc still leaves full screen.
 - Changed: the picture and terminal session pages switch between the computer's and the phone's bands when the width crosses 600 px or the device is turned, without a reload and without dropping the connection (the same phone test as the vault).
 - Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.

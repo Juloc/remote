@@ -28,7 +28,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Session PC | Windows menu, taskbar under the picture, panel cut from the work area | w/desktop-taskbar.js | same (by hand: left out, decision 15) | |
 | Session PC | Pinned programs | w/app.js | left out (decision 15) | |
 | Session PC | Pointer, I-beam, status messages | w/app.js | same | |
-| Session PC | Another session to the same target | w/index.html `extra` | missing | W4 |
+| Session PC | Another session to the same target | w/index.html `extra` | built: `extra-session.js`, a new tab with `?extra=1`; the limit answers in the new tab | W4 |
 | Session PC | PC and phone layout follow a width change without reload | — | built: both session pages rebuild their bands when the phone test (600 px or coarse pointer) changes; the connection stays | W1 |
 | Session phone | Key bar and grid, key editor, touch modes and settings, pinch, keyboard pan or resize, window chips | w/app.js, w/touch-*.js | same | |
 | Session phone | Key rows on the server across devices | w/prefs.js | left out (decision 6) | |
