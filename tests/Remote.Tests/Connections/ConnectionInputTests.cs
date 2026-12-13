@@ -59,11 +59,12 @@ public class ConnectionInputTests
     [Fact]
     public void A_terminal_checks_what_starts_and_where_and_has_no_picture_settings()
     {
-        var ssh = new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.11", Program: "claude", WorkDir: "~/projects", KeepAlive: true, Resolution: "1920x1080");
+        var ssh = new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.11", Program: "claude", WorkDir: "~/projects", KeepAlive: true);
         var (value, _, check) = ssh.Clean();
         Assert.True(check.Ok);
         Assert.Equal(("claude", "~/projects", true), (value.Program, value.WorkDir, value.KeepAlive));
         Assert.Equal("", value.Resolution);          // a terminal has no picture to size
+        Assert.Equal("resolution", Fields(ssh with { Resolution = "1920x1080" })!.Keys.Single());   // and a resolution for it is refused (decision 22)
         Assert.Equal("program", Fields(ssh with { Program = "emacs" })!.Keys.Single());
         Assert.Equal("workDir", Fields(ssh with { WorkDir = "a b; rm" })!.Keys.Single());
         Assert.Equal("command", Fields(ssh with { Program = "custom", Command = "" })!.Keys.Single());

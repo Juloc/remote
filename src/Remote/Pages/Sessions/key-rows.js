@@ -10,6 +10,7 @@ import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { StickyMods } from './keys-sticky.js';
 import { actionChoices } from './key-actions.js';
+import { DEFAULT_COMBO_ITEMS, comboItems } from './combos.js';
 import { charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 
 const STORE = 'rs.keyrows.v2', OLD_STORE = 'rs.keyrows.v1', OPEN_STORE = 'rs.rows.expanded';
@@ -24,7 +25,7 @@ export const DEFAULT_ROWS = [
     item('←', 'chord', 'left'), item('↑', 'chord', 'up'), item('↓', 'chord', 'down'), item('→', 'chord', 'right'),
     item('↵', 'chord', 'enter'), item('⌫', 'chord', 'backspace'), item('Del', 'chord', 'delete'),
     item('Home', 'chord', 'home'), item('End', 'chord', 'end'),
-    item('Ctrl+C', 'chord', 'ctrl+c'), item('Ctrl+V', 'chord', 'ctrl+v'), item('Ctrl+Z', 'chord', 'ctrl+z'), item('Alt+Tab', 'chord', 'alt+tab')] },
+    ...DEFAULT_COMBO_ITEMS] },       // the combinations carry a scope (combos.js): a picture and a terminal each see theirs; the PC band's Combos menu lists the same keys
   { id: 'bar', fixed: true, items: [
     item('Esc', 'chord', 'esc'), item('Ctrl', 'mod', 'ctrl'), item('Tab', 'chord', 'tab'),
     act('zoomout', 'zoomout'), act('zoomin', 'zoomin'), act('clip', 'clip'), act('menu', 'menu'), act('rows', 'rows'), act('keyboard', 'keyboard')] },
@@ -77,7 +78,8 @@ const saveExpanded = (on, storage) => { try { storage.setItem(OPEN_STORE, on ? '
 
 const GROUP_TITLE = { keys: 'rs.js.keyrows.g_keys', bar: 'rs.js.keyrows.g_bar' };
 /** The default labels that are words are shown in the language of the page (a label the person typed stays as it is). */
-const LABEL_KEYS = { Ctrl: 'rs.js.keyrows.l_ctrl', 'Ctrl+C': 'rs.js.keyrows.l_ctrl_c', 'Ctrl+V': 'rs.js.keyrows.l_ctrl_v', 'Ctrl+Z': 'rs.js.keyrows.l_ctrl_z', Del: 'rs.js.keyrows.l_del', Home: 'rs.js.keyrows.l_home', End: 'rs.js.keyrows.l_end',
+const LABEL_KEYS = { Ctrl: 'rs.js.keyrows.l_ctrl', 'Ctrl+C': 'rs.js.keyrows.l_ctrl_c', 'Ctrl+V': 'rs.js.keyrows.l_ctrl_v', 'Ctrl+Z': 'rs.js.keyrows.l_ctrl_z', 'Ctrl+X': 'rs.js.keyrows.l_ctrl_x', 'Ctrl+A': 'rs.js.keyrows.l_ctrl_a', 'Ctrl+F': 'rs.js.keyrows.l_ctrl_f', 'Ctrl+D': 'rs.js.keyrows.l_ctrl_d',
+  'Ctrl+L': 'rs.js.keyrows.l_ctrl_l', 'Ctrl+R': 'rs.js.keyrows.l_ctrl_r', 'Ctrl+Shift+T': 'rs.js.keyrows.l_ctrl_shift_t', Del: 'rs.js.keyrows.l_del', Home: 'rs.js.keyrows.l_home', End: 'rs.js.keyrows.l_end',
   'Paste text': 'rs.js.keyrows.l_paste', Clipboard: 'rs.js.keyrows.l_clip', 'Send file': 'rs.js.keyrows.l_file', Photo: 'rs.js.keyrows.l_photo' };
 const labelOf = (def) => (Object.hasOwn(LABEL_KEYS, def.label) ? t(LABEL_KEYS[def.label]) : def.label);
 /** The actions of the bottom row that are drawn as an icon (the label is the name for a screen reader). */
@@ -113,7 +115,7 @@ export class KeyRows {
     this.sticky = new StickyMods({ down: (s) => this.alive() && o.down(s), up: (s) => this.alive() && o.up(s), changed: () => this.paint() });
     this.chain = Promise.resolve();
     this.expanded = loadExpanded(this.storage); this.editing = false; this.live = true;
-    this.onToggle = () => {};
+    this.onToggle = () => {}; this.onPaint = () => {};
     this.paint();
   }
 
@@ -214,11 +216,23 @@ export class KeyRows {
     }
     if (this.editing) {
       const reset = el('button', 'btn', t('rs.js.keyrows.reset')); reset.type = 'button';
-      reset.addEventListener('click', async () => { if (await ask(t('rs.js.keyrows.reset'), t('rs.js.keyrows.reset_text'), t('rs.js.keyrows.reset'))) { this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint(); } });
+      reset.addEventListener('click', () => this.resetAll());
       nodes.push(reset);
     }
     this.gridRoot.replaceChildren(...nodes);
+    this.onPaint();
   }
+
+  /** Asks, then puts the default keys back (the phone's editor and the PC band's Combos menu both). */
+  async resetAll() {
+    if (!(await ask(t('rs.js.keyrows.reset'), t('rs.js.keyrows.reset_text'), t('rs.js.keyrows.reset')))) return;
+    this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint();
+  }
+  labelOf(def) { return labelOf(def); }
+  /** The combinations this kind of connection sees (the same keys as the phone's grid): [{ def, ri, i }]. */
+  combos() { return comboItems(this.rows, { kind: this.o.kind, connId: this.o.connId }); }
+  /** A new combination goes to the grid, like a new key of the phone editor. */
+  newCombo() { this.edit(this.rows.findIndex((r) => r.id === 'keys'), -1); }
 
   /* ---------- the editor of one key ---------- */
   edit(ri, i) {
@@ -264,6 +278,7 @@ export class KeyRows {
       const v = validateKeyDef({ label: label.value, type: type.value, value: type.value === 'action' ? act.value : value.value, conn: only.checked ? this.o.connId : '' }, { actions: Object.keys(this.o.actions) });
       if (!v.ok) { err.textContent = v.error; return; }
       if (v.def.type === 'text' && looksLikeSecret(v.def.label, v.def.value) && !(await ask(t('rs.js.keyrows.secret_title'), t('rs.js.keyrows.secret_text'), t('rs.js.keyrows.save')))) return;
+      if (def.scope && i >= 0) v.def.scope = def.scope;
       if (i >= 0) row.items[i] = v.def; else row.items.push(v.def);
       this.save(); d.close(); this.paint();
     });

@@ -7,7 +7,7 @@ using Remote.Integrations.Ssh;
 namespace Remote.Connections;
 
 /// <summary>
-/// The form of a connection, shared by the page of a new one and the page of an existing one: the fields of <see cref="ConnectionInput"/> that are needed before connecting (decision 19: sound, speed and resolution are the session's, not the form's). A
+/// The form of a connection, shared by the page of a new one and the page of an existing one: the fields of <see cref="ConnectionInput"/> that are needed before connecting (decision 22: sound, speed over looks and resolution are fields again; the session menu writes the same stored values). A
 /// new connection is one form with the kind as its first field (decision 18): the fields of a kind stand in a group of their own, which a script shows only for the chosen kind; without script every group shows and its heading names its kind (PAGE-01).
 /// A change has the kind it was made with and shows only that kind's groups. A secret field is a password field that is never filled back (a stored one is a word beside it); empty keeps what is stored.
 /// </summary>
@@ -35,8 +35,12 @@ internal static class ConnectionForm
         var port = int.TryParse(form.Get("port"), NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : (int?)null;
         // a port that is not a number must be told as wrong, not replaced by the default: 0 fails the range check of the input
         if (form.Get("port").Length > 0 && port is null) port = 0;
+        // sound and speed belong to a desktop (RDP): a form without script posts the checked "sound" of the RDP group for every kind, so it counts for an RDP only
+        // the same for the resolution: a terminal has no picture, so the posted picture group of a form without script is dropped for it
+        var rdp = form.Get("kind") == ConnectionKinds.Rdp;
+        var ssh = form.Get("kind") == ConnectionKinds.Ssh;
         return new ConnectionInput(id, version, form.Get("name"), form.Get("kind"), Guid.TryParse(form.Get("host"), out var host) ? host : null, Opt("address"), port, Opt("user"), Opt("domain"), Opt("notes"),
-            Opt("layout"), null, form.Get("driveShare") == "1", form.Get("driveWrite") == "1", true, false,
+            Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
             form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1");
     }
@@ -90,8 +94,16 @@ internal static class ConnectionForm
                 new FormSelect("layout", "rs.f.layout", state, [.. ConnectionRules.Layouts.Select(l => new Choice(l, "rs.layout." + l.Replace('-', '_')))], c?.Layout ?? ConnectionRules.DefaultLayout),
                 new FormCheck("driveShare", "rs.f.drive", state, c?.DriveShare ?? false),
                 new FormCheck("driveWrite", "rs.f.drive_write", state, c?.DriveWrite ?? false),
+                new FormCheck("sound", "rs.f.sound", state, c?.Sound ?? true),
+                new FormCheck("performance", "rs.f.performance", state, c?.Performance ?? false),
             };
             fields.Add(KindGroup(ConnectionKinds.Rdp, isNew, new Card("rs.g.rdp", [.. rdp])));
+        }
+        if (Has(ConnectionKinds.Rdp) || Has(ConnectionKinds.Vnc))
+        {
+            // the picture of a desktop (RDP) and a screen (VNC): one field for both, so a form without script posts it once
+            var picture = new Card("rs.g.picture", new FormSelect("resolution", "rs.f.resolution", state, [.. ConnectionRules.Resolutions.Select(r => r.Length == 0 ? new Choice("", "rs.f.resolution_window") : new Choice(r, "", null, r.Replace("x", " \u00d7 ")))], c?.Resolution ?? "").Hint("rs.f.resolution_hint"));
+            fields.Add(isNew ? new El(Tag.Div, picture).Set(Attr.Data("kind"), "rdp vnc").Class("kind-group") : picture);
         }
         if (Has(ConnectionKinds.Ssh))
         {

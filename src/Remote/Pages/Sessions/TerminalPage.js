@@ -19,7 +19,6 @@ import { buildClipSheet } from './clip-sheet.js';
 import { KeyRows } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
-import { bandParts } from './session-parts.js';
 
 const root = document.querySelector('.rs-session');
 if (root) TerminalSession(root);
@@ -34,7 +33,6 @@ function TerminalSession(rootEl) {
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
-  const parts = bandParts({ kind: 'ssh', machine: spec.machine });
   let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
   let view = null, login = { password: undefined, username: undefined }, everConnected = false, reconnecting = false, reconnectedAt = 0;
   const hasVault = !!rootEl.dataset.vault;
@@ -62,12 +60,7 @@ function TerminalSession(rootEl) {
   rows.onToggle = () => frame.syncBand();
 
   const agentBar = createAgentBar({ spec, coarse, info, connected: () => !!view && view.connected, ui: () => ui });
-  const extra = [
-    { label: t('rs.js.font_smaller'), icon: 'zoom-out', run: () => zoom(-1) },
-    { label: t('rs.js.font_larger'), icon: 'zoom-in', run: () => zoom(1) },
-    { label: t('rs.js.search'), icon: 'search', run: () => { if (view) view.openSearch(); } },
-    { label: t('term.openUrl'), icon: 'globe', run: () => openUrl() },
-  ];
+  const font = { smaller: () => zoom(-1), larger: () => zoom(1), reset: () => { if (view) view.resetFont(); }, search: () => { if (view) view.openSearch(); } };
   /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
   function openUrl() {
     const url = findLastUrl(bufferLines(view && view.term && view.term.buffer && view.term.buffer.active));
@@ -76,10 +69,11 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), extra, taskbar: agentBar.taskbar };
+  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] } };
+  // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, parts: { keys: parts.keysPanel, zoom: parts.zoom, sound: parts.sound }, chord: () => {}, zoom: { step: () => {}, fit: () => {}, percent: () => 0 }, sound: { toggle: () => {}, on: () => false }, clip: { toggle: () => toggleClip() } });
+    : buildComputerBars(frame, { ...common, name: spec.name, rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } });
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
   /* the clipboard sheet: the selection of the terminal, text to the terminal, a file */

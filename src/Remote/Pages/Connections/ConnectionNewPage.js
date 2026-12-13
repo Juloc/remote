@@ -9,7 +9,7 @@ if (form) {
   const apply = () => {
     const kind = chosen();
     for (const g of groups) {
-      const off = g.dataset.kind !== kind;
+      const off = !g.dataset.kind.split(' ').includes(kind);
       g.hidden = off;
       for (const f of g.querySelectorAll('input, select, textarea')) f.disabled = off;
     }

@@ -1,16 +1,17 @@
 /* =====================================================================
  * The bands of a phone (docs/PLAN-SESSION-UI.md, Version 2): at the top the info line of 20 px and under it, with an agent, the window chips as icons only (40 px round, long press = names and windows); at the bottom the grid of keys that unfolds
- * and the row of 44 px keys (key-rows.js). The ⋮ sheet is five plain lines. Built from the kit's classes like docs/mockups/session-ui.html (SEC-05: text only as textContent, an icon of the machine only as the src of an image).
+ * and the row of 44 px keys (key-rows.js). The ⋮ sheet is plain rows without section labels (session-parts.js, phoneSheetKeys). Built from the kit's classes like docs/mockups/session-ui.html (SEC-05: text only as textContent, an icon of the machine only as the src of an image).
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { iconSrc, chipLetter } from './remote-apps.js';
 import { createSheet } from './session-frame.js';
+import { phoneSheetKeys } from './session-parts.js';
 
 export const LONG_PRESS_MS = 480;
 
 /**
- * @param {object} a  { t, info, rows (KeyRows), extra? ([{ label, icon, run }] after "Full screen"), vault, reconnect, fullscreen, end, sound: {toggle, on}, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
+ * @param {object} a  { t, kind, info, rows (KeyRows), settings: { rows() } (setting rows with an id: sound, volume, performance, resolution, frameRate, touchMode, touchSettings (kind 'action'), keyboardFollows), font?, openUrl?, vault, reconnect, fullscreen, end, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
  */
 export function buildPhoneBars(frame, a) {
   const t = a.t;
@@ -31,23 +32,32 @@ export function buildPhoneBars(frame, a) {
   const menu = mk({ title: t('rs.js.menu') });
   const mrow = (ic, label, run, cls = '') => { const b = el('button', 'btn mrow ' + cls); b.type = 'button'; b.append(icon(ic), document.createTextNode(label)); b.addEventListener('click', () => { menu.close(); run(); }); return b; };
   const fillMenu = () => {
-    const sg = el('div', 'sg');
-    sg.append(mrow('refresh', t('rs.js.reconnect'), a.reconnect), mrow('monitor', t('rs.js.fullscreen'), a.fullscreen));
-    for (const x of a.extra || []) sg.append(mrow(x.icon, x.label, x.run));
-    for (const r of a.settings ? a.settings.rows() : []) {
-      if (r.kind === 'switch') {
-        const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(document.createTextNode(r.label));
-        const sw = el('button', 'sw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', r.label); sw.setAttribute('aria-checked', String(!!r.on()));
-        sw.addEventListener('click', async () => { await r.toggle(); sw.setAttribute('aria-checked', String(!!r.on())); });
-        lv.append(rn, sw); sg.append(lv);
-      } else {
-        const b = el('button', 'btn mrow'); b.type = 'button'; b.append(document.createTextNode(r.label), el('span', 'menu-value', r.value));
-        b.addEventListener('click', () => fillChoice(r)); sg.append(b);
-      }
+    const sg = el('div', 'sg'), rowsById = a.settings ? a.settings.rows() : [];
+    const known = {
+      reconnect: () => mrow('refresh', t('rs.js.reconnect'), a.reconnect), fullscreen: () => mrow('monitor', t('rs.js.fullscreen'), a.fullscreen),
+      fontSmaller: () => mrow('zoom-out', t('rs.js.font_smaller'), a.font.smaller), fontLarger: () => mrow('zoom-in', t('rs.js.font_larger'), a.font.larger), fontReset: () => mrow('refresh', t('rs.js.font_reset'), a.font.reset),
+      search: () => mrow('search', t('rs.js.search'), a.font.search), openUrl: () => mrow('globe', t('term.openUrl'), a.openUrl),
+      vault: () => mrow('key', t('rs.js.vault_pw'), a.vault), disconnect: () => mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'),
+    };
+    for (const key of phoneSheetKeys({ kind: a.kind, vault: !!a.vault })) {
+      if (known[key]) { sg.append(known[key]()); continue; }
+      const r = rowsById.find((x) => x.id === key);
+      if (r) sg.append(settingRow(r));
     }
-    if (a.vault) sg.append(mrow('key', t('rs.js.vault_pw'), a.vault));
-    sg.append(mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'));
     menu.setBody(sg);
+  };
+  /** A setting row of the sheet: a switch, a value row that lists its choices, or a plain action. */
+  const settingRow = (r) => {
+    if (r.kind === 'switch') {
+      const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(document.createTextNode(r.label));
+      const sw = el('button', 'sw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', r.label); sw.setAttribute('aria-checked', String(!!r.on()));
+      sw.addEventListener('click', async () => { await r.toggle(); sw.setAttribute('aria-checked', String(!!r.on())); });
+      lv.append(rn, sw); return lv;
+    }
+    const b = el('button', 'btn mrow'); b.type = 'button';
+    if (r.kind === 'action') { b.append(document.createTextNode(r.label)); b.addEventListener('click', () => { menu.close(); r.run(); }); return b; }
+    b.append(document.createTextNode(r.label), el('span', 'menu-value', r.value));
+    b.addEventListener('click', () => fillChoice(r)); return b;
   };
   /** A setting with a few values: the sheet shows them (the first row leads back); a choice closes the sheet. */
   const fillChoice = (r) => {

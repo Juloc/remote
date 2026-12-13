@@ -26,7 +26,7 @@ test('own keys of every group are kept, old defaults are not', () => {
   const m = migrateRows(oldLayout({ keys: [k('Snip', 'text', 'hello')], combos: [k('Run', 'chord', 'win+r')], funcs: [k('Mine', 'seq', 'ctrl+a, ctrl+c')], bar: [k('F5', 'chord', 'f5')] }));
   assert.deepEqual(grid(m).slice(-3), ['hello', 'win+r', 'ctrl+a, ctrl+c']);
   assert.equal(bar(m).at(-1), 'f5');
-  assert.ok(!grid(m).includes('pageup') && !grid(m).includes('ctrl+x') && !grid(m).includes('photo'));
+  assert.ok(!grid(m).includes('pageup') && grid(m).filter((v) => v === 'ctrl+x').length === 1 && !grid(m).includes('photo'))       // ctrl+x is a default of the new grid, once;
 });
 test('a layout that is not version 1 is not migrated', () => {
   assert.equal(migrateRows(null), null); assert.equal(migrateRows([{ id: 'x', items: [] }]), null);
