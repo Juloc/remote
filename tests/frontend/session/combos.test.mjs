@@ -48,6 +48,11 @@ test('the View menu of a terminal: font smaller, larger, reset, search', () => {
   const v = viewItems({ kind: 'ssh', t: (k) => k, font: { smaller() {}, larger() {}, reset() {}, search() {} } });
   assert.deepEqual(v.filter((i) => i.label).map((i) => i.label), ['rs.js.font_smaller', 'rs.js.font_larger', 'rs.js.font_reset', 'rs.js.search']);
 });
+test('the View menu of a terminal with an edit part: Copy (greyed without a selection) and Paste come first', () => {
+  const mk = (has) => viewItems({ kind: 'ssh', t: (k) => k, font: { smaller() {}, larger() {}, reset() {}, search() {} }, edit: { has: () => has, copy() {}, paste() {} } });
+  assert.deepEqual(mk(false).filter((i) => i.label).slice(0, 2).map((i) => [i.label, !!i.disabled]), [['rs.js.copy', true], ['rs.js.paste', false]]);
+  assert.equal(mk(true)[0].disabled, false);
+});
 test('the Sound menu: sound, volume, microphone only when the page offers the row', () => {
   const t = (k) => k, r = (id) => ({ id, kind: id === 'volume' ? 'choice' : 'switch', label: id, value: '100 %', items: [], on: () => true, toggle() {} });
   assert.deepEqual(soundItems({ t, rows: [r('sound'), r('volume'), r('performance')] }).map((i) => i.label), ['sound', 'volume']);

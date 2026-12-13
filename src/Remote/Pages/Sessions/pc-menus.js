@@ -27,6 +27,11 @@ export function viewItems(a) {
   const t = a.t;
   if (a.kind === 'ssh') {
     return [
+      ...(a.edit ? [
+        { label: t('rs.js.copy'), icon: 'copy', disabled: !a.edit.has(), run: a.edit.copy },
+        { label: t('rs.js.paste'), icon: 'clip', run: a.edit.paste },
+        { sep: true },
+      ] : []),
       { label: t('rs.js.font_smaller'), icon: 'zoom-out', run: a.font.smaller },
       { label: t('rs.js.font_larger'), icon: 'zoom-in', run: a.font.larger },
       { label: t('rs.js.font_reset'), icon: 'refresh', run: a.font.reset },

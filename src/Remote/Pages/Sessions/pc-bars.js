@@ -154,7 +154,7 @@ export function buildComputerBars(frame, a) {
   // View, Windows, Sound
   const view = dropdown({
     label: t('rs.js.view'),
-    build: () => viewItems({ kind: a.kind, t, zoom: a.kind === 'ssh' ? null : { percent: a.view.zoom.percent(), fixed: a.view.zoom.fixed(), step: a.view.zoom.step, set: a.view.zoom.set, fit: a.view.zoom.fit }, rows: a.view.rows ? a.view.rows() : [], perf: a.view.perf, font: a.view.font }),
+    build: () => viewItems({ kind: a.kind, t, zoom: a.kind === 'ssh' ? null : { percent: a.view.zoom.percent(), fixed: a.view.zoom.fixed(), step: a.view.zoom.step, set: a.view.zoom.set, fit: a.view.zoom.fit }, rows: a.view.rows ? a.view.rows() : [], perf: a.view.perf, font: a.view.font, edit: a.view.edit }),
   });
   const windows = menus.includes('windows') ? dropdown({
     label: t('rs.js.m_windows'), cls: 'right', start: () => Promise.race([a.windows.refresh(), new Promise((r) => setTimeout(r, 700))]),

@@ -65,6 +65,12 @@ function TerminalSession(rootEl) {
   rows.onToggle = () => frame.syncBand();
 
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
+  /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */
+  const edit = {
+    has: () => !!view && !!view.getSelection(),
+    copy: async () => { if (!view) return; if (!view.getSelection()) return note(t('rs.js.clip_selected_none')); await view.copy(); view.focus(); },
+    paste: async () => { if (view && view.ready) { await view.pasteFromClipboard(); view.focus(); } },
+  };
   const font = { smaller: () => zoom(-1), larger: () => zoom(1), reset: () => { if (view) view.resetFont(); }, search: () => { if (view) view.openSearch(); } };
   /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
   function openUrl() {
@@ -74,11 +80,11 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] } };
+  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } }));
+    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font, edit }, sound: { rows: () => [] } }));
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
