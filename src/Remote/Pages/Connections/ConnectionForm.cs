@@ -99,7 +99,7 @@ internal static class ConnectionForm
             if (host is { } known && machines.All(m => m.Id != known)) choices.Add(new Choice(known.ToString(), "rs.f.machine_gone"));
             where.Add(new FormSelect("host", "rs.f.machine", state, [.. choices], host?.ToString() ?? "").Hint("rs.f.machine_hint"));
         }
-        // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 730)
+        // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 733)
         where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off").Suggestions(folders ?? []));
         where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint("rs.f.address_hint").Raw().Hints("off"));
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
