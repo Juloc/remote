@@ -316,6 +316,32 @@ public sealed class ScreenRelayKeepTests
         await run2.WaitAsync(Wait);
     }
 
+    // Befund 5 vom 13.12.: zwei Wiederaufnahmen derselben wartenden Sitzung im selben Augenblick: die zweite haengte fuer immer in der Sperre
+    [Fact]
+    public async Task Two_resumes_at_once_the_latest_wins_and_the_other_is_told_taken_instead_of_waiting_forever()
+    {
+        var host = Host();
+        using var relay = new ScreenRelay(new TestLog(), keep: TimeSpan.FromSeconds(60));
+        using var cts = new CancellationTokenSource(Wait);
+        var owner = Guid.NewGuid();
+
+        var phone = Browser.Create();
+        var run1 = relay.RunAsync(phone.Server, Target(host), Alive, CancellationToken.None, owner: owner, appSession: Guid.NewGuid());
+        var token = TokenOf(await phone.UntilAsync(m => m[0] == ScreenProtocol.ToBrowserSession, cts.Token));
+        await phone.UntilAsync(IsKeyPicture, cts.Token);
+        phone.ServerSide.Cut();
+        await run1.WaitAsync(Wait);
+        await WaitFor(() => relay.DetachedCount == 1, "die Sitzung wartet");
+
+        var a = Browser.Create();
+        var b = Browser.Create();
+        var runA = relay.RunAsync(a.Server, null, Alive, CancellationToken.None, owner: owner, resume: token);
+        var runB = relay.RunAsync(b.Server, null, Alive, CancellationToken.None, owner: owner, resume: token);
+        static bool Answer(byte[] m) => IsKeyPicture(m) || m[0] == ScreenProtocol.ToBrowserTaken;
+        var answers = await Task.WhenAll(a.UntilAsync(Answer, cts.Token), b.UntilAsync(Answer, cts.Token));      // beide bekommen eine Antwort, keiner bleibt bei "verbinden"
+        Assert.Contains(answers, IsKeyPicture);                     // einer hat die Sitzung, der andere wurde abgeloest (Reihenfolge ist Zufall)
+    }
+
     // "Neue Sitzung" auf dem Handy beendet die am PC angesehene: der PC hoert 779 und baut nicht von selbst neu auf
     [Fact]
     public async Task Ending_a_watched_session_from_another_device_tells_the_viewer_779()

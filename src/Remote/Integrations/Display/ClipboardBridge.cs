@@ -363,7 +363,7 @@ public sealed class ClipboardBridge : IDisposable
                 }
                 else if (size > MaxImageBytes)
                 {
-                    (code, error) = (ResultTooBig, "Bild zu groß (höchstens 14 MB).");
+                    (code, error) = (ResultTooBig, $"Bild zu groß (höchstens {FormatLimit(MaxImageBytes)}).");
                 }
             }
             else
@@ -450,17 +450,16 @@ public sealed class ClipboardBridge : IDisposable
             return (ResultNotAllowed, $"Dateityp nicht erlaubt ({blocked}).");
         }
 
-        if (index == 0)
-        {
-            // der Platz auf dem Datentraeger: eine Ablage, die ihn fuellt, wird gar nicht erst angenommen
-            if (!HasRoom(_options.TempRoot, Math.Min(_options.MaxFileBytes, Math.Max(size, 1))))
-            {
-                return (ResultOther, "Auf dem Server ist nicht genug Platz.");
-            }
-        }
-        else if (count != _batchCount || index != _batchReceived || _batch is null)
+        if (index > 0 && (count != _batchCount || index != _batchReceived || _batch is null))
         {
             return (ResultOther, "Die Reihenfolge der Dateien stimmt nicht.");
+        }
+
+        // der Platz auf dem Datentraeger, fuer jede Datei des Stapels mit ihrer eigenen Groesse (was schon geschrieben ist, fehlt schon im freien Platz):
+        // eine Ablage, die ihn fuellt, wird gar nicht erst angenommen, auch nicht mit einer kleinen ersten Datei und grossen danach
+        if (!HasRoom(_options.TempRoot, Math.Min(_options.MaxFileBytes, Math.Max(size, 1))))
+        {
+            return (ResultOther, "Auf dem Server ist nicht genug Platz.");
         }
 
         var batch = index == 0 ? null : _batch;
@@ -1037,7 +1036,7 @@ public sealed class ClipboardBridge : IDisposable
     }
 
     // Der Download wurde nicht innerhalb der Frist abgeholt
-    private void FailUnstarted(ClipDownload d)
+    internal void FailUnstarted(ClipDownload d)
     {
         bool started;
         lock (_gate)
@@ -1311,6 +1310,16 @@ public sealed class ClipDownload
     internal bool Started { get; set; }
 
     internal Timer? WaitingTimer { get; set; }
+
+    /// <summary>Das Ticket lief ab, ohne dass der Browser den Download abgeholt hat: die Bruecke gibt ihn frei (sie meldet "nicht gestartet"), und er laesst sich nicht mehr starten.</summary>
+    internal void Abandon()
+    {
+        _bridge.FailUnstarted(this);
+        if (!Started)
+        {
+            Stop();
+        }
+    }
 
     internal void Stop()
     {
