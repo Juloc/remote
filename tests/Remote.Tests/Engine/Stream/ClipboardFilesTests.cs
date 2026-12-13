@@ -194,6 +194,32 @@ public sealed class ClipboardFilesTests
         Assert.Equal(content[1_000_000..1_070_000], ClipServer.Parse(wire.One()).Body[4..]);
     }
 
+    // Befund 7 vom 13.12.: der Text nannte 14 MB, die Grenze ist MaxImageBytes
+    [Fact]
+    public void The_text_for_a_too_large_picture_names_the_real_limit()
+    {
+        var (_, _, bridge, log, _) = Started();
+        bridge.BeginTransfer(++Id, ClipboardBridge.KindImage, 0, 1, ClipboardBridge.MaxImageBytes + 1, "");
+        var (code, message) = (log.Results[^1].Code, log.Results[^1].Message);
+        Assert.Equal(ClipboardBridge.ResultTooBig, code);
+        Assert.Contains($"{ClipboardBridge.MaxImageBytes / (1024 * 1024)} MB", message);
+        Assert.DoesNotContain("14", message);
+    }
+
+    // Befund 6 vom 13.12.: nur der erste Eintrag wurde gegen den freien Platz geprueft; eine kleine erste Datei oeffnete den Weg fuer grosse danach
+    [Fact]
+    public void Free_disk_space_is_checked_for_every_file_of_a_batch_and_not_only_for_the_first()
+    {
+        var (_, wire, bridge, log, options) = Started(megabytes: 1L << 30);          // Grenze 1 PiB: mehr als jede Platte frei hat
+
+        Assert.Equal(ClipboardBridge.ResultOk, Send(bridge, log, 2, 0, 2, [1], "klein.bin").Code);
+        var id = ++Id;
+        bridge.BeginTransfer(id, ClipboardBridge.KindFile, 1, 2, 1L << 49, "gross.bin");
+        Assert.Equal((ClipboardBridge.ResultOther, "Auf dem Server ist nicht genug Platz."), (log.Results[^1].Code, log.Results[^1].Message));
+        Assert.Single(Files(options.TempRoot));                                   // nur die kleine Datei liegt auf der Platte
+        wire.Nothing();
+    }
+
     [Fact]
     public void The_limit_per_file_and_for_the_whole_paste_follows_the_setting_and_a_new_paste_clears_the_old_files()
     {

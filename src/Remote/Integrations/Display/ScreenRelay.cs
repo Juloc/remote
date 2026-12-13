@@ -55,6 +55,47 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     /// <summary>Die vorbereiteten Downloads aus der Zwischenablage der fernen Rechner, die der Browser noch abholen kann (30 s, einmal, nur der Benutzer der Sitzung).</summary>
     public ClipDownloads Downloads { get; } = new(TimeProvider.System);
 
+    private readonly List<(ClipDownload Download, DateTimeOffset Due)> _issued = [];
+    private readonly Lock _issuedGate = new();
+
+    /// <summary>Ein Download hat sein Ticket bekommen: merken, bis das Ticket ablaeuft, damit ein nicht abgeholter freigegeben wird (<see cref="SweepDownloads"/>).</summary>
+    internal void TrackDownload(ClipDownload download)
+    {
+        lock (_issuedGate)
+        {
+            _issued.Add((download, _time.GetUtcNow() + ClipDownloads.Lifetime));
+        }
+    }
+
+    /// <summary>
+    /// Raeumt die Download-Tickets auf (jede 15 s vom <c>TicketSweepWorker</c>): ein Ticket, das der Browser nicht abgeholt hat, wird aus dem Speicher genommen, und sein
+    /// Download wird geschlossen, damit die Zwischenablage-Bruecke wieder frei ist (sonst haengt er bis zum naechsten Download irgendeiner Person und 45 s an der Bruecke).
+    /// Ein abgeholter (gestarteter) Download bleibt unberuehrt. Gibt zurueck, wie viele geschlossen wurden.
+    /// </summary>
+    public int SweepDownloads()
+    {
+        Downloads.Sweep();
+        List<ClipDownload> due;
+        var now = _time.GetUtcNow();
+        lock (_issuedGate)
+        {
+            due = _issued.Where(e => e.Due <= now).Select(e => e.Download).ToList();
+            _issued.RemoveAll(e => e.Due <= now || e.Download.Started);
+        }
+
+        var closed = 0;
+        foreach (var download in due)
+        {
+            if (!download.Started)
+            {
+                download.Abandon();
+                closed++;
+            }
+        }
+
+        return closed;
+    }
+
     /// <summary>Wie lange eine Sitzung ohne Browser weiterlebt; null: gar nicht.</summary>
     public TimeSpan? Keep { get; private set; } = NormalizeKeep(keep);
 
@@ -278,6 +319,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // Ein Browser zur Zeit: wer sich anhaengt, nimmt der Vorgaengerin den Platz (Cancel), wartet bis sie fertig ist und haelt dann die Sperre.
         public readonly SemaphoreSlim AttachLock = new(1, 1);
         public CancellationTokenSource? Attached;          // unter Gate: haelt den laufenden Anschluss an, damit der naechste Browser ihn nimmt (siehe ServeAsync)
+        public CancellationTokenSource? Claim;             // unter Gate: die Wiederaufnahme, die auf die Sperre wartet oder gerade anbindet; eine neuere nimmt ihr den Platz
         public volatile bool Detached;                      // kein Browser dran (Ereignisse werden verworfen)
         public volatile bool Ended;
         public volatile bool TakenOver;                     // ein anderer Browser hat sich angehaengt, waehrend dieser dran war: dem alten wird "uebernommen" gesagt
@@ -380,29 +422,58 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             live.AppSession = appSession;          // ab jetzt gilt die Abmeldung dieser App-Sitzung (dieses Geraets)
         }
 
-        CancellationTokenSource? previous;
+        // Der Anspruch wird in einem Schritt unter dem Gate angemeldet: wer gerade dran ist (Attached) und wer noch auf die Sperre wartet (Claim) wird abgeloest,
+        // die zuletzt gekommene Wiederaufnahme gewinnt immer. Ohne das lasen zwei gleichzeitige beide "niemand dran" und die zweite wartete fuer immer.
+        using var claim = new CancellationTokenSource();
+        CancellationTokenSource? previous, waiting;
         lock (live.Gate)
         {
             previous = live.Attached;
+            waiting = live.Claim;
+            live.Claim = claim;
         }
 
         live.TakenOver = previous is not null;
         try { previous?.Cancel(); }
         catch (ObjectDisposedException) { /* war schon fertig */ }
+        try { waiting?.Cancel(); }
+        catch (ObjectDisposedException) { /* war schon fertig */ }
+        var superseded = false;
         try
         {
-            await live.AttachLock.WaitAsync(ct).ConfigureAwait(false);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, claim.Token);
+            await live.AttachLock.WaitAsync(either.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            superseded = claim.IsCancellationRequested && !ct.IsCancellationRequested;
+            ReleaseClaim(live, claim);
+            if (superseded)
+            {
+                // Eine neuere Wiederaufnahme hat den Platz bekommen: dieser Browser erfaehrt es, statt auf "verbinden" stehenzubleiben
+                await FinishAsync(ws, ScreenProtocol.Taken(), ct).ConfigureAwait(false);
+                await CloseAsync(ws).ConfigureAwait(false);
+            }
+
             return;
         }
 
         // Ab hier gehoert die Sperre uns; ServeAsync gibt sie frei
         if (live.Ended)
         {
+            ReleaseClaim(live, claim);
             live.AttachLock.Release();
             await FinishAsync(ws, ScreenProtocol.ResumeFailed(), ct).ConfigureAwait(false);
+            await CloseAsync(ws).ConfigureAwait(false);
+            return;
+        }
+
+        if (claim.IsCancellationRequested)
+        {
+            // Die Sperre kam an, aber eine neuere Wiederaufnahme hat uns schon abgeloest
+            ReleaseClaim(live, claim);
+            live.AttachLock.Release();
+            await FinishAsync(ws, ScreenProtocol.Taken(), ct).ConfigureAwait(false);
             await CloseAsync(ws).ConfigureAwait(false);
             return;
         }
@@ -411,7 +482,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
         // Ein neues Token nur bei einer Uebernahme (ein anderer Anschluss war dran, oder genommen ueber die Kennung); ein einfaches Wiederverbinden behaelt es,
         // sonst saehe ein Handy, dem die Antwort mit dem neuen Token unterwegs verloren ging, beim naechsten Versuch faelschlich "uebernommen"
-        if (previous is not null || viaHandle)
+        if (previous is not null || waiting is not null || viaHandle)
         {
             RotateToken(live);
         }
@@ -419,10 +490,21 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         log.LogInformation("Sitzung wieder aufgenommen nach {Seconds} s", (Environment.TickCount64 - live.Started) / 1000);
         live.Stream.SetClientCodecs(clientCodecs);
         live.Stream.Resume();
-        await ServeAsync(ws, live, sessionAlive, ct, sessionCheck, alreadyLocked: true).ConfigureAwait(false);
+        await ServeAsync(ws, live, sessionAlive, ct, sessionCheck, alreadyLocked: true, claim: claim).ConfigureAwait(false);
     }
 
     private const int MaxRetiredTokens = 8;
+
+    private static void ReleaseClaim(Live live, CancellationTokenSource claim)
+    {
+        lock (live.Gate)
+        {
+            if (ReferenceEquals(live.Claim, claim))
+            {
+                live.Claim = null;
+            }
+        }
+    }
 
     // Jeder Anschluss bekommt ein neues Token (ServeAsync nennt es dem Browser in Nachricht 11); das alte bleibt eine Weile als "abgeloest" bekannt.
     private void RotateToken(Live live)
@@ -476,7 +558,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
     private enum Outcome { BrowserGone, UserEnded, SessionDead, RemoteEnded, Replaced }
 
-    private async Task ServeAsync(WebSocket ws, Live live, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, bool alreadyLocked = false)
+    private async Task ServeAsync(WebSocket ws, Live live, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, bool alreadyLocked = false, CancellationTokenSource? claim = null)
     {
         if (!alreadyLocked)
         {
@@ -489,12 +571,26 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // ein, der alte Browser saehe einen Abriss, nicht "uebernommen", und holte sich die Sitzung mit seinem Token zurueck: Ping-Pong zwischen zwei Geraeten).
         // Dann sagt der Server dem alten Browser "uebernommen" und schliesst sauber.
         using var takenAway = new CancellationTokenSource();
+        var superseded = false;
         lock (live.Gate)
         {
             live.Attached = takenAway;
+            if (claim is not null)
+            {
+                superseded = claim.IsCancellationRequested;     // eine neuere Wiederaufnahme kam zwischen Sperre und hier: sie wartet, also gleich weitergeben
+                if (ReferenceEquals(live.Claim, claim))
+                {
+                    live.Claim = null;      // ab jetzt ist die Anbindung selbst der Anspruch
+                }
+            }
         }
 
-        live.TakenOver = false;
+        live.TakenOver = superseded;
+        if (superseded)
+        {
+            takenAway.Cancel();
+        }
+
         byte[]? last = null;
         var outcome = Outcome.BrowserGone;
         var attachedAt = Environment.TickCount64;
@@ -867,7 +963,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
     /// <summary>Stream -> Browser. Der einzige, der sendet; Puffer kommen aus dem Pool.</summary>
     // stopReading haelt nur das Warten auf das naechste Ereignis an (Uebernahme durch einen anderen Browser); ct bricht auch ein laufendes Senden ab.
-    private static async Task PumpToBrowserAsync(WebSocket ws, ScreenStream stream, Guid owner, ClipDownloads downloads, CancellationToken ct, CancellationToken stopReading = default)
+    private async Task PumpToBrowserAsync(WebSocket ws, ScreenStream stream, Guid owner, ClipDownloads downloads, CancellationToken ct, CancellationToken stopReading = default)
     {
         var pool = ArrayPool<byte>.Shared;
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, stopReading);
@@ -951,6 +1047,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                         }
                         else
                         {
+                            TrackDownload(ready.Download);
                             await SendOnceAsync(ws, ScreenProtocol.FileState(ready.Batch, ClipboardBridge.StateReady, 0, ready.Download.Total, ticket), ct).ConfigureAwait(false);
                         }
 

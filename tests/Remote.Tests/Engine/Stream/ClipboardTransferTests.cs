@@ -251,6 +251,43 @@ public sealed class ClipboardTransferTests
         Assert.Contains(log.States, st => st.State == ClipboardBridge.StateRunning);
     }
 
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    // Tuer-Befund 3 vom 13.12.: ein Download, dessen Ticket keiner abholt, haengte an der Bruecke, bis irgendwer den naechsten Download anlegte
+    [Fact]
+    public void A_download_nobody_collected_is_closed_by_the_sweep_and_the_bridge_is_free_again()
+    {
+        var (channel, wire, bridge, log) = Started();
+        channel.Receive(ClipServer.LongFormatList((FileFormat, "FileGroupDescriptorW"), (0xC0BD, "FileContents")));
+        wire.Take();
+        channel.Receive(ClipServer.DataResponse(Descriptor(new ClipFile("a.txt", 3))));
+        var (batch, _) = Assert.Single(log.Files);
+        wire.One();
+
+        var clock = new TestClock();
+        using var relay = new ScreenRelay(Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenRelay>.Instance, time: clock);
+        bridge.RequestFile(batch, "a.txt");
+        var (_, waiting) = Assert.Single(log.Downloads);
+        relay.TrackDownload(waiting);
+
+        bridge.RequestFile(batch, "a.txt");                                       // the bridge holds one download at a time
+        Assert.Equal("Es läuft schon ein Download.", log.States[^1].Text);
+
+        clock.Now += TimeSpan.FromSeconds(10);
+        Assert.Equal(0, relay.SweepDownloads());                                  // the ticket still lives
+        clock.Now += TimeSpan.FromSeconds(25);
+        Assert.Equal(1, relay.SweepDownloads());
+        Assert.Equal(0, relay.SweepDownloads());                                  // once only
+        Assert.Equal(ClipboardBridge.StateFailed, log.States[^1].State);
+
+        bridge.RequestFile(batch, "a.txt");                                       // the bridge is free: a new download comes
+        Assert.Equal(2, log.Downloads.Count);
+    }
+
     [Fact]
     public async Task A_folder_or_the_whole_selection_comes_as_a_zip_with_the_structure_and_unknown_sizes_are_asked_for()
     {

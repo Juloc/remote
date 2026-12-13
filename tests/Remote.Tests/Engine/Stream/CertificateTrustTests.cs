@@ -31,6 +31,25 @@ public sealed class CertificateTrustTests
     }
 
     [Fact]
+    public async Task After_a_commit_a_reconnect_checks_against_the_committed_certificate()
+    {
+        var saved = new List<string>();
+        var trust = new CertificateTrust(null, null, (f, _) => { saved.Add(f); return Task.CompletedTask; });
+        Assert.True(trust.Check(A));
+        Assert.True(await trust.CommitAsync(default));
+        Assert.Equal(A, trust.Stored);
+
+        Assert.False(trust.Check(B));                          // the second handshake of the RDPGFX fallback: no longer "first use"
+        Assert.Equal(CertificateDecision.Changed, trust.Decision);
+        Assert.False(await trust.CommitAsync(default));
+        Assert.Equal([A], saved);
+
+        Assert.True(trust.Check(A));
+        Assert.Equal(CertificateDecision.Known, trust.Decision);
+        Assert.False(await trust.CommitAsync(default));       // nothing new to write
+    }
+
+    [Fact]
     public async Task A_new_or_confirmed_certificate_is_saved_after_the_logon_and_a_known_or_refused_one_is_not()
     {
         var saved = new List<string>();
