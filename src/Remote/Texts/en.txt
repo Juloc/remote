@@ -892,3 +892,5 @@ rs.js.up.step_failed = The confirmation did not go through. Nothing was uploaded
 rs.js.up.err_stepup = Your confirmation has run out. “{name}” was not uploaded.
 err.session.upload_off = Uploading through a terminal is off. An administrator turns it on in the settings of Remote.
 stepup.for.terminal.upload = Putting a file on a host changes another machine. Confirm it is you before it happens.
+history.remote.upload = File or folder sent to a machine
+history.remote.download = File or picture taken from a machine

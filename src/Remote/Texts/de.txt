@@ -892,3 +892,5 @@ rs.js.up.step_failed = Die Bestätigung ist nicht durchgegangen. Es wurde nichts
 rs.js.up.err_stepup = Deine Bestätigung ist abgelaufen. „{name}“ wurde nicht hochgeladen.
 err.session.upload_off = Das Hochladen über ein Terminal ist aus. Ein Administrator schaltet es in den Einstellungen von Remote ein.
 stepup.for.terminal.upload = Eine Datei auf einen Rechner zu legen verändert einen anderen Rechner. Bestätige, dass du es bist, bevor es geschieht.
+history.remote.upload = Datei oder Ordner an einen Rechner geschickt
+history.remote.download = Datei oder Bild von einem Rechner geholt
