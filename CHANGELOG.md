@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+
 - Changed: the session pages draw all their icons from the base's icon sprite (keyboard, terminal, volume, clipboard and zoom came with base 2.0.1-dev.4); the app's own icon drawings are gone.
 - Fixed: an SSH upload that is cancelled (cancel, session end) no longer leaves its hidden `.part` file on the server; it is removed over a short new connection that trusts the same host key.
 - Changed: each person's shared drive is now their own subfolder of the drive folder (named by their account id, created on first use); sessions no longer see the whole folder or other people's files.

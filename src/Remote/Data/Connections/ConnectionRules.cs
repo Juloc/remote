@@ -8,7 +8,7 @@ public static partial class ConnectionRules
     /// <summary>Most connections a person saves (the vault holds 500 entries per app; 50 are plenty for a person).</summary>
     public const int MaxPerPerson = 50;
 
-    public const int MaxName = 60, MaxNotes = 500, MaxUser = 64, MaxPassword = 256, MaxKey = 16 * 1024;
+    public const int MaxName = 60, MaxNotes = 500, MaxUser = 64, MaxPassword = 256, MaxKey = 16 * 1024, MaxFolder = 60;
 
     public const string DefaultLayout = "de";
 

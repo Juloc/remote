@@ -26,6 +26,13 @@ internal static class ConnectionForm
         return posted.Length > 0 ? posted : Kind(query).Length > 0 ? Kind(query) : ConnectionKinds.Rdp;
     }
 
+    /// <summary>The folder: the typed text, else the existing folder picked from the list (the pick works without script; script copies it into the field).</summary>
+    public static string? FolderOf(FormData form) => form.Get("folder").Trim().Length > 0 ? form.Get("folder") : form.Get("folderPick");
+
+    /// <summary>The folders in use, once each, in the order the list shows them: the suggestions of the folder field.</summary>
+    public static IReadOnlyList<string> FoldersOf(IEnumerable<ConnectionRow> rows) =>
+        [.. rows.Select(r => r.Connection.Folder).Where(f => f.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+
     public static Guid? HostOf(FormData form) => Guid.TryParse(form.Get("host"), out var host) ? host : null;
 
     /// <summary>The form posted back as the service takes it. Text fields arrive trimmed by the validator; a checkbox is "1" or absent.</summary>
@@ -42,13 +49,14 @@ internal static class ConnectionForm
         return new ConnectionInput(id, version, form.Get("name"), form.Get("kind"), Guid.TryParse(form.Get("host"), out var host) ? host : null, Opt("address"), port, Opt("user"), Opt("domain"), Opt("notes"),
             Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
-            form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1");
+            form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1",
+            Folder: FolderOf(form));
     }
 
     /// <summary>
     /// The form of the page. <paramref name="row"/> is the stored connection (a change: its kind, only its groups) or null (a new one: the kind is the first field and every group is written, the script shows the chosen kind's).
     /// </summary>
-    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state)
+    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null)
     {
         var c = row?.Connection;
         var isNew = row is null;
@@ -68,6 +76,10 @@ internal static class ConnectionForm
             if (host is { } known && machines.All(m => m.Id != known)) choices.Add(new Choice(known.ToString(), "rs.f.machine_gone"));
             where.Add(new FormSelect("host", "rs.f.machine", state, [.. choices], host?.ToString() ?? "").Hint("rs.f.machine_hint"));
         }
+        // the folder the list groups this connection in: a text, and the folders that exist to pick from (a native list, so it works without script; script copies the pick into the field)
+        where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off"));
+        if (folders is { Count: > 0 })
+            where.Add(new FormSelect("folderPick", "rs.f.folder_pick", state, [new Choice("", "rs.f.folder_none"), .. folders.Select(f => new Choice(f, "", null, f))], ""));
         where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint("rs.f.address_hint").Raw().Hints("off"));
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));

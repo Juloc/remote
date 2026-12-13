@@ -17,12 +17,14 @@ public static class ConnectionKinds
 /// and what the engine takes of it (RDP: domain, keyboard layout, resolution, drive, sound, speed; SSH: what starts, where, in tmux or not). <see cref="HostKey"/> and <see cref="CertFingerprint"/> are what was trusted at the first use (SSH, RDP and VNC).
 /// This is what a list and a page may hold; the secrets are in <see cref="StoredConnection"/>, which no page gets.
 /// <see cref="VaultItem"/> is the id of the item of the person's Vaultwarden that the person chose for this connection (decision 11): only the id, never a secret, and the server never reads the item.
+/// <see cref="Folder"/> is the optional folder the list groups the connection in (empty: none); it is only a label, not a place.
 /// </summary>
 public sealed record Connection(
     Guid Id, string Name, string Kind, Guid? HostId, string Address, int Port, string User, string Domain, string Notes,
     string Layout, string Resolution, bool DriveShare, bool DriveWrite, bool Sound, bool Performance,
     string Program, string WorkDir, bool KeepAlive, string Command,
-    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null)
+    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null,
+    string Folder = "")
 {
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;
