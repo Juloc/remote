@@ -70,6 +70,10 @@ public sealed class CertificateTrust(string? stored, string? accepted, Func<stri
         return Decision != CertificateDecision.Changed;
     }
 
+    /// <summary>Der Text fuer das Log, wenn ein Zertifikat gemerkt wurde: "gemerkt" (erste Nutzung, auch die ausdruecklich bestaetigte) oder "ersetzt" (ein anderes als das gemerkte).</summary>
+    public static string Describe(CertificateDecision? decision) =>
+        decision is CertificateDecision.FirstUse or CertificateDecision.TrustedFirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)";
+
     /// <summary>Merkt das gezeigte Zertifikat, wenn es neu oder bestaetigt war. True, wenn etwas geschrieben wurde.</summary>
     public async Task<bool> CommitAsync(CancellationToken ct)
     {
