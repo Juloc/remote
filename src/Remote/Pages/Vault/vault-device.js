@@ -6,6 +6,7 @@
 import { VaultSession } from './vault-session.js';
 import { vt, vtError } from './vault-i18n.js';
 import { el } from './vault-icons.js';
+import { noSave } from './vault-fields.js';
 
 const TIMES = [[1, 't_1'], [15, 't_15'], [60, 't_60'], ['browser', 't_browser'], ['never', 't_never']];
 
@@ -82,7 +83,7 @@ export async function buildDevice(root, session = new VaultSession({ baseUrl: ro
     const d = el('dialog', 'vt-dialog');
     const f = el('form'); f.method = 'dialog';
     f.append(el('h2', '', vt('dev.pin_title')));
-    const mk = (name, label) => { const l = el('label', 'vt-field'); l.append(el('span', '', label)); const i = el('input'); i.name = name; i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; i.autocomplete = 'off'; l.append(i); f.append(l); return i; };
+    const mk = (name, label) => { const l = el('label', 'vt-field'); l.append(el('span', '', label)); const i = el('input'); i.name = name; i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; noSave(i); l.append(i); f.append(l); return i; };
     const a = mk('pin', vt('dev.pin_new'));
     const b = mk('pin2', vt('dev.pin_repeat'));
     const err = el('p', 'vt-err'); err.setAttribute('role', 'alert'); f.append(err);
