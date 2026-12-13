@@ -178,6 +178,7 @@ public sealed class SshNetSession : ISshSession
         if (!SshUploadRules.ValidName(r.Name)) throw new SshUploadException(SshUploadRules.BadName);
         if (!SshUploadRules.ValidDir(r.Dir)) throw new SshUploadException(SshUploadRules.BadDir);
         if (r.Size > SshUploadRules.MaxBytes) throw new SshUploadException(SshUploadRules.TooLarge);
+        string? temp = null;
         try
         {
             // SSH.NET is blocking: its own thread. A second connection on the login of this one; it trusts exactly the host key this session was shown.
@@ -194,26 +195,55 @@ public sealed class SshNetSession : ISshSession
                 var final = dir.TrimEnd('/') + "/" + r.Name;
                 var exists = sftp.Exists(final);
                 if (exists && (!r.Overwrite || sftp.GetAttributes(final).IsDirectory)) throw new SshUploadException(SshUploadRules.Exists);
-                var temp = dir.TrimEnd('/') + "/." + r.Name + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
+                var tempPath = dir.TrimEnd('/') + "/." + r.Name + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
+                temp = tempPath;
                 try
                 {
-                    sftp.UploadFile(data, temp, canOverride: false);
+                    sftp.UploadFile(data, tempPath, canOverride: false);
                     ct.ThrowIfCancellationRequested();
                     if (exists) sftp.DeleteFile(final);
-                    sftp.RenameFile(temp, final);
+                    sftp.RenameFile(tempPath, final);
                 }
-                catch { try { if (sftp.Exists(temp)) sftp.DeleteFile(temp); } catch (Exception) { /* nothing more to do */ } throw; }
+                // A cut client cannot delete (and may block doing so): when the upload was ended, RemovePartAsync does it on a new connection
+                catch { try { if (!ct.IsCancellationRequested && sftp.Exists(tempPath)) sftp.DeleteFile(tempPath); } catch (Exception) { /* nothing more to do */ } throw; }
                 return final;
             }, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
         {
+            await RemovePartAsync(client, seen, temp).ConfigureAwait(false);
             throw new OperationCanceledException(ct);                    // the connection was cut because the upload ended
+        }
+        catch (OperationCanceledException)
+        {
+            await RemovePartAsync(client, seen, temp).ConfigureAwait(false);
+            throw;
         }
         catch (Exception e) when (e is not (OperationCanceledException or SshUploadException))
         {
+            await RemovePartAsync(client, seen, temp).ConfigureAwait(false);
             throw new SshUploadException(SshUploadRules.Failed);        // no text of the library: it may name paths
         }
+    }
+
+    /// <summary>
+    /// The upload client was cut (disposed) to end a blocking write, so it cannot delete the part file any more:
+    /// a new short-lived connection, trusting only the same host key, does it. Bounded, errors swallowed, no library text.
+    /// </summary>
+    private static async Task RemovePartAsync(SshClient client, SshHostKey seen, string? temp)
+    {
+        if (temp is null) return;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var sftp = new SftpClient(client.ConnectionInfo) { OperationTimeout = TimeSpan.FromSeconds(5) };
+                sftp.HostKeyReceived += (_, e) => e.CanTrust = Fingerprint(e.HostKey) == seen.Fingerprint;
+                sftp.Connect();
+                if (sftp.Exists(temp)) sftp.DeleteFile(temp);
+            }).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (Exception) { /* nothing more to do */ }
     }
 
     private SshException Translate(Exception e, CancellationToken ct)

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Remote.Integrations.Ssh;
 
 namespace Remote.Tests.Engine.Terminal;
@@ -134,5 +135,73 @@ public sealed class RealSshTests
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await using var s2 = new SshNetSession();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s2.ConnectAsync(new SshConnectOptions("127.0.0.1", 1, "u", "p", 80, 24), _ => true, cts.Token));
+    }
+
+    /// <summary>Runs a line in the shell and reads the number it prints as "n=&lt;digits&gt;." (the echo of the typed line has no digits there).</summary>
+    private static async Task<int> CountAsync(ISshSession s, string countCommand)
+    {
+        await WriteAsync(s, $"echo n=$(( $({countCommand}) )).\n");
+        var all = new StringBuilder();
+        var buf = new byte[4096];
+        using var cts = new CancellationTokenSource(Wait);
+        while (true)
+        {
+            var m = Regex.Match(all.ToString(), @"n=(\d+)\.");
+            if (m.Success) return int.Parse(m.Groups[1].Value);
+            var n = await s.ReadAsync(buf, cts.Token);
+            if (n == 0) throw new InvalidOperationException("the shell ended");
+            all.Append(Encoding.UTF8.GetString(buf, 0, n));
+        }
+    }
+
+    private static async Task<int> CountUntilAsync(ISshSession s, string countCommand, int wanted)
+    {
+        var until = DateTime.UtcNow + Wait;
+        int got;
+        while ((got = await CountAsync(s, countCommand)) != wanted && DateTime.UtcNow < until) await Task.Delay(300);
+        return got;
+    }
+
+    /// <summary>Gives one chunk, then waits like the relay's channel does for chunks that never come, until the upload's token ends.</summary>
+    private sealed class StalledStream(CancellationToken ct) : Stream
+    {
+        private bool _gave;
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (!_gave) { _gave = true; var n = Math.Min(count, 32 * 1024); Array.Fill(buffer, (byte)'x', offset, n); return n; }
+            ct.WaitHandle.WaitOne();
+            throw new OperationCanceledException(ct);
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task An_upload_that_ends_early_closes_its_sftp_connection_and_leaves_no_part_file()
+    {
+        var (host, port, password) = Target();
+        await using var s = new SshNetSession();
+        await s.ConnectAsync(new SshConnectOptions(host, port, "tester", password, 200, 30), _ => true, CancellationToken.None);
+        const string sftpSessions = "ps -ef | grep -c '[t]ester@notty'";       // the SFTP connection is a second sshd session without a terminal
+        const string partFiles = "ls -a ~ | grep -c '^\\.cut\\.bin\\..*\\.part$'";
+        await WriteAsync(s, "rm -f ~/.cut.bin.*.part\n");                       // leftovers of an earlier red run
+        Assert.Equal(0, await CountAsync(s, sftpSessions));
+
+        using var cts = new CancellationTokenSource();
+        var upload = s.UploadAsync(new SshUploadRequest("", "cut.bin", false, 10_000_000), new StalledStream(cts.Token), cts.Token);
+        Assert.Equal(1, await CountUntilAsync(s, sftpSessions, 1));
+        Assert.Equal(1, await CountUntilAsync(s, partFiles, 1));
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upload.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(0, await CountUntilAsync(s, sftpSessions, 0));
+        Assert.Equal(0, await CountUntilAsync(s, partFiles, 0));
     }
 }
