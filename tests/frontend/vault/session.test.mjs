@@ -28,7 +28,7 @@ function setup({ twoFactorCode = null } = {}) {
   const server = makeVaultServer({ account: acc, ciphers: ciphers(), twoFactorCode });
   const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server.fakeFetch, time: 5_000_000 };
   d.now = () => d.time;
-  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  const page = (person = 'person-a') => new VaultSession({ baseUrl: 'https://vault.example.com', person, deps: { ...d } });
   return { server, d, page };
 }
 const signIn = (s) => s.unlock({ email: 'person@example.com', password: acc.password });
@@ -40,7 +40,7 @@ test('master password unlock: items decrypt, the token and the cache are stored,
   assert.equal(s.unlocked, true);
   assert.deepEqual(s.items.map((i) => i.name), ['Mail', 'Office PC', 'Wifi']);
   assert.equal(s.items.find((i) => i.name === 'Office PC').login.password, 'p^4´`~äÖß€');
-  assert.equal(d.localStorage.getItem(KEY_EMAIL), 'person@example.com');
+  assert.deepEqual(JSON.parse(d.localStorage.getItem(KEY_EMAIL)), { v: 1, person: 'person-a', email: 'person@example.com' });
   assert.equal(server.state.logins, 1); assert.equal(server.state.syncs, 1);
   // the stored things are wrapped or encrypted: no token, key, password or name in clear
   const stored = d.localStorage.all() + d.sessionStorage.all() + JSON.stringify([...d.cacheStore.m.values()]);
@@ -113,6 +113,39 @@ test('login in two steps: the code is asked for, a wrong code can be tried again
   await assert.rejects(s.unlockTwoFactor({ token: '123456' }), { code: 'vault.login_failed' });   // nothing pending any more
 });
 
+test('a pending two-step login is dropped at its deadline, on a lock, and on a lock in another tab', async () => {
+  const { d, page } = setup({ twoFactorCode: '123456' });
+  const pendingGone = async (s) => assert.rejects(s.unlockTwoFactor({ token: '123456' }), { code: 'vault.login_failed' });   // the clock is back at the start: only a dropped login fails
+
+  let s = page();
+  await signIn(s);
+  s.expirePending();
+  d.time += 1000;
+  s.expirePending();
+  d.time -= 1000;
+  assert.equal((await s.unlockTwoFactor({ token: '000000' }).catch((e) => e)).code, 'vault.two_factor_failed', 'before the deadline it still waits');
+  const t0 = d.time;
+  d.time += 5 * 60 * 1000 + 1;
+  s.expirePending();
+  d.time = t0;
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.lockNow();
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.storageChanged({ key: KEY_SESSION, newValue: null });
+  await pendingGone(s);
+
+  s = page();
+  await signIn(s);
+  s.storageChanged({ key: 'something.else', newValue: null });
+  assert.equal((await s.unlockTwoFactor({ token: '000000' }).catch((e) => e)).code, 'vault.two_factor_failed', 'an unrelated key changes nothing');
+});
+
 test('a refresh token that Vaultwarden refuses is dropped; the cached items still open', async () => {
   const { server, d, page } = setup();
   await signIn(page());
@@ -153,12 +186,60 @@ test('another account on the same device: its first page drops the cache and the
   const { d, page } = setup();
   await signIn(page());
   const other = page();
-  await other.lock.useAccount('someone-else@example.com', 'https://vault.example.com');
-  d.localStorage.setItem(KEY_EMAIL, 'someone-else@example.com');
+  await other.lock.useAccount('someone-else@example.com', 'https://vault.example.com', 'person-a');
+  d.localStorage.setItem(KEY_EMAIL, JSON.stringify({ v: 1, person: 'person-a', email: 'someone-else@example.com' }));
   const p = page();
   assert.equal(await p.init(), false);
   assert.equal(d.localStorage.getItem(KEY_SESSION), null);
   assert.equal(d.localStorage.getItem(KEY_TOKEN), null, 'a token of another account is dropped when read');
+});
+
+test('another person of Remote in the same browser profile gets nothing of the first one', async () => {
+  const { d, page } = setup();
+  await signIn(page('person-a'));
+  assert.ok(d.localStorage.getItem(KEY_SESSION) && d.localStorage.getItem(KEY_TOKEN) && d.cacheStore.m.get('sync'));
+  const b = page('person-b');
+  assert.equal(b.email, '', 'the e-mail of person A is not shown to person B');
+  assert.equal(await b.init(), false);
+  assert.equal(b.unlocked, false);
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+  assert.equal(d.localStorage.getItem(KEY_TOKEN), null);
+  assert.equal(d.localStorage.getItem(KEY_EMAIL), null);
+  assert.equal(d.cacheStore.m.get('sync'), undefined);
+  assert.equal(await page('person-a').init(), false, 'the vault of A is gone; A needs the master password again');
+});
+
+test('an e-mail kept before the vault was bound to a person is dropped with everything beside it', async () => {
+  const { d, page } = setup();
+  await signIn(page('person-a'));
+  d.localStorage.setItem(KEY_EMAIL, 'person@example.com');
+  const s = page('person-a');
+  assert.equal(await s.init(), false);
+  assert.equal(d.localStorage.getItem(KEY_EMAIL), null);
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null);
+});
+
+test('a session of person A cannot be resumed under the account hash of person B', async () => {
+  const { d, page } = setup();
+  await signIn(page('person-a'));
+  const b = page('person-b');
+  await b.lock.useAccount('person@example.com', 'https://vault.example.com', 'person-b');
+  assert.equal(d.localStorage.getItem(KEY_SESSION), null, 'same e-mail and server, other person: the entry is dropped');
+});
+
+test('without a person from the page the vault neither opens nor resumes nor unlocks (fail closed)', async () => {
+  const { d, page } = setup();
+  await signIn(page('person-a'));
+  for (const none of ['', null]) {
+    const s = page(none);
+    assert.equal(await s.init(), false);
+    assert.equal(s.unlocked, false);
+    assert.equal(s.lastError.code, 'vault.person_missing');
+    assert.equal(s.email, '');
+    await assert.rejects(signIn(s), { code: 'vault.person_missing' });
+  }
+  assert.notEqual(d.localStorage.getItem(KEY_SESSION), null, 'a page without a person does not wipe the person\'s own vault either');
+  assert.equal(await page('person-a').init(), true);
 });
 
 test('matches and the two-factor code of an item', async () => {
@@ -229,7 +310,7 @@ test('a server that asks for weaker key derivation than the last unlock is refus
   const server2 = makeVaultServer({ account: weak, ciphers: [] });
   const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server1.fakeFetch, time: 5_000_000 };
   d.now = () => d.time;
-  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', person: 'person-a', deps: { ...d } });
   await signIn(page());
   assert.equal(JSON.parse(d.localStorage.getItem(KEY_KDF)).iterations, 200000);
   assert.ok(!d.localStorage.getItem(KEY_KDF).includes('password'), 'only numbers are kept');
@@ -255,7 +336,7 @@ test('the same e-mail at another server: its first page drops the token, the PIN
   await signIn(s);
   await s.enablePin('471182');
   assert.notEqual(d.localStorage.getItem(KEY_TOKEN), null);
-  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', deps: { ...d } });
+  const other = new VaultSession({ baseUrl: 'https://other-vault.example.net', person: 'person-a', deps: { ...d } });
   assert.equal(await other.init(), false);
   for (const k of [KEY_SESSION, KEY_TOKEN, KEY_KDF, 'remote.vault.pin']) assert.equal(d.localStorage.getItem(k), null, k);
   assert.equal(await page().init(), false, 'and the first server needs the master password again (the entries are gone)');

@@ -13,6 +13,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: a clipboard download that the browser never fetched is closed after 30 seconds, so the next download is possible at once.
 - Fixed: a large download from the clipboard of the remote machine no longer holds a database connection while it runs, so several downloads at once cannot make the other pages wait.
 - Fixed: an answer of JulOS in an unexpected shape now gives the usual "JulOS answered badly" message instead of an error page.
+- Fixed: the open vault belongs to the person signed in to Remote. Someone else who signs in in the same browser no longer gets the first person's vault entries, e-mail, token or saved copy.
+- Fixed: an address entry written as a regular expression can no longer freeze the session page; more kinds of heavy patterns (for example ten `.*` in a row, or an optional part repeated many times) are refused and the entry simply does not match.
+- Fixed: the PIN of the vault allows one try at a time, so pressing Enter again while a check runs no longer gives extra guesses, and a used-up PIN is never checked again.
+- Fixed: locking the vault now also removes the shown 2FA code and its copy button, and drops a half-done sign-in that waits for a code.
+- Fixed: the PIN fields in the device settings are marked so that browsers and password managers do not offer to save the PIN.
 
 ## 0.2.2 (2026-12-13)
 

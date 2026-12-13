@@ -33,9 +33,10 @@ const CACHE_NAME = 'sync';
 const readJson = (storage, key) => { try { const t = storage?.getItem(key); return t ? JSON.parse(t) : null; } catch { return null; } };
 
 export class VaultSession {
-  /** @param {{baseUrl?: string, deps?: object}} opts `deps`: wie bei VaultLock, dazu `fetch` und `cacheStore` ({get, put, delete}). */
-  constructor({ baseUrl, deps = {} } = {}) {
+  /** @param {{baseUrl?: string, person?: string, deps?: object}} opts `deps`: wie bei VaultLock, dazu `fetch` und `cacheStore` ({get, put, delete}). */
+  constructor({ baseUrl, person = '', deps = {} } = {}) {
     this.deps = deps;
+    this.person = String(person || '');           // the id of the person signed in to Remote (not secret): the vault belongs to that person on this browser
     this.baseUrl = baseUrl;
     this.vault = new Vault(deps);
     this.lock = new VaultLock(this.vault, deps);
@@ -60,7 +61,19 @@ export class VaultSession {
     return this.#api;
   }
 
-  get email() { return this.#local.getItem(KEY_EMAIL) ?? ''; }
+  /** The remembered e-mail of THIS person; one remembered for another person (or by an older version, without a person) is not shown (see #dropForeign). */
+  get email() {
+    if (!this.person) return '';                  // no person named by the page: the vault stays closed (init and unlock refuse with vault.person_missing)
+    const r = readJson(this.#local, KEY_EMAIL);
+    return r && r.v === 1 && r.person === this.person && typeof r.email === 'string' ? r.email : '';
+  }
+
+  /** What the browser keeps for another person (or from before the vault was bound to the person) goes: keys, token, cache, e-mail. The person's own vault is untouched. */
+  async #dropForeign() {
+    if (!this.person) return;
+    if (this.#local.getItem(KEY_EMAIL) === null || this.email !== '') return;
+    await this.forgetDevice();
+  }
   get unlocked() { return this.vault.unlocked; }
   get items() { return this.vault.items; }
   get skipped() { return this.vault.skipped; }
@@ -75,11 +88,13 @@ export class VaultSession {
    * Kann er nicht geoeffnet werden (nichts im Zwischenspeicher und keine Anmeldung bei Vaultwarden moeglich), bleibt er gesperrt und `lastError` sagt warum.
    */
   async init({ background = true } = {}) {
+    if (!this.person) { this.lastError = new VaultError('vault.person_missing'); return false; }      // fail closed: no signed-in person, no vault
+    await this.#dropForeign();
     const email = this.email;
     if (!email) return false;
     let origin;
     try { origin = normalizeOrigin(this.baseUrl); } catch (e) { this.lastError = e; return false; }
-    await this.lock.useAccount(email, origin);
+    await this.lock.useAccount(email, origin, this.person);
     const token = readJson(this.#local, KEY_TOKEN);
     if (token && token.acct !== this.lock.acct) this.#local.removeItem(KEY_TOKEN);         // a token of another account or server is no use here
     if (!(await this.lock.resume())) return false;
@@ -105,10 +120,12 @@ export class VaultSession {
    * Fehler als VaultError (vault.login_failed bei falschem Passwort oder unbekanntem Konto, vault.unlock_failed, vault.network, ...).
    */
   async unlock({ email, password }) {
+    if (!this.person) throw new VaultError('vault.person_missing');
     const mail = normalizeEmail(email);
     if (!mail || !password) throw new VaultError('vault.login_failed', 'empty');
-    this.#pending = null;
-    await this.lock.useAccount(mail, normalizeOrigin(this.baseUrl));
+    this.cancelPending();
+    await this.#dropForeign();
+    await this.lock.useAccount(mail, normalizeOrigin(this.baseUrl), this.person);
     const pre = await this.api.prelogin(mail);
     const params = kdfParams(pre);
     this.lock.checkKdf(params);                                  // before anything is derived: a server must not weaken the key
@@ -118,7 +135,11 @@ export class VaultSession {
   }
 
   /** Bricht eine begonnene Anmeldung in zwei Schritten ab (der Master-Key im Speicher wird genullt). */
-  cancelPending() { this.#pending?.masterKey?.fill(0); this.#pending = null; }
+  cancelPending() { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; this.#pending?.masterKey?.fill(0); this.#pending = null; }
+  #pendingTimer = null;
+
+  /** Drops a half-done two-step login whose 5 minutes are over (the master key in it is zeroed). Called by the timer set with the login and by the tick of the page. */
+  expirePending() { if (this.#pending && this.#now() > this.#pending.until) this.cancelPending(); }
 
   /** Der zweite Schritt, wenn Vaultwarden einen Code verlangt hat. `token`: der Code; `provider` (Standard: App-Code). */
   async unlockTwoFactor({ token, provider, remember = false }) {
@@ -140,6 +161,9 @@ export class VaultSession {
       const provider = res.providers.includes(TWO_FACTOR.authenticator) ? TWO_FACTOR.authenticator : res.providers.includes(TWO_FACTOR.email) ? TWO_FACTOR.email : res.providers[0];
       if (provider !== TWO_FACTOR.authenticator && provider !== TWO_FACTOR.email && provider !== TWO_FACTOR.recoveryCode) { masterKey.fill(0); throw new VaultError('vault.two_factor_unsupported'); }
       this.#pending = { mail, masterKey, hash, params, provider, until: this.#now() + PENDING_MS };
+      clearTimeout(this.#pendingTimer);
+      this.#pendingTimer = setTimeout(() => this.expirePending(), PENDING_MS + 1000);       // the clock of the page may differ a little: expirePending checks the deadline itself
+      this.#pendingTimer?.unref?.();
       return { status: 'two_factor', providers: res.providers, provider };
     }
     this.#pending = null;
@@ -148,7 +172,7 @@ export class VaultSession {
       await this.lock.unlockWithPassword(masterKey, res.key);
       this.lock.rememberKdf(params);                             // the key opened the account key: these are the real values
     } finally { masterKey.fill(0); }
-    this.#local.setItem(KEY_EMAIL, mail);
+    this.#local.setItem(KEY_EMAIL, JSON.stringify({ v: 1, person: this.person, email: mail }));
     if (res.refreshToken) await this.#writeToken(res.refreshToken);
     this.#access = res.accessToken ? { token: res.accessToken, until: this.#now() + Math.max(60, (res.expiresIn ?? 3600) - 60) * 1000 } : null;
     try { await this.sync(); } catch (e) { this.#wipeMemory(); this.lock.lockNow(); throw e; }
@@ -178,7 +202,7 @@ export class VaultSession {
   biometricAvailable() { return !!this.email && this.lock.biometricAvailable(); }
 
   // --- Sperren -------------------------------------------------------------------------------------------------
-  #wipeMemory() { this.vault.lock(); this.#access = null; this.#pending?.masterKey?.fill(0); this.#pending = null; this.syncedAt = null; }
+  #wipeMemory() { this.vault.lock(); this.#access = null; this.cancelPending(); this.syncedAt = null; }
 
   lockNow() {
     this.lock.lockNow();
@@ -207,8 +231,8 @@ export class VaultSession {
 
   /** Das `storage`-Ereignis eines anderen Tabs: Sitzung oder PIN geloescht (oder alles geleert) heisst hier sperren. `key` null: der Speicher wurde geleert. */
   storageChanged({ key, newValue } = {}) {
-    if (!this.vault.unlocked) return;
-    if (key === null || ((key === KEY_SESSION || key === KEY_PIN) && newValue === null)) this.lockNow();
+    if (!(key === null || ((key === KEY_SESSION || key === KEY_PIN) && newValue === null))) return;
+    if (this.vault.unlocked) this.lockNow(); else this.cancelPending();            // a lock elsewhere also ends a two-step login that is waiting for its code
   }
 
   /** Millisekunden bis zur Sperre, oder null (nie von selbst). */

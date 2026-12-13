@@ -31,7 +31,7 @@ const spaced = (code) => (code.length === 6 ? code.slice(0, 3) + ' ' + code.slic
  *   stage: the picture or the terminal (the row of pills sits on its lower edge); stripMode: the row is there from the start ('always', a picture) or only when asked for ('prompt', a terminal).
  */
 export function mountVault({ root, button, config, target, remember, session, stage, stripMode = 'always' }) {
-  const s = session ?? new VaultSession({ baseUrl: config.origin });
+  const s = session ?? new VaultSession({ baseUrl: config.origin, person: root.dataset.vaultPerson || '' })   // the page names the signed-in person: the vault is bound to them;
   const server = (() => { try { return new URL(config.origin).host; } catch { return ''; } })();
   const state = { open: false, view: 'locked', item: null, edit: null, query: '', filter: 'all', mode: 'master', step: 'login', error: '', busy: false, ready: false, remembered: config.itemId || '', shown: new Set() };
   let pop = null, menu = null, catcher = null, menuCatcher = null, pinBuf = '', strip = null, toastEl = null, toastTimer = 0, tickTimer = 0, detailTick = null, toastTick = null;
@@ -161,6 +161,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     tickTimer = setInterval(tick, state.open || toastEl ? 1000 : SLOW_TICK_MS);
   }
   function tick() {
+    s.expirePending();                                // a half-done two-step login does not outlive its 5 minutes, locked or not
     if (!s.unlocked) return;
     if (s.checkLock()) return;                        // locked in another tab, or the entry is gone: a missing entry never means "never"
     const ms = s.msUntilLock();
@@ -235,11 +236,11 @@ export function mountVault({ root, button, config, target, remember, session, st
     go.addEventListener('click', () => submitPin());
     box.append(dots, err, pad, go, link(vt('use_master'), () => { state.mode = 'master'; state.error = ''; pinBuf = ''; rerender(); pop.querySelector('input')?.focus(); }));
     pop.onkeydown = (e) => {                                                   // a keyboard with the sheet: digits, backspace, enter
-      if (/^\d$/.test(e.key)) { press(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { press('back'); e.preventDefault(); } else if (e.key === 'Enter' && pinBuf.length >= 4) { submitPin(); e.preventDefault(); }
+      if (/^\d$/.test(e.key)) { press(e.key); e.preventDefault(); } else if (e.key === 'Backspace') { press('back'); e.preventDefault(); } else if (e.key === 'Enter') { if (!state.busy && pinBuf.length >= 4) submitPin(); e.preventDefault(); }
     };
     return [box];
   }
-  function submitPin() { const pin = pinBuf; pinBuf = ''; return run(() => s.unlockWithPin(pin)); }
+  function submitPin() { if (state.busy) return null; const pin = pinBuf; pinBuf = ''; return run(() => s.unlockWithPin(pin)); }
 
   // --- locked ---
   function lockedView() {
@@ -779,7 +780,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     body.append(line, left);
     const codeEl = el('div', 'vt-toast-code');
     const code = first.code;                                                       // kept in this closure, not in the DOM (no data attribute for a script or an extension to read)
-    const again = iconButton('copy', vt('copy_again'), async () => { const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
+    const again = iconButton('copy', vt('copy_again'), async () => { if (!(await guard())) return; const ok = await copyText(code); if (ok) { line.textContent = vt('copied_totp'); } });
     t.append(body, codeEl, again);
     let until = Date.now() + first.secondsLeft * 1000;
     const paint = () => {
@@ -794,7 +795,7 @@ export function mountVault({ root, button, config, target, remember, session, st
 
   // ---------- the session of the vault ----------
   s.on((kind) => {
-    if (kind === 'locked') clip.clear();
+    if (kind === 'locked') { clip.clear(); endToast(); }          // the 2FA code goes with the lock: no toast, no "copy again"
     if (kind === 'locked') { state.view = 'locked'; state.item = null; state.edit = null; state.step = 'login'; state.mode = s.pinAvailable() ? 'pin' : 'master'; state.error = ''; pinBuf = ''; closeMenu(); if (state.open) rerender(); }
     if (kind === 'unlocked' && state.open && state.view === 'locked' && !state.busy) unlockedNow();
     if (kind === 'items' && state.open && state.view !== 'locked' && state.view !== 'detail' && state.view !== 'edit') rerender();

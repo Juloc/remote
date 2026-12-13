@@ -250,7 +250,7 @@ function setup() {
   const server = makeVaultServer({ account: acc, ciphers: fresh() });
   const d = { localStorage: new FakeStorage(), sessionStorage: new FakeStorage(), keyStore: newStore(), cacheStore: newStore(), pinIterations: 1000, hostname: 'remote.example.com', fetch: server.fakeFetch, time: 5_000_000 };
   d.now = () => d.time;
-  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  const page = () => new VaultSession({ baseUrl: 'https://vault.example.com', person: 'person-a', deps: { ...d } });
   return { server, d, page };
 }
 const signIn = (s) => s.unlock({ email: 'person@example.com', password: acc.password });
@@ -315,7 +315,7 @@ test('self-check failure: nothing is sent', async () => {
   const { server, d } = setup();
   const real = globalThis.crypto;
   const bad = { getRandomValues: (a) => real.getRandomValues(a), subtle: new Proxy(real.subtle, { get: (t, p) => (p === 'encrypt' ? (alg, k, data) => { const x = new Uint8Array(data); x[0] ^= 1; return t.encrypt(alg, k, x); } : t[p].bind(t)) }) };
-  const s = new VaultSession({ baseUrl: 'https://vault.example.com', deps: { ...d } });
+  const s = new VaultSession({ baseUrl: 'https://vault.example.com', person: 'person-a', deps: { ...d } });
   await signIn(s);
   s.deps.crypto = bad;                                            // from now on the encryption is wrong, reading is not touched
   const h = await s.beginEdit(ID.login);
