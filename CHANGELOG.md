@@ -2,6 +2,12 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: the notice that a program or work folder is missing on the machine now names it (it was blank).
+- Fixed: a click on a taskbar icon no longer does nothing when the remote machine reports a window with an odd name.
+- Fixed: the Windows menu closes at once when you click it again, and a double click can no longer leave it open.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
