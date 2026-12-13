@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Security: no session (RDP, VNC or SSH, saved or not) can reach the server itself or its own networks (its database, the Docker and proxy networks) any more; machines of the LAN stay reachable by name or number. Such an address ends the session with the text "This address belongs to the server itself or its own networks. An administrator can allow it in the settings."
+- Added: the setting "Networks allowed although they are the server's own" on the Remote access settings page (administrators only): one network or address per line, every wrong line is named; its hint says what it risks. The server's own addresses and the loopback can never be allowed.
 - Changed: the picture and terminal session pages switch between the computer's and the phone's bands when the width crosses 600 px or the device is turned, without a reload and without dropping the connection (the same phone test as the vault).
 - Added: the log at start says which encoder the pictures get (the setting, software H.264, the graphics card), and `dotnet Remote.dll diag encoders` prints the full encoder report and exits, without starting the web app or needing the database.
 - Changed: an RDP computer that does not sign in before the session and shows a certificate Remote has not seen is no longer connected without the password: Remote stops before sending it, shows the certificate's fingerprint and asks once "Trust and sign in"; after that the certificate is remembered and the stored password goes out (decision 29). A changed certificate still asks as before.
