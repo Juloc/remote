@@ -12,7 +12,7 @@ public sealed class GfxStreamTests
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private static RdpOptions Options(string host) =>
-        new() { Host = host, UserName = "ubuntu", Password = "ubuntu", Width = 1280, Height = 720 };
+        new() { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = "ubuntu", Width = 1280, Height = 720 };
 
     private static async Task<T> NextAsync<T>(ScreenStream stream, CancellationToken ct, Func<T, bool>? accept = null) where T : ScreenEvent
     {

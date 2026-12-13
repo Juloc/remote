@@ -20,7 +20,7 @@ public sealed class ScreenStreamTests
     }
 
     private static RdpOptions Options(string host, int width, int height) =>
-        new() { Host = host, UserName = "ubuntu", Password = "ubuntu", Width = width, Height = height };
+        new() { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = "ubuntu", Width = width, Height = height };
 
     private static async Task<T> NextAsync<T>(ScreenStream stream, CancellationToken ct, Func<T, bool>? accept = null) where T : ScreenEvent
     {
@@ -372,7 +372,7 @@ public sealed class ScreenStreamTests
     public async Task A_wrong_password_ends_the_session_with_an_error_not_a_hang()
     {
         var host = Host();
-        await using var stream = new ScreenStream(new RdpOptions { Host = host, UserName = "ubuntu", Password = "falsch", Width = 1280, Height = 720 });
+        await using var stream = new ScreenStream(new RdpOptions { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = "falsch", Width = 1280, Height = 720 });
         using var cts = new CancellationTokenSource(Wait);
         var error = await Record.ExceptionAsync(() => stream.RunAsync(cts.Token));
         // xrdp meldet eine falsche Anmeldung ueber seinen eigenen Anmeldebildschirm, nicht als RDP-Fehler: dann kommt ein Bild von diesem Bildschirm

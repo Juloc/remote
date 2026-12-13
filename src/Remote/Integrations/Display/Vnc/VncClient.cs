@@ -22,7 +22,7 @@ public sealed partial class VncClient : IScreenSource
     private readonly VncDecoders.Inflation _zrle = new();
     private readonly VncDecoders.Inflation _zlib = new();
 
-    private TcpClient? _tcp;
+    private Stream? _network;          // the bare connection the base's guard opened (under TLS, when the server asks for it)
     private Stream? _stream;
     private RfbReader? _reader;
     private Task? _writer;
@@ -106,21 +106,13 @@ public sealed partial class VncClient : IScreenSource
     {
         try
         {
-            _tcp?.Client?.Shutdown(SocketShutdown.Both);
-        }
-        catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
-        {
-        }
-
-        try
-        {
             _stream?.Dispose();
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
         }
 
-        _tcp?.Dispose();
+        _network?.Dispose();
     }
 
     private void Send(byte[] message) => Queued(_outgoing.Add(message));
@@ -164,6 +156,10 @@ public sealed partial class VncClient : IScreenSource
     {
         switch (exception)
         {
+            case Base.Web.Net.OutboundRefusedException refused when refused.Code != "outbound.unresolved":
+                return new RdpException("The address is not allowed for a connection.", false, exception) { Refusal = refused.Code };
+            case Base.Web.Net.OutboundRefusedException:
+                return new RdpException("The host name could not be resolved.", false, exception);
             case OperationCanceledException when cancellationToken.IsCancellationRequested:
                 return new RdpException("The connection was cancelled.", false, exception);
             case OperationCanceledException:

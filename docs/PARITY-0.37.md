@@ -46,13 +46,13 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Terminal | Share with an AI agent (MCP) | w/terminal-share.js | left out (IDEAS) | |
 | Files | Text clipboard both ways, paste, send or type text | w/clip-sync.js | same (decision 26) | |
 | Files | Send files (picker, drop, paste) | w/app.js | same | |
-| Files | Send a folder (picker, also on a phone) | w/app.js `pickFolder` | partly (drop on a PC only) | W3 |
-| Files | Photos: auto-paste switch, "paste image" key | w/app.js | partly | W3 |
-| Files | An image copied on the machine: view, copy, save | w/app.js `renderRemoteItem` | missing | W3 |
-| Files | Files copied on the machine: download, a folder as ZIP, progress | w/app.js `downloadRemote` | partly (server done, page not wired) | W3 |
+| Files | Send a folder (picker, also on a phone) | w/app.js `pickFolder` | built: a "send folder" key in the clip sheet (picker with kept relative paths, also on a phone); over-limit or bad paths are refused in words before anything is sent; progress and cancel | W3 |
+| Files | Photos: auto-paste switch, "paste image" key | w/app.js | built: switch in the clip sheet (per device, `rs.autopaste`) and a "paste image" key; one picture sent with the switch on is pasted on the machine | W3 |
+| Files | An image copied on the machine: view, copy, save | w/app.js `renderRemoteItem` | built: the clip sheet shows it with save and copy; an offer the device refused (no gesture) waits and is offered again at the next tap or key, lost after one minute, and after a reconnect (resume keeps it, a new session drops the list) | W3 |
+| Files | Files copied on the machine: download, a folder as ZIP, progress | w/app.js `downloadRemote` | built: file rows in the clip sheet with download, save as ZIP, progress and cancel | W3 |
 | Files | Clipboard diagnostics | w/clipdiag.js | built: `clipdiag.js`, `diag-sheet.js`; shorter than 0.37 | W4 |
-| Files | Terminal upload with second-factor approval | w/term-upload.js | partly (admin switch, no step-up) | W3 |
-| Files | Audit log of transfers | FileAuditStore.cs | missing | W3 |
+| Files | Terminal upload with second-factor approval | w/term-upload.js | built: behind the base's step-up (AUTH-15, 5-minute window, one-button confirm in a new tab); checked per upload on the server, no check of its own | W3 |
+| Files | Audit log of transfers | FileAuditStore.cs | built: every transfer writes one line (`remote.upload` / `remote.download`: connection, files, bytes, way, result; never a name or content) into the base's `AuditStore`, no table of its own; shown in the security history | W3 |
 | Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | built | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | built (phone menu row and indicator) | W4 |

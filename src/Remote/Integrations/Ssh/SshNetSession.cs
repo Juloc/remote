@@ -29,7 +29,21 @@ public sealed class SshNetSession : ISshSession
 
     public async Task ConnectAsync(SshConnectOptions o, Func<SshHostKey, bool> trustHostKey, CancellationToken ct)
     {
-        var info = new ConnectionInfo(o.Host, o.Port, o.User, BuildAuthMethods(o)) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
+        // SSH.NET cannot take a socket: the name is looked up here, every address is judged by the base's guard (SEC-09, decision 24), and SSH.NET connects to the checked address as a number, so it never looks the name up
+        // itself (nothing can change between the check and the connection). A refusal ends here, before any byte is sent. The host key and the SFTP connection of an upload use this same checked address.
+        string address;
+        try { address = (await RemoteOutbound.ResolveAsync(o.Host, o.Port, o.Network, ct).ConfigureAwait(false)).ToString(); }
+        catch (Base.Web.Net.OutboundRefusedException refused)
+        {
+            throw refused.Code switch
+            {
+                "outbound.own_network" => new SshException(SshFailure.OwnNetwork, RemoteOutbound.OwnNetworkText, refused),
+                "outbound.unresolved" => new SshException(SshFailure.Unreachable, "Das Ziel ist nicht erreichbar.", refused),
+                _ => new SshException(SshFailure.NotAllowed, RemoteOutbound.NotAllowedText, refused),
+            };
+        }
+        catch (SocketException e) { throw new SshException(SshFailure.Unreachable, "Das Ziel ist nicht erreichbar.", e); }
+        var info = new ConnectionInfo(address, o.Port, o.User, BuildAuthMethods(o)) { Timeout = o.ConnectTimeout, MaxSessions = 2 };   // Shell und ein kurzer Exec-Kanal fuer die Pruefung vor einem Programmstart
         var client = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
         client.HostKeyReceived += (_, e) =>
         {

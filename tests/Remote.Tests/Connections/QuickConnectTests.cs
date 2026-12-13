@@ -76,7 +76,7 @@ public class QuickConnectTests
         var user = Guid.NewGuid();
         var session = Guid.NewGuid();
         var caller = new Caller(user, "user", "alice", "en", "auto", null, session, "token", false);
-        var reply = planner.Plan(caller, new ClientInfo("", null), stored, "192.0.2.30", new TicketBody(made), new SessionLimits(60, 4, false, null!));
+        var reply = planner.Plan(caller, new ClientInfo("", null), stored, "192.0.2.30", new TicketBody(made), new SessionLimits(60, 4, false, null!, Remote.Integrations.RemoteOutbound.Strict));
         Assert.True(reply.Ok, reply.Error?.Code);
         var json = JsonSerializer.Serialize(reply.Value);
         Assert.DoesNotContain(Secret, json);

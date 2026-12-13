@@ -35,7 +35,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public const int MaxKeepSeconds = 3600;
 
     // Statuscodes der Fehlermeldungen (die Seite uebersetzt sie in Texte, siehe statusText in app.js)
-    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770;
+    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770;
 
     // Das Ziel hat die Sitzung selbst beendet (ohne Grund, oder weil eine andere Verbindung sie genommen hat, etwa ein zweites Geraet direkt an xrdp):
     // der Browser holt sie nicht von selbst zurueck, sonst nehmen sich zwei Geraete die Sitzung immer wieder gegenseitig weg.
@@ -204,7 +204,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     /// <param name="appSession">Die App-Sitzung (Cookie), die diesen WebSocket geoeffnet hat: die erhaltene Sitzung endet mit ihrer Abmeldung (siehe docs/SESSION-KEEP.md).</param>
     /// <param name="takeHandle">Die oeffentliche Kennung einer erhaltenen Sitzung, die der Browser nehmen will (das Ticket dazu hat der Endpunkt schon eingeloest).</param>
     /// <param name="resume">Das Sitzungs-Token einer wartenden Sitzung (aus der Adresse, <c>resume=</c>): statt eine neue zu bauen, haengt sich der WebSocket an diese.</param>
-    public async Task RunAsync(WebSocket ws, ScreenTarget? target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Guid? owner = null, VideoCodecs clientCodecs = VideoCodecs.H264, string? resume = null, Guid? appSession = null, string? takeHandle = null)
+    public async Task RunAsync(WebSocket ws, ScreenTarget? target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Guid? owner = null, VideoCodecs clientCodecs = VideoCodecs.H264, string? resume = null, Guid? appSession = null, string? takeHandle = null, Action<TransferRecord>? transferLog = null)
     {
         if (!string.IsNullOrEmpty(takeHandle))
         {
@@ -223,7 +223,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
         if (!string.IsNullOrEmpty(resume))
         {
-            await ResumeAsync(ws, resume, sessionAlive, ct, sessionCheck ?? SessionCheck, owner ?? Guid.Empty, clientCodecs, appSession ?? Guid.Empty, viaHandle: !string.IsNullOrEmpty(takeHandle)).ConfigureAwait(false);
+            await ResumeAsync(ws, resume, sessionAlive, ct, sessionCheck ?? SessionCheck, owner ?? Guid.Empty, clientCodecs, appSession ?? Guid.Empty, viaHandle: !string.IsNullOrEmpty(takeHandle), transferLog: transferLog).ConfigureAwait(false);
             return;
         }
 
@@ -245,7 +245,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             live = await StartAsync(ws, target, sessionAlive, ct, owner ?? Guid.Empty, clientCodecs, appSession ?? Guid.Empty).ConfigureAwait(false);
             if (live is not null)
             {
-                await ServeAsync(ws, live, sessionAlive, ct, sessionCheck ?? SessionCheck).ConfigureAwait(false);
+                await ServeAsync(ws, live, sessionAlive, ct, sessionCheck ?? SessionCheck, transferLog: transferLog).ConfigureAwait(false);
             }
         }
         finally
@@ -349,7 +349,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         }
     }
 
-    private async Task ResumeAsync(WebSocket ws, string token, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, Guid owner, VideoCodecs clientCodecs, Guid appSession, bool viaHandle = false)
+    private async Task ResumeAsync(WebSocket ws, string token, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, Guid owner, VideoCodecs clientCodecs, Guid appSession, bool viaHandle = false, Action<TransferRecord>? transferLog = null)
     {
         Live? live;
         var retired = false;
@@ -452,7 +452,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         log.LogInformation("Sitzung wieder aufgenommen nach {Seconds} s", (Environment.TickCount64 - live.Started) / 1000);
         live.Stream.SetClientCodecs(clientCodecs);
         live.Stream.Resume();
-        await ServeAsync(ws, live, sessionAlive, ct, sessionCheck, alreadyLocked: true, claim: claim).ConfigureAwait(false);
+        await ServeAsync(ws, live, sessionAlive, ct, sessionCheck, alreadyLocked: true, claim: claim, transferLog: transferLog).ConfigureAwait(false);
     }
 
     private const int MaxRetiredTokens = 8;
@@ -520,7 +520,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
     private enum Outcome { BrowserGone, UserEnded, SessionDead, RemoteEnded, Replaced }
 
-    private async Task ServeAsync(WebSocket ws, Live live, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, bool alreadyLocked = false, CancellationTokenSource? claim = null)
+    private async Task ServeAsync(WebSocket ws, Live live, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, bool alreadyLocked = false, CancellationTokenSource? claim = null, Action<TransferRecord>? transferLog = null)
     {
         if (!alreadyLocked)
         {
@@ -534,6 +534,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // Dann sagt der Server dem alten Browser "uebernommen" und schliesst sauber.
         using var takenAway = new CancellationTokenSource();
         var superseded = false;
+        Action<TransferRecord>? audited = null;      // the audit call of this browser; taken off the stream when it leaves, so a later transfer is not written under its name
         lock (live.Gate)
         {
             live.Attached = takenAway;
@@ -575,6 +576,13 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 var link = new LinkWatch(null, linkDeadAfter);
                 // Haengt das alte Senden (halbtote Leitung, voller Puffer), soll der neue Browser nicht ewig warten: nach 4 s wird hart abgebrochen
                 using var giveUp = takenAway.Token.Register(() => { try { attach.CancelAfter(TimeSpan.FromSeconds(4)); } catch (ObjectDisposedException) { /* schon fertig */ } });
+                // the audit of the transfers goes to the door of this browser (its person and address); the connection is the session's own
+                if (transferLog is not null)
+                {
+                    var connection = live.Info?.ConnectionId ?? Guid.Empty;
+                    live.Stream.TransferLog = audited = record => transferLog(record with { ConnectionId = connection });
+                }
+
                 var send = PumpToBrowserAsync(ws, live.Stream, live.Owner, Downloads, attach.Token, takenAway.Token);
                 var receive = ReceiveFromBrowserAsync(ws, live.Stream, link, attach.Token);
                 var watch = WatchAsync(sessionAlive, sessionCheck, attach.Token);
@@ -674,6 +682,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 }
             }
 
+            if (audited is not null && ReferenceEquals(live.Stream.TransferLog, audited))
+            {
+                live.Stream.TransferLog = null;
+            }
+
             live.AttachLock.Release();
             await CloseAsync(ws).ConfigureAwait(false);
         }
@@ -694,6 +707,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         {
             log.LogInformation("Zertifikat des Ziels ist neu und das Ziel meldet nicht vor der Sitzung an: die Person wird gefragt, nichts gesendet");
             last = ScreenProtocol.CertificateUnknown(e.CertificateToTrust);
+        }
+        catch (RdpException e) when (e.Refusal is not null)
+        {
+            log.LogWarning("Verbindung zu einer Adresse des Servers selbst oder seiner eigenen Netze verweigert: nichts gesendet ({Code})", e.Refusal);
+            last = e.Refusal == "outbound.own_network" ? ScreenProtocol.Error(ErrorOwnNetwork, RemoteOutbound.OwnNetworkText) : ScreenProtocol.Error(ErrorNotAllowed, RemoteOutbound.NotAllowedText);
         }
         catch (RdpException e) { last = ScreenProtocol.Error(e.IsCredentialsMissing ? ErrorCredentialsMissing : e.IsLogonFailure ? ErrorLogonFailed : ErrorConnectFailed, e.Message); }
         catch (Exception e) when (e is SocketException or IOException or TimeoutException)
