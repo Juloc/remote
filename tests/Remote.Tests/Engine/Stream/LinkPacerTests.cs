@@ -150,7 +150,7 @@ public sealed class LinkPacerTests
             pacer.Acknowledged(int.MaxValue, 50);
             pacer.Acknowledged(3, 60);
         });
-        Assert.Same(done, await Task.WhenAny(done, Task.Delay(3000)));
+        Assert.Same(done, await Task.WhenAny(done, Task.Delay(3000, TestContext.Current.CancellationToken)));
         await done;
 
         Assert.Equal(40, pacer.RoundTrip.Rtt);      // picture 2 (sent at 10, clamped ack at 50); numbers above it add nothing
