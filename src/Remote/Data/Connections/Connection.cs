@@ -9,6 +9,9 @@ public static class ConnectionKinds
 
     public static readonly string[] All = [Rdp, Vnc, Ssh];
 
+    /// <summary>The icon of a kind, shown when the connection chose none of its own.</summary>
+    public static string IconOf(string kind) => kind switch { Ssh => "terminal", Vnc => "laptop", _ => "monitor" };
+
     public static int DefaultPort(string kind) => kind switch { Ssh => 22, Vnc => 5900, _ => 3389 };
 }
 
@@ -17,12 +20,14 @@ public static class ConnectionKinds
 /// and what the engine takes of it (RDP: domain, keyboard layout, resolution, drive, sound, speed; SSH: what starts, where, in tmux or not). <see cref="HostKey"/> and <see cref="CertFingerprint"/> are what was trusted at the first use (SSH, RDP and VNC).
 /// This is what a list and a page may hold; the secrets are in <see cref="StoredConnection"/>, which no page gets.
 /// <see cref="VaultItem"/> is the id of the item of the person's Vaultwarden that the person chose for this connection (decision 11): only the id, never a secret, and the server never reads the item.
+/// <see cref="Folder"/> is the optional folder the list groups the connection in (empty: none); it is only a label, not a place. <see cref="Icon"/> is the optional own icon, a name of <see cref="ConnectionRules.Icons"/> (empty: the icon of the kind, <see cref="ConnectionKinds.IconOf"/>). <see cref="Position"/> is the optional place in the list (1 and up; none: after those that have one), set by hand or by "Move up" and "Move down".
 /// </summary>
 public sealed record Connection(
     Guid Id, string Name, string Kind, Guid? HostId, string Address, int Port, string User, string Domain, string Notes,
     string Layout, string Resolution, bool DriveShare, bool DriveWrite, bool Sound, bool Performance,
     string Program, string WorkDir, bool KeepAlive, string Command,
-    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null)
+    bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null,
+    string Folder = "", string Icon = "", int? Position = null)
 {
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;
@@ -48,9 +53,10 @@ public sealed record ConnectionSecret(string Password = "", string PrivateKey = 
 public sealed record StoredConnection(Connection Connection, ConnectionSecret Secret);
 
 /// <summary>A connection as the list and the pages show it: its version in the vault (for a save that must not overwrite another change), when it changed, and the machine it belongs to.</summary>
+/// <param name="Quick">True for a quick connection (typed to connect once, kept in the server's memory only, never in the vault): it has no page of its own to change or delete, and its version is not a version of the vault.</param>
 /// <param name="MachineName">The name of the machine in the JulOS list; null when the connection has an address of its own, or the list was not there.</param>
 /// <param name="AgentOnline">Whether the agent of the machine is connected now; null when there is no machine, no agent, or no list.</param>
-public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline, string? MachineHost = null);
+public sealed record ConnectionRow(Connection Connection, long Version, DateTimeOffset Updated, string? MachineName, bool? AgentOnline, string? MachineHost = null, bool Quick = false);
 
 /// <summary>What the list of the connections shows: the connections, the machines of JulOS that have none yet, and what could not be read.</summary>
 /// <param name="Machines">The machines without a connection (empty when the list of machines was not available).</param>

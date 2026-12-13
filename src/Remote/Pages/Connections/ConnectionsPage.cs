@@ -20,11 +20,17 @@ public sealed class ConnectionsPage(ListConnections read) : Page
 
     private static readonly Column<ConnectionRow>[] Columns =
     [
-        new("rs.col.name", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.Name)) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
-        new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.T("rs.kind." + r.Connection.Kind); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
+        new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
+        new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.Open(Tag.Span); h.Set(Attr.Data("kind"), r.Connection.Kind); h.T("rs.kind." + r.Connection.Kind); h.Close(Tag.Span); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
         new("rs.col.target", static (ref Html h, ConnectionRow r) => h.Text(Target(r))) { From = ColumnFrom.M },
         new("rs.col.user", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.User)) { From = ColumnFrom.L },
     ];
+
+    /// <summary>The columns of the list by folder: the machine (or the address) is what stands in the second line of a row.</summary>
+    private static readonly Column<ConnectionRow>[] FolderColumns = [Columns[0], Columns[1], new("rs.col.machine", static (ref Html h, ConnectionRow r) => h.Text(r.MachineName ?? Target(r))) { From = ColumnFrom.M }, Columns[3]];
+
+    /// <summary>Quick connect: a session to a typed target without saving it.</summary>
+    private static LinkButton Quick => new("/connections/quick", "rs.quick", ButtonKind.Quiet) { IconName = "play" };
 
     private static string Target(ConnectionRow r) => r.Connection.Address.Length > 0 ? r.Connection.Address + ":" + r.Connection.Port : r.MachineName ?? "";
 
@@ -39,7 +45,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
 
     private bool Matches(ConnectionRow r) =>
         _query.Length == 0 || r.Connection.Name.Contains(_query, StringComparison.CurrentCultureIgnoreCase) || r.Connection.Address.Contains(_query, StringComparison.CurrentCultureIgnoreCase)
-        || (r.MachineName?.Contains(_query, StringComparison.CurrentCultureIgnoreCase) ?? false);
+        || (r.MachineName?.Contains(_query, StringComparison.CurrentCultureIgnoreCase) ?? false) || r.Connection.Folder.Contains(_query, StringComparison.CurrentCultureIgnoreCase);
 
     private static void Actions(ref Html h, ConnectionRow r)
     {
@@ -48,7 +54,25 @@ public sealed class ConnectionsPage(ListConnections read) : Page
     }
 
     /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin: the connections are in the JulOS vault, so it stays final (docs/DECISIONS.md 23).</summary>
-    private static readonly TableMenu<ConnectionRow> DeleteMenu = new(static r => r.Connection.Id, MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true));
+    private static readonly MenuItem[] MoveItems =
+    [
+        MenuItem.Post("rs.move_up", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", "up", false, ("dir", "up")),
+        MenuItem.Post("rs.move_down", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", Ic.Down, false, ("dir", "down")),
+    ];
+
+    private static readonly MenuItem[] OtherItems =
+    [
+        MenuItem.Link("rs.new_claude", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=claude", "bot"),
+        MenuItem.Link("rs.new_codex", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=codex", "bot"),
+        MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true),
+    ];
+
+    private static readonly TableMenu<ConnectionRow> FullMenu = new(static r => r.Connection.Id, [.. MoveItems, .. OtherItems]);
+
+    /// <summary>While a search filter hides rows, "Move up/down" would swap with a row the person cannot see: the entries are left out then (the move works on the whole group).</summary>
+    private static readonly TableMenu<ConnectionRow> FilteredMenu = new(static r => r.Connection.Id, OtherItems);
+
+    private TableMenu<ConnectionRow> DeleteMenu => _query.Length > 0 ? FilteredMenu : FullMenu;
 
     public override void Define(PageBody page)
     {
@@ -68,6 +92,8 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         if (_list.Unreadable > 0) page.Add(new Notice("warn", new Say("rs.unreadable", ("count", _list.Unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
 
         var shown = _list.Connections.Where(Matches).ToList();
+        // a person who files connections in folders gets the list by folder (the machine stands in the second line); without any folder it is by machine as before
+        if (_list.Connections.Any(r => r.Connection.Folder.Length > 0)) { DefineByFolder(page, shown); return; }
         var byMachine = shown.Where(r => r.MachineName is not null).GroupBy(r => (r.Connection.HostId, r.MachineName)).OrderBy(g => g.Key.MachineName, StringComparer.CurrentCultureIgnoreCase).ToList();
         var groups = new List<TableGroup<ConnectionRow>>();
         foreach (var g in byMachine)
@@ -86,11 +112,28 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         if (shown.Count == 0 && groups.Count == 0)
         {
             page.Add(_query.Length > 0 ? new EmptyState(Ic.Search, "rs.none.title", "rs.none.text") : new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
+            if (_query.Length == 0) page.Add(new El(Tag.Div, Quick).Class("form-actions"));
             return;
         }
         if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
         if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions, RowMenu = DeleteMenu }));
-        page.Add(new ActionBar(null, null, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+    }
+
+    /// <summary>The list by folder: one group per folder (A to Z), the connections without one last; the machines that have no connection yet stay below, each with its "New" link.</summary>
+    private void DefineByFolder(PageBody page, List<ConnectionRow> shown)
+    {
+        var groups = new List<TableGroup<ConnectionRow>>();
+        foreach (var g in shown.Where(r => r.Connection.Folder.Length > 0).GroupBy(r => r.Connection.Folder, StringComparer.CurrentCultureIgnoreCase).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+            groups.Add(new TableGroup<ConnectionRow>(g.First().Connection.Folder, g.ToList()) { Count = g.Count() });
+        var loose = shown.Where(r => r.Connection.Folder.Length == 0).ToList();
+        if (loose.Count > 0) groups.Add(new TableGroup<ConnectionRow>("-", loose) { Head = new T("rs.no_folder"), Count = loose.Count });
+        var free = _list.Machines.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).Where(m => _query.Length == 0 || m.Name.Contains(_query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        if (groups.Count == 0 && free.Count == 0) { page.Add(new EmptyState(Ic.Search, "rs.none.title", "rs.none.text")); return; }
+        if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), FolderColumns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
+        if (free.Count > 0)
+            page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>([.. free.Select(m => { var agent = m.Agent?.Online; return new TableGroup<ConnectionRow>(m.Name, []) { Count = 0, Actions = (ref Html h) => MachineHead(ref h, m.Id, agent) }; })]), FolderColumns, "rs.empty.title") { LabelKey = "rs.machines_free" });
+        page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 
     /// <summary>The right of a machine's head: whether its agent is connected, and the link that adds a connection to it.</summary>
