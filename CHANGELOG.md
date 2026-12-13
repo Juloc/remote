@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Fixed: an SSH upload that is cancelled (cancel, session end) no longer leaves its hidden `.part` file on the server; it is removed over a short new connection that trusts the same host key.
 - Changed: each person's shared drive is now their own subfolder of the drive folder (named by their account id, created on first use); sessions no longer see the whole folder or other people's files.
 - Changed: a VNC server that offers both encryption (VeNCrypt) and the old password method is now connected with encryption, and the certificate is asked about on first use; when its encryption has no certificate, Remote reconnects once with the old password method.
 - Fixed: a browser that sent an impossible picture acknowledgement could freeze a session and lock a processor core of the server for good; such a number is now ignored.
