@@ -27,7 +27,7 @@ internal static class ConnectionForm
     }
 
     /// <summary>The folder: the typed text, else the existing folder picked from the list (the pick works without script; script copies it into the field).</summary>
-    public static string? FolderOf(FormData form) => form.Get("folder").Trim().Length > 0 ? form.Get("folder") : form.Get("folderPick");
+    public static string? FolderOf(FormData form) => form.Get("folder").Trim().Length > 0 ? form.Get("folder") : null;
 
     /// <summary>The folders in use, once each, in the order the list shows them: the suggestions of the folder field.</summary>
     public static IReadOnlyList<string> FoldersOf(IEnumerable<ConnectionRow> rows) =>
@@ -99,10 +99,8 @@ internal static class ConnectionForm
             if (host is { } known && machines.All(m => m.Id != known)) choices.Add(new Choice(known.ToString(), "rs.f.machine_gone"));
             where.Add(new FormSelect("host", "rs.f.machine", state, [.. choices], host?.ToString() ?? "").Hint("rs.f.machine_hint"));
         }
-        // the folder the list groups this connection in: a text, and the folders that exist to pick from (a native list, so it works without script; script copies the pick into the field)
-        where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off"));
-        if (folders is { Count: > 0 })
-            where.Add(new FormSelect("folderPick", "rs.f.folder_pick", state, [new Choice("", "rs.f.folder_none"), .. folders.Select(f => new Choice(f, "", null, f))], ""));
+        // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 730)
+        where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off").Suggestions(folders ?? []));
         where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint("rs.f.address_hint").Raw().Hints("off"));
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
@@ -150,7 +148,7 @@ internal static class ConnectionForm
                 new FormControl("privateKey", "rs.f.key", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxKey).NoEcho().Hint(c?.HasKey == true ? "rs.f.secret_kept" : "rs.f.key_hint"),
                 new FormControl("passphrase", "rs.f.passphrase", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password"))));
         }
-        fields.Add(new Card("rs.g.icon", new IconChoice("icon", "rs.f.icon", state, ConnectionRules.Icons, c?.Icon ?? ""),
+        fields.Add(new Card("rs.g.icon", new MarkChoice(state, ConnectionRules.Icons, icon: c?.Icon ?? "").SymbolsOnly("icon", "rs.f.icon").NoneShows(ConnectionKinds.IconOf(isNew ? kind : c?.Kind ?? kind)),
             new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint")));
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
         fields.Add(new El(Tag.Div, new LinkButton("/connections", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions"));
