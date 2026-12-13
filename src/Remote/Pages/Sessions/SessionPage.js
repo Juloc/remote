@@ -394,7 +394,7 @@ function RemoteSession(rootEl) {
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
   document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); if (!document.hidden) scheduleSize(); });
-  addEventListener('pagehide', () => { rows.releaseMods(); if (client) client.disconnect(true); });
+  addEventListener('pagehide', () => { rows.releaseMods(); incoming.dispose(); if (client) client.disconnect(true); });
 
   /* ---------- opening and keeping the session ---------- */
   async function start() {

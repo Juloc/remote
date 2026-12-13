@@ -53,7 +53,15 @@ export function createIncoming(o) {
   const changed = () => o.refresh();
 
   function clearImage() { if (item.imageUrl && o.revoke) o.revoke(item.imageUrl); item.image = null; item.imageUrl = ''; }
-  function drop(event) { pending = pendingStep(pending, event, now()).pending; }
+  let timer = null;
+  const later = o.later || ((fn, ms) => setTimeout(fn, ms)), unlater = o.unlater || ((id) => clearTimeout(id));
+  /** A copy the device refused waits for a gesture, and is dropped by itself after PENDING_MAX_MS (a person who never touches the page again keeps no picture in memory). */
+  function setPending(p) {
+    if (timer !== null) unlater(timer);
+    pending = p;
+    timer = p ? later(() => { timer = null; if (pending === p) pending = null; }, PENDING_MAX_MS) : null;
+  }
+  function drop(event) { setPending(pendingStep(pending, event, now()).pending); }
 
   /** A picture copied on the machine: format 1 PNG, 2 BMP. The newest copy wins (a picture that is still being converted does not replace a newer one). */
   async function onImage(format, bytes) {
@@ -65,9 +73,9 @@ export function createIncoming(o) {
     item.files = null; item.image = png; item.imageUrl = o.objectUrl ? o.objectUrl(png) : '';
     changed();
     // the device takes it at once when the browser allows (focus); else it waits for the next gesture and the sheet offers it
-    if (o.focused && !o.focused()) { pending = { kind: 'image', data: png, at: now() }; o.say(t('rs.js.clip_image_waiting'), 5000); return true; }
+    if (o.focused && !o.focused()) { setPending({ kind: 'image', data: png, at: now() }); o.say(t('rs.js.clip_image_waiting'), 5000); return true; }
     try { await o.writeImage(png); o.say(t('rs.js.clip_image_copied'), 2200); }
-    catch { if (seq === newest) { pending = { kind: 'image', data: png, at: now() }; o.say(t('rs.js.clip_image_waiting'), 5000); } }
+    catch { if (seq === newest) { setPending({ kind: 'image', data: png, at: now() }); o.say(t('rs.js.clip_image_waiting'), 5000); } }
     return true;
   }
 
@@ -82,13 +90,13 @@ export function createIncoming(o) {
   }
 
   /** The text copied on the machine could not be written to this device: it waits for a gesture (the sheet shows it meanwhile). */
-  function waitText(data) { drop('newer'); pending = { kind: 'text', data, at: now() }; }
+  function waitText(data) { drop('newer'); setPending({ kind: 'text', data, at: now() }); }
   function textArrived() { newest++; drop('newer'); }
 
   /** A gesture of the person in the session (focus, press, key): writes what waits, once. Returns true when something was written. */
   async function retry() {
     const step = pendingStep(pending, 'gesture', now());
-    pending = step.pending;
+    setPending(step.pending);
     const waiting = step.write;
     if (!waiting || busy) return false;
     busy = true;
@@ -96,7 +104,7 @@ export function createIncoming(o) {
       let ok = false;
       if (waiting.kind === 'text') ok = !!o.writeText && (await o.writeText(waiting.data)).ok;
       else { try { await o.writeImage(waiting.data); ok = true; } catch { ok = false; } }
-      if (ok && pending === waiting) { pending = null; o.say(t(waiting.kind === 'text' ? 'rs.js.clip_copied' : 'rs.js.clip_image_copied'), 1600); }
+      if (ok && pending === waiting) { setPending(null); o.say(t(waiting.kind === 'text' ? 'rs.js.clip_copied' : 'rs.js.clip_image_copied'), 1600); }
       return ok;
     } finally { busy = false; }
   }
@@ -157,6 +165,8 @@ export function createIncoming(o) {
   return {
     get image() { return item.image; }, get imageUrl() { return item.imageUrl; }, get files() { return item.files; }, get running() { return !!dl; },
     get pending() { return pending; },
+    /** The page goes away: the picture's object URL is let go and nothing waits any more. */
+    dispose() { setPending(null); clearImage(); item.files = null; },
     onImage, onFiles, onState, textArrived, waitText, retry, away, copied, download, cancelDownload, saveImage, copyImage, reconnected,
   };
 }
