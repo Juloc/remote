@@ -84,7 +84,7 @@ test('groupWindows: angeheftete zuerst in der Reihenfolge der Person, auch wenn 
 test('groupWindows: a program name that is not text (agent data) becomes text, so a click on its icon cannot throw', () => {
   const g = groupWindows([{ id: 1, app: 7 }, { id: 2, app: 7 }, { id: 3, app: { a: 1 }, class: 5 }], [], []);
   for (const e of g) assert.equal(typeof e.name, 'string');
-  assert.equal(g.find((e) => e.windows.length === 1).name, '?');
+  assert.deepEqual(g.map((e) => [e.name, e.windows.length]), [['?', 3]]);   // no text class or name: one group of the unnamed
   assert.equal(g.every((e) => (e.windows[0].title || e.name).slice(0, 60).length >= 0), true);
 });
 

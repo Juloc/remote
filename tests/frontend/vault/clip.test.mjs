@@ -81,7 +81,7 @@ test('wiring: every copy goes through the guard, a lock and leaving the page cle
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../../../src/Remote/Pages/Vault/vault-ui.js', import.meta.url), 'utf8');
   assert.match(src, /async function copyText[\s\S]{0,200}clip\.wrote\(text\)/);
-  assert.match(src, /kind === 'locked'\) clip\.clear\(\)/);
+  assert.match(src, /kind === 'locked'\) \{? ?clip\.clear\(\)/);
   assert.match(src, /'pagehide'[^\n]*clip\.clear\(\)/);
   assert.equal((src.match(/copyToDevice\(/g) ?? []).length, 2, 'copyToDevice only in copyText and as the guard\'s writer');
 });
