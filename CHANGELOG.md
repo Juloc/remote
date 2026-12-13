@@ -2,6 +2,16 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: when a desktop server answers with a plain secure connection although a sign-in before the session was offered, the password is no longer handed over on a first connection to that server; the server shows its own sign-in instead.
+- Fixed: a desktop connection that gets no answer at all now ends after a minute instead of waiting without end.
+- Fixed: a desktop server can no longer start the session before it has told its capabilities; the connection fails with a clear message.
+- Fixed: a user name written as `DOMAIN\` without a user is refused in the form, and a session with such a name asks for the sign-in instead of failing with a confusing message.
+- Fixed: a read-only shared folder can no longer be made to create files or folders by an unusual request from the server.
+- Fixed: a desktop server can no longer fill the memory with oversized requests for the shared folder.
+- Fixed: a graphics message that claims a large size but carries almost nothing no longer takes memory.
+
 ## 0.2.2 (2026-12-13)
 
 - Changed: base 2.0.0 (the released version; small fixes to charts, card titles and the dot in a table row's line).
