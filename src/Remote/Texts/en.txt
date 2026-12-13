@@ -872,3 +872,6 @@ rs.js.autokb_off = The keyboard opens only with its key.
 rs.js.dispsize = Display size
 rs.js.mic_on = Microphone on
 rs.js.mic_stop = Switch the microphone off
+rs.js.act_new = New action ...
+rs.js.act_edit = Edit actions
+rs.js.act_here = this connection

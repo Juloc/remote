@@ -872,3 +872,6 @@ rs.js.autokb_off = Die Tastatur öffnet sich nur mit ihrer Taste.
 rs.js.dispsize = Anzeigegröße
 rs.js.mic_on = Mikrofon an
 rs.js.mic_stop = Mikrofon ausschalten
+rs.js.act_new = Neue Aktion ...
+rs.js.act_edit = Aktionen bearbeiten
+rs.js.act_here = diese Verbindung

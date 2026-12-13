@@ -9,6 +9,7 @@ import { icon } from './sicons.js';
 import { appChoices, windowsSignature } from './remote-apps.js';
 import { programButton } from './program-button.js';
 import { bandMenus, connectionMenuKeys, keysMenuKeys } from './session-parts.js';
+import { actionItems, actionMenuItems } from './action-list.js';
 import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
 
 /** A menu or list that opens under/over an anchor, one at a time; a tap outside, Escape or a choice closes it. `signal` ends its listeners on the document (the bands were built again). */
@@ -106,6 +107,9 @@ export function buildComputerBars(frame, a) {
         has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
         has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
         has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
+        { sep: true },
+        ...actionMenuItems({ t, actions: actionItems(a.rows.rows, { kind: a.rows.o.kind, connId: a.rows.o.connId }), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i) }),
+        { sep: true },
         has.vault && { label: t('rs.js.vault_pw'), icon: 'key', run: a.vault },
         has.back && { label: t('rs.js.back'), icon: 'logout', run: a.back },
         has.disconnect && { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
