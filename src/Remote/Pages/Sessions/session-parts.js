@@ -35,7 +35,7 @@ export function bandMenus({ kind, machine = false }) {
 /** The rows of the connection menu of a computer, in order. */
 export function connectionMenuKeys({ kind, vault = false, inDesk = false }) {
   // in a desk window the way back to the list is the desk's (the window closes, decision 21), so the row goes
-  return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];
+  return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra', 'diagAudio', 'diagClip']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];
 }
 
 /** The keys menu: which rows a kind has. The picture has the Windows key, Ctrl+Alt+Del and the Win hold key; the terminal does not. */
@@ -52,7 +52,7 @@ export function keysMenuKeys({ kind }) {
 /** The rows of the phone sheet, in order, no section labels. A terminal has its font and search rows; RDP has sound, volume and speed; VNC has resolution and frame rate but no sound. */
 export function phoneSheetKeys({ kind, vault = false }) {
   if (kind === 'ssh') return terminalMenuKeys({ vault });
-  return ['reconnect', 'fullscreen', 'extra', ...(kind === 'rdp' ? ['sound', 'volume', 'mic', 'performance'] : []), 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', ...(vault ? ['vault'] : []), 'disconnect'];
+  return ['reconnect', 'fullscreen', 'extra', ...(kind === 'rdp' ? ['sound', 'volume', 'mic', 'performance'] : []), 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'diagAudio', 'diagClip', ...(vault ? ['vault'] : []), 'disconnect'];
 }
 
 export const ZOOM_PRESETS = [75, 100, 125, 150, 200];
