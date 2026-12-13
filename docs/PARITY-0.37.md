@@ -58,7 +58,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | partly | W4 |
 | Sound | Sound and microphone diagnostics | w/audiodiag.js | missing | W4 |
 | Settings | Keep time, sessions per person, RDPGFX, drive folder, GPU encoder, clipboard limits | Program.cs | same | |
-| Settings | The encoder in use shown in the log at start | — | missing (`EncoderReport` unused, found 13 Dec) | W1 |
+| Settings | The encoder in use shown in the log at start | — | built: `EncoderReport.Summary` in the log at start, `diag encoders` prints the report | W1 |
 | Agent | Health, windows, activate, minimize, close, apps, launch, mode | AgentEndpoints.cs | same (decision 15) | |
 | Agent | Install command of the host agent in a new terminal; host actions | w/hostactions.js | not Remote's (JulOS hosts page) | |
 | Other | Keep and resume a session with a token | w/resume.js | same | |
