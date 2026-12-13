@@ -167,6 +167,25 @@ public sealed class OwnNetworkTests
     }
 
     [Fact]
+    public async Task Ssh_goes_on_to_the_next_address_of_a_name_when_the_first_does_not_answer()
+    {
+        // a dual-stack name: the first address (IPv6 loopback) has no listener, the second (IPv4 loopback) has; both pass the guard
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            RemoteOutbound.TestResolve.Value = _ => [IPAddress.IPv6Loopback, IPAddress.Loopback];
+            var accepted = listener.AcceptTcpClientAsync();
+            await using var ssh = new SshNetSession();
+            var connect = ssh.ConnectAsync(new SshConnectOptions("dual.test", port, "u", "p", 80, 24) { Network = TestNetwork.Loose, ConnectTimeout = TimeSpan.FromSeconds(3) }, _ => true, CancellationToken.None);
+            using var client = await accepted.WaitAsync(TimeSpan.FromSeconds(10));   // the second address was tried
+            await Assert.ThrowsAsync<SshException>(() => connect);                     // the silent fake is no SSH server: the end is a timeout, not an unreachable target
+        }
+        finally { RemoteOutbound.TestResolve.Value = null; listener.Stop(); }
+    }
+
+    [Fact]
     public void The_rules_are_the_lan_rules_with_the_own_networks_blocked()
     {
         var rules = RemoteOutbound.Rules(Outbound.ParseNetworks("192.0.2.0/24").Value);
