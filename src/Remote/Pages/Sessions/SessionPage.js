@@ -42,6 +42,10 @@ import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { watchKeyLock } from './kb-lock.js';
 import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
+import { createDiagSheet } from './diag-sheet.js';
+import { audioLines, micPermission } from './audiodiag.js';
+import { ClipDiag } from './clipdiag.js';
+import { browserKind, queryState } from './clipperm.js';
 import { openExtra, isExtra } from './extra-session.js';
 import { offerKept, minutesSince } from './kept-take.js';
 
@@ -71,6 +75,7 @@ function RemoteSession(rootEl) {
   let login = { password: undefined, username: undefined, domain: undefined };
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
+  const clipDiag = new ClipDiag();
   let keptAsked = false, clipText = '', reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text) });
   const sender = createSender({ getClient: () => client, say: (text) => note(text), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
@@ -109,7 +114,9 @@ function RemoteSession(rootEl) {
   watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
-  const common = { t, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const diagAudio = createDiagSheet(frame, { title: t('rs.js.diag_audio'), close: t('rs.js.diag_close'), lines: async () => audioLines({ audio: client && client.audio, vnc: spec.kind === 'vnc', secure: window.isSecureContext !== false, micPerm: await micPermission(), kind: browserKind() }) });
+  const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
+  const common = { t, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -177,7 +184,7 @@ function RemoteSession(rootEl) {
   const clip = buildClipSheet({
     t, sheet: clipSheet, say: (text) => note(text),
     machineText: () => clipText, copyToDevice,
-    sendText: (text) => (client ? client.sendClipboardText(text) : 'offline'),
+    sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); return r; },
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
     pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(),
   });
@@ -455,10 +462,11 @@ function RemoteSession(rootEl) {
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).catch(() => {}); };
+    c.onclipboard = (text) => { clipText = text; clip.refresh(); copyToDevice(text).then((r) => clipDiag.vmText(text.length, r)).catch(() => {}); };
+    c.onclipnote = (n) => { if (client === c) clipDiag.serverNote(n); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) reconnectedAt = Date.now(); reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());

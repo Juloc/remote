@@ -105,6 +105,8 @@ export function buildComputerBars(frame, a) {
       return [
         has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
         has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
+        has.diagAudio && { label: t('rs.js.diag_audio'), icon: 'volume', run: a.diag.audio },
+        has.diagClip && { label: t('rs.js.diag_clip'), icon: 'clip', run: a.diag.clip },
         has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
         has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
         { sep: true },

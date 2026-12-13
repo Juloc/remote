@@ -50,13 +50,13 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Files | Photos: auto-paste switch, "paste image" key | w/app.js | partly | W3 |
 | Files | An image copied on the machine: view, copy, save | w/app.js `renderRemoteItem` | missing | W3 |
 | Files | Files copied on the machine: download, a folder as ZIP, progress | w/app.js `downloadRemote` | partly (server done, page not wired) | W3 |
-| Files | Clipboard diagnostics | w/clipdiag.js | missing | W4 |
+| Files | Clipboard diagnostics | w/clipdiag.js | built: `clipdiag.js`, `diag-sheet.js`; shorter than 0.37 | W4 |
 | Files | Terminal upload with second-factor approval | w/term-upload.js | partly (admin switch, no step-up) | W3 |
 | Files | Audit log of transfers | FileAuditStore.cs | missing | W3 |
 | Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | missing | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |
 | Sound | Microphone in the phone menu, "on" indicator | w/index.html `micLive` | built (phone menu row and indicator) | W4 |
-| Sound | Sound and microphone diagnostics | w/audiodiag.js | missing | W4 |
+| Sound | Sound and microphone diagnostics | w/audiodiag.js | built: `audioLines` in `audiodiag.js`, `diag-sheet.js` | W4 |
 | Settings | Keep time, sessions per person, RDPGFX, drive folder, GPU encoder, clipboard limits | Program.cs | same | |
 | Settings | The encoder in use shown in the log at start | — | built: `EncoderReport.Summary` in the log at start, `diag encoders` prints the report | W1 |
 | Agent | Health, windows, activate, minimize, close, apps, launch, mode | AgentEndpoints.cs | same (decision 15) | |
