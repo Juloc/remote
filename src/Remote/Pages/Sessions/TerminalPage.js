@@ -5,6 +5,7 @@
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
 import { t, fmtNumber } from './i18n.js';
+import { inDeskWindow, readDeskPage, deskTitle } from '../Connections/desk-open.js';
 import { readSpec, loginForm, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { TerminalView } from './terminal.js';
@@ -25,6 +26,7 @@ if (root) TerminalSession(root);
 
 function TerminalSession(rootEl) {
   const spec = readSpec(rootEl);
+  deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21); the shell title is added when it changes
   const coarse = matchMedia('(pointer: coarse)').matches;
   const frame = buildSessionFrame(rootEl, { phone: coarse });
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
@@ -73,7 +75,7 @@ function TerminalSession(rootEl) {
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } });
+    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font }, sound: { rows: () => [] } });
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
   /* the clipboard sheet: the selection of the terminal, text to the terminal, a file */
@@ -140,7 +142,7 @@ function TerminalSession(rootEl) {
     view = new TerminalView({
       conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
       onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(),
-      onState: onState, onTitle: (text) => { if (text) document.title = text + ' · ' + spec.name; }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
+      onState: onState, onTitle: (text) => { if (text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
     });
     login.password = undefined;       // the view holds it for this one try; a retry asks again
     view.connect();

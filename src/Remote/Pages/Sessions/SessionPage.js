@@ -4,6 +4,7 @@
  * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
  * ===================================================================== */
 import { t, tk } from './i18n.js';
+import { inDeskWindow, readDeskPage, deskTitle } from '../Connections/desk-open.js';
 import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
@@ -49,6 +50,7 @@ if (root) RemoteSession(root);
 
 function RemoteSession(rootEl) {
   const spec = readSpec(rootEl);
+  deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21)
   const coarse = matchMedia('(pointer: coarse)').matches;
   const frame = buildSessionFrame(rootEl, { phone: coarse });
   const sid = newSid();
@@ -126,7 +128,7 @@ function RemoteSession(rootEl) {
   const ui = coarse
     ? buildPhoneBars(frame, { ...common, rows, taskbar })
     : buildComputerBars(frame, {
-      ...common, name: spec.name, rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
+      ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
       view: { zoom: { percent: () => zoomPercent(k), fixed: () => !!(fixed || spec.resolution), step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
       sound: { rows: () => settingRows() },
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
