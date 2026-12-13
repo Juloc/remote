@@ -10,7 +10,7 @@ export const PROGRAMS = ['shell', 'claude', 'codex', 'custom'];
 export const ASSISTANTS = ['claude', 'codex'];
 
 /** Das Programm einer Verbindung (alles Unbekannte oder Fehlende ist die Shell; Desktops haben keins). */
-export const programOf = (c) => (c && c.kind === 'terminal' && PROGRAMS.includes(c.program) ? c.program : 'shell');
+export const programOf = (c) => (c && c.kind === 'ssh' && PROGRAMS.includes(c.program) ? c.program : 'shell');
 export const isAssistant = (c) => ASSISTANTS.includes(programOf(c));
 
 /** Symbol und Beschriftung der Art einer Verbindung: 'claude' | 'codex' | 'terminal' | 'desktop' | 'vnc' (Symbole: mobile.js und desktop.js). */
