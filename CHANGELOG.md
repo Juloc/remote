@@ -11,6 +11,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: the free disk space is checked for every file of a clipboard upload, not only for the first one.
 - Fixed: the text for a too large clipboard picture names the real limit (32 MB, it said 14 MB).
 - Fixed: a clipboard download that the browser never fetched is closed after 30 seconds, so the next download is possible at once.
+- Fixed: a large download from the clipboard of the remote machine no longer holds a database connection while it runs, so several downloads at once cannot make the other pages wait.
+- Fixed: an answer of JulOS in an unexpected shape now gives the usual "JulOS answered badly" message instead of an error page.
 
 ## 0.2.2 (2026-12-13)
 
