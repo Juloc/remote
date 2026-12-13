@@ -17,7 +17,7 @@ export function createPopups() {
   document.addEventListener('pointerdown', (e) => { if (open && !open.node.contains(e.target) && !open.anchor.contains(e.target)) close(); }, true);
   document.addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } });
   return {
-    close, isOpen: () => !!open,
+    close, isOpen: () => !!open, has: (node) => !!open && open.node === node,
     toggle(node, anchor) { const was = open && open.node === node; close(); if (was) return false; node.hidden = false; anchor.setAttribute('aria-expanded', 'true'); open = { node, anchor }; return true; },
     show(node, anchor) { close(); node.hidden = false; anchor.setAttribute('aria-expanded', 'true'); open = { node, anchor }; },
   };
@@ -73,10 +73,15 @@ export function buildComputerBars(frame, a) {
     }));
     const home = () => draw(build());
     noFocus(btn);
+    const fill = () => { if (custom) menu.replaceChildren(...custom()); else home(); };
+    let touched = false;
+    menu.addEventListener('pointerdown', () => { touched = true; }, true);
     btn.addEventListener('click', async () => {
-      if (start) await start();
-      if (custom) menu.replaceChildren(...custom()); else home();
-      pop.toggle(menu, btn);
+      if (pop.has(menu)) { pop.close(); return; }          // an open menu closes at once, whatever a refresh is doing
+      touched = false; fill(); pop.toggle(menu, btn);       // and a closed one opens at once with what it knows
+      if (!start) return;
+      await start();                                        // then the fresh values are drawn, unless the menu was closed or the person already works in it
+      if (pop.has(menu) && !touched) fill();
     });
     wrap.append(btn, menu);
     return { wrap, btn, menu };
