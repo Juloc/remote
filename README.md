@@ -2,7 +2,7 @@
 
 Remote opens your machines in the browser: a desktop or a terminal, from your phone or any computer. It works with JulOS: your connections and their logins live in your JulOS vault.
 
-![A remote desktop open in the browser, with the View menu showing resolution and full screen](docs/screenshots/session-menu-wide-light.png)
+![A remote desktop open in the browser, with the View menu open: zoom, fit to the window, resolution and frame rate](docs/screenshots/session-menu-wide-light.png)
 
 ## What it does
 
