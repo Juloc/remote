@@ -140,7 +140,7 @@ function TerminalSession(rootEl) {
     frame.msg.hold('conn', t('rs.js.connecting'));
     frame.message(t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => end() }], true);       // over the terminal until it is connected (fault 3)
     view = new TerminalView({
-      conn: { id: spec.id, name: spec.name }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid, container: frame.stage, password: login.password, username: login.username, externalKeyboard: false, onOutput: watchPrompt, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
       onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(),
       onState: onState, onTitle: (text) => { if (text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } }, onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
     });

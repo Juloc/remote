@@ -46,12 +46,6 @@ export function normalizeTouch(v) {
   for (const k of ['tapDrag', 'fingerDrag', 'vibrate', 'clipChip']) if (typeof o[k] === 'boolean') out[k] = o[k];
   return out;
 }
-/** Nur was vom Standard abweicht (so viel schickt die Seite zum Server). */
-export function compactTouch(cfg) {
-  const n = normalizeTouch(cfg), out = {};
-  for (const k of Object.keys(TOUCH_DEFAULTS)) if (n[k] !== TOUCH_DEFAULTS[k]) out[k] = n[k];
-  return out;
-}
 
 /* ---------- Schwellen (Pixel des Bildschirms, Millisekunden) ---------- */
 export const SLOP = 12;               // so weit darf der Finger beim Halten wandern
@@ -121,14 +115,6 @@ export function clampView(v, { stage, content, base = { x: 0, y: 0 } }) {
   return { z, x: fit(v.x, stage.w, content.w, base.x), y: fit(v.y, stage.h, content.h, base.y) };
 }
 /* ---------- Feste Aufloesung (docs/SHELL-UMBAU.md, Punkt 4): das Bild behaelt seine Groesse und wird mit Raendern ins Fenster eingepasst ---------- */
-/** Die festen Groessen, wie der Server sie speichert (ConnectionRules.Resolutions); '' = folgt dem Fenster */
-export const RESOLUTIONS = ['1280x720', '1600x900', '1920x1080', '2560x1440'];
-/** "1280x720" -> { w: 1280, h: 720 }; alles andere (auch '') -> null */
-export function parseResolution(s) {
-  if (!RESOLUTIONS.includes(s)) return null;
-  const [w, h] = s.split('x').map(Number);
-  return { w, h };
-}
 /**
  * Einpassen mit Raendern: das Bild (pic, Pixel der VM) so gross wie moeglich in die Flaeche (stage, Pixel des Schirms), ohne Verzerrung und mittig.
  * Ergebnis: Massstab und die Verschiebung der linken oberen Ecke (Raender, nie negativ). Diese Verschiebung kommt in die Grundverschiebung (viewBase) der Sitzung, so rechnet die Maus

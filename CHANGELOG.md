@@ -18,6 +18,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: the PIN of the vault allows one try at a time, so pressing Enter again while a check runs no longer gives extra guesses, and a used-up PIN is never checked again.
 - Fixed: locking the vault now also removes the shown 2FA code and its copy button, and drops a half-done sign-in that waits for a code.
 - Fixed: the PIN fields in the device settings are marked so that browsers and password managers do not offer to save the PIN.
+- Fixed: the notice that a program or work folder is missing on the machine now names it (it was blank).
+- Fixed: a click on a taskbar icon no longer does nothing when the remote machine reports a window with an odd name.
+- Fixed: the Windows menu closes at once when you click it again, and a double click can no longer leave it open.
 
 ## 0.2.2 (2026-12-13)
 

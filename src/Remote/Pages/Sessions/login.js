@@ -1,8 +1,7 @@
 /* =====================================================================
  * Anmeldung in der Sitzung, Seite des Browsers: wann der Server die Anmeldung am Ziel ablehnt (Fehlercode 769) oder die Anmeldedaten
  * verlangt (770), fragt die Sitzung neu nach Benutzer, Passwort und Domaene und verbindet mit einem neuen Ticket, ohne dass das Fenster
- * der Sitzung verloren geht. Hier nur die Entscheidungen und das Lesen der Eingabe, reine Logik ohne DOM (getestet in
- * tests/frontend/login.test.mjs); der Dialog selbst steht in app.js (RemoteSession.loginDialog).
+ * der Sitzung verloren geht. Hier nur die Entscheidungen, reine Logik ohne DOM; die Eingabe liest loginForm in session-core.js.
  *
  * Das Passwort bleibt im Speicher der Sitzung (wie das beim ersten Verbinden getippte), es wird nirgends gespeichert und nie geloggt.
  * ===================================================================== */
@@ -31,25 +30,4 @@ export function loginStep(code, tries, kind) {
     ? (vnc ? t('login.missingVnc') : t('login.missing'))
     : used === 0 ? (vnc ? t('login.rejectedVnc') : t('login.rejected')) : t('login.rejectedAgain');
   return { ask: true, attempt, of: MAX_LOGIN_TRIES, text };
-}
-
-/** Der Benutzername aus der Zielbeschreibung der Sitzung ("host:port/benutzer"), leer wenn keiner da ist. */
-export function userOfTarget(target) {
-  const s = String(target || ''), at = s.indexOf('/');
-  return at < 0 ? '' : s.slice(at + 1);
-}
-
-/**
- * Liest die Eingabe des Dialogs. Benutzer und Domaene werden beschnitten (Leerzeichen am Rand), Steuerzeichen und mehr als 256 Zeichen
- * gelten als Fehler (der Server prueft dasselbe). Das Passwort bleibt unveraendert (Leerzeichen koennen dazugehoeren), darf nicht leer sein.
- * Gibt {user, password, domain} oder {error} zurueck. Mit { user: false } (VNC) ist kein Benutzer noetig.
- */
-export function readLogin({ user = '', password = '', domain = '' } = {}, { user: needUser = true } = {}) {
-  const u = String(user).trim(), d = String(domain).trim(), p = String(password);
-  if (needUser && !u) return { error: t('login.needUser') };
-  if (!p) return { error: t('login.needPassword') };
-  if (p.length > 256) return { error: t('login.passwordTooLong') };
-  // eslint-disable-next-line no-control-regex
-  if (u.length > 256 || d.length > 256 || /[\u0000-\u001f\u007f]/.test(u + d)) return { error: t('login.userInvalid') };
-  return { user: u, password: p, domain: d };
 }

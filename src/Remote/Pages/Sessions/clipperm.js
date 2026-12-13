@@ -40,11 +40,6 @@ export async function queryState(nav = globalThis.navigator, win = globalThis.wi
   return st;
 }
 
-/** Wort fuer einen Zustand (fuer die Diagnose). */
-export function stateWord(s) {
-  return t({ granted: tk('clipperm.stateGranted'), prompt: tk('clipperm.statePrompt'), denied: tk('clipperm.stateDenied'), unsupported: tk('clipperm.stateUnsupported') }[s] || tk('clipperm.stateUnknown'));
-}
-
 /** Schluessel des Hinweises, der VOR dem Lesen gezeigt wird (leer: keiner noetig). */
 export function beforeReadHint(st, kind) {
   if (!st.secure || !st.hasApi) return tk('clipperm.hintInsecure');
