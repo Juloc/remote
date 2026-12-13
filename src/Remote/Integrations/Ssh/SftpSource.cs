@@ -14,7 +14,8 @@ public interface ISftpSource : IDisposable
 {
     /// <summary>The folder SFTP starts in (the login's home), what a relative path is relative to.</summary>
     string Home { get; }
-    IReadOnlyList<SftpEntry> List(string directory);
+    /// <summary>The entries of a folder; at most <paramref name="max"/> are taken (a huge folder is not turned into a list of records).</summary>
+    IReadOnlyList<SftpEntry> List(string directory, int max);
     SftpEntry? Stat(string path);
     Stream OpenRead(string path);
 }
@@ -73,8 +74,8 @@ public sealed class SshNetSftpConnector : ISftpConnector
     {
         public string Home => client.WorkingDirectory;
 
-        public IReadOnlyList<SftpEntry> List(string directory) =>
-            [.. client.ListDirectory(directory).Where(f => f.Name is not ("." or "..")).Select(Of)];
+        public IReadOnlyList<SftpEntry> List(string directory, int max) =>
+            [.. client.ListDirectory(directory).Where(f => f.Name is not ("." or "..")).Take(max).Select(Of)];
 
         public SftpEntry? Stat(string path)
         {

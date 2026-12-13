@@ -26,6 +26,17 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
 {
     public const string NotFound = "files.not_found", BadPath = "files.bad_path", HostKey = "files.host_key", Unreachable = "files.unreachable", LogonFailed = "files.logon_failed", NotSsh = "files.not_ssh", TooMany = "files.too_many", OwnNetwork = "files.own_network", NotAllowed = "files.not_allowed";
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Gates = new();
+    public const int PerPerson = 2, MaxListed = 5000;
+
+    /// <summary>One of the few places a person has for panel requests at the same time (a download holds one while it runs); null when they are all taken.</summary>
+    public static IDisposable? TryEnter(Guid userId)
+    {
+        var gate = Gates.GetOrAdd(userId, _ => new SemaphoreSlim(PerPerson));
+        return gate.Wait(0) ? new Release(gate) : null;
+    }
+    private sealed class Release(SemaphoreSlim gate) : IDisposable { private int _done; public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) gate.Release(); } }
+
     public async ValueTask<Result<SftpLogin>> OpenAsync(Guid userId, Guid connectionId, CancellationToken ct)
     {
         var access = await link.OpenAsync(userId, ct);
@@ -64,8 +75,8 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
         if (abs is null) return Error.Invalid(BadPath, "This path is not allowed.");
         try
         {
-            var entries = await Task.Run(() => login.Source.List(abs), ct);
-            var sorted = entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Take(5000).ToArray();
+            var entries = await Task.Run(() => login.Source.List(abs, MaxListed + 1), ct);
+            var sorted = entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Take(MaxListed).ToArray();
             var parent = abs == "/" ? null : abs[..Math.Max(1, abs.TrimEnd('/').LastIndexOf('/'))];
             return new SftpListing(abs, parent, sorted);
         }
@@ -85,13 +96,14 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
         catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
 
-    /// <summary>Writes the bytes of one range of a file to <paramref name="to"/>; returns how many went out.</summary>
-    public async Task<long> CopyRangeAsync(SftpLogin login, string path, long start, long count, Stream to, CancellationToken ct)
+    /// <summary>Writes the bytes of one range of a file to <paramref name="to"/>, counting what went out in <paramref name="counter"/> (a download that is cut still has its count).</summary>
+    public async Task CopyRangeAsync(SftpLogin login, string path, long start, long count, Stream to, TransferCount counter, CancellationToken ct)
     {
         using var file = await Task.Run(() => login.Source.OpenRead(path), ct);
         if (start > 0) file.Seek(start, SeekOrigin.Begin);
         var buffer = new byte[64 * 1024];
         long sent = 0;
+        counter.AddFile();
         while (sent < count)
         {
             var want = (int)Math.Min(buffer.Length, count - sent);
@@ -99,19 +111,26 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
             if (n <= 0) break;
             await to.WriteAsync(buffer.AsMemory(0, n), ct);
             sent += n;
+            counter.AddBytes(n);
         }
-        return sent;
     }
 
+    /// <summary>The longest a ZIP may run (a wall clock), so a huge folder cannot hold a login for ever.</summary>
+    public static readonly TimeSpan ZipMaxTime = TimeSpan.FromMinutes(30);
+
     /// <summary>
-    /// A folder as a ZIP, written to <paramref name="to"/> while it is read (nothing is stored here). Names inside are the folder's name and the way down (<see cref="SftpPaths.ZipName"/>), links are left out, at most
-    /// <see cref="SftpPaths.MaxZipEntries"/> entries and <see cref="SftpPaths.MaxDepth"/> levels. Returns the number of files and the bytes of their contents.
+    /// A folder as a ZIP, written to <paramref name="to"/> while it is read (nothing is stored here). The archive writer is synchronous and the web server refuses synchronous writes, so it writes into a small buffer
+    /// (<see cref="PushSink"/>) that is pushed with an awaited write after every piece. Names inside are the folder's name and the way down (<see cref="SftpPaths.ZipName"/>), links and files that cannot be read are left out, and
+    /// folders count toward <see cref="SftpPaths.MaxZipEntries"/> like files do; at most <see cref="SftpPaths.MaxDepth"/> levels and <see cref="ZipMaxTime"/>. What was written is counted in <paramref name="counter"/>.
     /// </summary>
-    public async Task<(int Files, long Bytes)> WriteZipAsync(SftpLogin login, string folder, string folderName, Stream to, CancellationToken ct)
+    public async Task WriteZipAsync(SftpLogin login, string folder, string folderName, Stream to, TransferCount counter, CancellationToken ct)
     {
-        int files = 0, entries = 0;
-        long bytes = 0;
-        using var zip = new ZipArchive(to, ZipArchiveMode.Create, leaveOpen: true);
+        using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cap.CancelAfter(ZipMaxTime);
+        ct = cap.Token;
+        int entries = 0;
+        var push = new PushSink(to);
+        var zip = new ZipArchive(push, ZipArchiveMode.Create, leaveOpen: true);
         var buffer = new byte[64 * 1024];
         var work = new Stack<(string Dir, List<string> Parts)>();
         work.Push((folder, [folderName]));
@@ -119,7 +138,7 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
         {
             var (dir, parts) = work.Pop();
             IReadOnlyList<SftpEntry> list;
-            try { list = await Task.Run(() => login.Source.List(dir), ct); }
+            try { list = await Task.Run(() => login.Source.List(dir, SftpPaths.MaxZipEntries), ct); }
             catch (Exception e) when (e is not OperationCanceledException) { continue; }
             if (list.Count == 0 && SftpPaths.ZipName(parts) is { } emptyName) { zip.CreateEntry(emptyName + "/"); entries++; }
             foreach (var e in list.OrderBy(x => x.Name, StringComparer.Ordinal))
@@ -128,21 +147,69 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
                 if (e.IsLink) continue;
                 var childParts = new List<string>(parts) { e.Name };
                 var childPath = dir.TrimEnd('/') + "/" + e.Name;
-                if (e.IsDirectory) { if (childParts.Count <= SftpPaths.MaxDepth) work.Push((childPath, childParts)); continue; }
+                if (e.IsDirectory) { entries++; if (childParts.Count <= SftpPaths.MaxDepth) work.Push((childPath, childParts)); continue; }
                 if (SftpPaths.ZipName(childParts) is not { } name) continue;
-                var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
-                entries++;
-                using var source = await Task.Run(() => login.Source.OpenRead(childPath), ct);
-                await using var sink = entry.Open();
-                int n;
-                while ((n = await Task.Run(() => source.Read(buffer, 0, buffer.Length), ct)) > 0)
+                Stream source;
+                try { source = await Task.Run(() => login.Source.OpenRead(childPath), ct); }       // a file that cannot be opened (no permission, gone) is left out, the archive goes on
+                catch (Exception ex) when (ex is not OperationCanceledException) { continue; }
+                using (source)
                 {
-                    await sink.WriteAsync(buffer.AsMemory(0, n), ct);
-                    bytes += n;
+                    var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
+                    entries++;
+                    counter.AddFile();
+                    await using (var sink = entry.Open())
+                    {
+                        int n;
+                        while ((n = await Task.Run(() => source.Read(buffer, 0, buffer.Length), ct)) > 0)
+                        {
+                            await sink.WriteAsync(buffer.AsMemory(0, n), ct);
+                            counter.AddBytes(n);
+                            await push.PushAsync(ct);
+                        }
+                    }
+                    await push.PushAsync(ct);
                 }
-                files++;
             }
         }
-        return (files, bytes);
+        zip.Dispose();            // the central directory
+        await push.PushAsync(ct);
     }
+}
+
+/// <summary>What a transfer has moved so far, read by whoever writes the audit line even when the transfer was cut.</summary>
+public sealed class TransferCount
+{
+    private int _files;
+    private long _bytes;
+    public int Files => Volatile.Read(ref _files);
+    public long Bytes => Interlocked.Read(ref _bytes);
+    public void AddFile() => Interlocked.Increment(ref _files);
+    public void AddBytes(long n) => Interlocked.Add(ref _bytes, n);
+}
+
+/// <summary>
+/// A write-only stream that only collects what a synchronous writer (the ZIP archive) writes; <see cref="PushAsync"/> sends the collected bytes to the real stream with an awaited write. It does not seek, so the archive uses data descriptors
+/// and needs no second pass. It never makes a synchronous call on the target.
+/// </summary>
+public sealed class PushSink(Stream target) : Stream
+{
+    private readonly MemoryStream _held = new();
+    public async Task PushAsync(CancellationToken ct)
+    {
+        if (_held.Length == 0) return;
+        var bytes = _held.GetBuffer().AsMemory(0, (int)_held.Length);
+        await target.WriteAsync(bytes, ct);
+        _held.SetLength(0);
+    }
+    public override void Write(byte[] buffer, int offset, int count) => _held.Write(buffer, offset, count);
+    public override void Write(ReadOnlySpan<byte> buffer) => _held.Write(buffer);
+    public override void Flush() { }
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
 }
