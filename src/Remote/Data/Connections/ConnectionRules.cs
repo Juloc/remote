@@ -35,7 +35,10 @@ public static partial class ConnectionRules
     /// <summary>The id of a Vaultwarden item as it is kept at a connection: a UUID in its lower-case form, or null for anything else (an id is only a pointer, so a wrong one is dropped and never stored).</summary>
     public static string? VaultItemId(string? text) => Guid.TryParse(text, out var id) ? id.ToString("D") : null;
 
-    /// <summary>A fingerprint of a host key or a certificate (<c>SHA256:...</c> or hexadecimal): short, printable, no blanks.</summary>
-    [GeneratedRegex(@"^[A-Za-z0-9+/=:._\-]{1,200}$")]
+    /// <summary>
+    /// A fingerprint of a certificate (<c>SHA256:...</c> or hexadecimal) or a host key as the terminal stores it (<c>ssh-ed25519 SHA256:...</c>, <see cref="Integrations.Ssh.SshHostKey.Id"/>):
+    /// short and printable, at most one blank between the algorithm and the fingerprint.
+    /// </summary>
+    [GeneratedRegex(@"^(?=.{1,200}$)[A-Za-z0-9+/=:._\-]+( [A-Za-z0-9+/=:._\-]+)?$")]
     public static partial Regex Fingerprint();
 }
