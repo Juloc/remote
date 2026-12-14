@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.3.0 (2026-12-14)
 
 - Changed: the session and the terminal fill the window with the shared full-window style of the base (base 2.0.1-dev.14); nothing changes in how they look.
 - Fixed: a terminal now remembers the identity key of a computer on the first connect (it asked again every time), so "Files on the computer" opens and an accepted new key is kept too.
