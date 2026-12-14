@@ -37,7 +37,7 @@ function TerminalSession(rootEl) {
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone });
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
-  rootEl.classList.add('rs-full', 'rs2');
+  rootEl.classList.add('full-window', 'rs2');
   rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });

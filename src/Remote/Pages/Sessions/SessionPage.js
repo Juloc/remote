@@ -115,7 +115,7 @@ function RemoteSession(rootEl) {
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
-  rootEl.classList.add('rs-full', 'rs2');
+  rootEl.classList.add('full-window', 'rs2');
   rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
   const cover = coverPage(rootEl);                           // the page behind (top bar, bottom navigation) takes no focus while the session covers it (fault 17)
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });

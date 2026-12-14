@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Changed: the session and the terminal fill the window with the shared full-window style of the base (base 2.0.1-dev.14); nothing changes in how they look.
 - Fixed: a terminal now remembers the identity key of a computer on the first connect (it asked again every time), so "Files on the computer" opens and an accepted new key is kept too.
 - Added: files of an SSH connection: the menu has "Files on the computer", a panel that lists a folder over SFTP (up, down), downloads a file (with Range, so a browser can resume) and a folder as a ZIP that is streamed while it is read; nothing is stored on this server and nothing is written on the target. Only your own connection and only the host key saved for it (open the terminal once first); a path is relative to what SFTP shows. Every download is written to the audit log with its direction, the connection, the number of files and the bytes, never a name or content.
 - Added: tabs and split panes in the terminal: several shells of the same connection in one page (new tab, close, switch; Ctrl+Shift+T, Ctrl+Tab and the other keys of the terminal work; the View menu has New tab, Split right, Split down, Close pane). Every pane is its own shell with its own ticket, socket and tmux session, and counts against the sessions-per-person setting. A phone has tabs in a compact row and no splits. A tab number (its tmux session on the target) is used once per page life, so a new tab never reattaches to a closed one.
