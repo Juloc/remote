@@ -1176,6 +1176,9 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             case ScreenProtocol.FromBrowserResize when m.Length >= 5:
                 stream.Resize(Math.Clamp((int)BinaryPrimitives.ReadUInt16BigEndian(m[1..]), 200, 4096), Math.Clamp((int)BinaryPrimitives.ReadUInt16BigEndian(m[3..]), 200, 4096));
                 break;
+            case ScreenProtocol.FromBrowserView when ScreenProtocol.ParseView(m) is { } view:
+                stream.SetView(view.Width, view.Height);
+                break;
             case ScreenProtocol.FromBrowserClipboard when m.Length >= 2:
                 // Ungueltiges UTF-8 wird zu U+FFFD, nie zu einer Ausnahme
                 stream.SetClipboard(System.Text.Encoding.UTF8.GetString(m[1..]));

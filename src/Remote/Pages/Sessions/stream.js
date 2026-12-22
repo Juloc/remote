@@ -43,7 +43,7 @@ import { typeMessages } from './vault-type.js';
 
 const IN = { picture: 1, cursor: 2, size: 3, error: 4, taken: 5, clipboard: 6, image: 7, files: 8, fileState: 9, result: 10, session: 11, resumeFailed: 12, limits: 14, clipNote: 15, audio: 20, audioStatus: 21, encoder: 30, refine: 40, refineClear: 41, link: 50, pong: 51 };
 const OUT = { ack: 1, move: 2, button: 3, wheel: 4, key: 5, unicode: 6, resize: 7, keyframe: 8, clipboard: 9,
-  sendBegin: 10, sendChunk: 11, sendEnd: 12, sendCancel: 13, fileRequest: 14, fileCancel: 15, pause: 16, end: 17, keysym: 18, codecs: 30, quality: 31, ping: 50 };
+  sendBegin: 10, sendChunk: 11, sendEnd: 12, sendCancel: 13, fileRequest: 14, fileCancel: 15, pause: 16, end: 17, keysym: 18, view: 19, codecs: 30, quality: 31, ping: 50 };
 export const CLIP_TEXT_MAX = 1024 * 1024;   // so lang darf Text auf dem Weg zwischen Browser und Server sein (ClipboardBridge.MaxTextBytes)
 const CHUNK = 128 * 1024;                 // so gross sind die Stuecke beim Senden (der Server nimmt bis 256 kB)
 const BUFFER_HIGH = 1024 * 1024;          // darueber wartet das Senden, bis der Socket leer laeuft (sonst steht die Maus hinter einer Datei)
@@ -572,6 +572,9 @@ export class StreamClient {
   /* ---- zum Server ---- */
   send(bytes) { const s = this.socket; if (s && s.readyState === WebSocket.OPEN) { this.link.touchTx(); s.send(bytes); } }
   send1(tag) { this.send(Uint8Array.of(tag)); }
+
+  /** So many pixels of the whole picture are wanted (window x zoom); a desktop that keeps its size is made smaller for it. */
+  sendView(w, h) { const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.view); b.setUint16(1, w); b.setUint16(3, h); this.send(b.buffer); }
 
   sendSize(w, h) { const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.resize); b.setUint16(1, w); b.setUint16(3, h); this.send(b.buffer); }
 
