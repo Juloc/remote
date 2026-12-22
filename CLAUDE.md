@@ -33,7 +33,7 @@ Built on the shared base of the app family. base version: **2.0.1-dev.14** (the 
 | `src/Remote/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
 | `src/Remote/Integrations/` | `JulOs/` (the client of the vault, hosts and agent doors, and the finder of the key and the `sub`), `Display/` (RDP, VNC), `Ssh/`. |
 | `src/Remote/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
-| `src/Remote/Migrations/` | `001_own_connections.sql`: the connections of a Remote without JulOS (docs/DECISIONS.md 33). |
+| `src/Remote/Migrations/` | `001_own_connections.sql`: the connections of a Remote without JulOS (docs/DECISIONS.md 33); `002_key_rows.sql`: each person's keys (35). |
 | `src/Remote/Assets/` | `app.css`: the accent and what is special to this app. |
 | `tests/Remote.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
