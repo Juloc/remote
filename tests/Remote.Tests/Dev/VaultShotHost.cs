@@ -43,14 +43,19 @@ public sealed class VaultShotHost
         await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {schema}")) await cmd.ExecuteNonQueryAsync();
         var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = schema, MaxPoolSize = 20 }.ConnectionString;
         var doors = new FakeDoors();
+        var alone = Environment.GetEnvironmentVariable("REMOTE_DEV_ALONE") == "1";
         var app = RemoteHost.Build([], b =>
         {
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseSetting("urls", $"http://127.0.0.1:{port}");
-            b.Services.AddSingleton<IJulOsDoors>(doors);
-            b.Services.AddSingleton<IJulOsLink>(new FakeLink());
+            // REMOTE_DEV_ALONE=1: Remote on its own (docs/DECISIONS.md 33), the connections in its own table and no JulOS; else JulOS in memory
+            if (!alone)
+            {
+                b.Services.AddSingleton<IJulOsDoors>(doors);
+                b.Services.AddSingleton<IJulOsLink>(new FakeLink());
+            }
             b.Services.AddSingleton<Remote.Integrations.IOutboundPolicy>(new DevOutbound());     // the throwaway targets sit on 127.0.0.1: only this dev host (never the image) lets a session reach its own machine
         });
         try
@@ -61,8 +66,9 @@ public sealed class VaultShotHost
             var user = await users.CreateAsync("Test Member", "!no-password-matches-this", "made-up-secret", confirmed: true, [], ["admin"], replacePending: false);
             var token = await sessions.CreateAsync(user.Id, "127.0.0.1", "dev shot");
             var book = app.Services.GetRequiredService<ConnectionBook>();
-            var rdp = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Büro-PC", "rdp", Address: "192.0.2.10", User: "admin", Password: "made-up-secret-pw"), default)).Value.Id;
-            var ssh = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.20", User: "root", Password: "made-up-secret-pw"), default)).Value.Id;
+            var access = alone ? JulOsAccess.Own(user.Id) : FakeDoors.Access;
+            var rdp = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Büro-PC", "rdp", Address: "192.0.2.10", User: "admin", Password: "made-up-secret-pw"), default)).Value.Id;
+            var ssh = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Server", "ssh", Address: "192.0.2.20", User: "root", Password: "made-up-secret-pw"), default)).Value.Id;
             // REMOTE_DEV_RDP = "127.0.0.1:3390,user,password" (throwaway values of a local test target): one more connection that goes there, behind a made-up machine whose agent is a fake that
             // answers the window list (REMOTE_DEV_WORKAREA names a file with {"x":..,"y":..,"w":..,"h":..,"mw":..,"mh":..}, read at every call, so a script can write the measured size into it)
             Guid? desk = null, deskHost = null, term = null;
@@ -86,13 +92,13 @@ public sealed class VaultShotHost
                     if (req.Path == "/v1/windows" && body is JsonObject o && workarea is { Length: > 0 } f && File.Exists(f)) o["workarea"] = JsonNode.Parse(File.ReadAllText(f));
                     return new DoorResult<AgentReply>(new AgentReply(200, body));
                 };
-                desk = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Test-Desktop", "rdp", HostId: hostId, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
+                desk = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Desktop", "rdp", Address: alone ? "127.0.0.1" : "", HostId: alone ? null : hostId, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
             // REMOTE_DEV_SSH = "127.0.0.1:2222,user,password" (a throwaway sshd on this machine): one more terminal connection; with REMOTE_DEV_RDP set it sits behind the same made-up machine (so the agent's windows and load show)
             if (Environment.GetEnvironmentVariable("REMOTE_DEV_SSH") is { Length: > 0 } sshTarget)
             {
                 var parts = sshTarget.Split(',');
-                term = (await book.SaveAsync(FakeDoors.Access, new ConnectionInput(null, 0, "Test-Shell", "ssh", Address: deskHost is null ? parts[0].Split(':')[0] : "", HostId: deskHost, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
+                term = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Shell", "ssh", Address: alone || deskHost is null ? parts[0].Split(':')[0] : "", HostId: alone ? null : deskHost, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
             app.Services.GetRequiredService<VaultAddress>().Apply(new Dictionary<string, string> { [VaultSettingRules.Address] = JsonSerializer.Serialize(vaultOrigin) });
             await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, term }));

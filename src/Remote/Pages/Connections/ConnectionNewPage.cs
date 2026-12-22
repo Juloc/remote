@@ -6,10 +6,10 @@ namespace Remote.Connections;
 
 /// <summary>
 /// "New connection": one form (decision 18). Its first field is the kind (Desktop RDP, Desktop VNC, Terminal SSH; RDP unless <c>?kind=</c> names another), the fields below change in place with a script and all show without. <c>?host=</c> names the machine the connection is for (from the list of machines). A wrong input shows the form again with every
-/// wrong field named (FORM-02); a good one saves in the vault of JulOS and leads to the list. Without JulOS the page says so, as the list does.
+/// wrong field named (FORM-02); a good one is saved (in the app's own store, or in the vault of JulOS when it is connected) and leads to the list. Without JulOS there is no machine to choose, only an address.
 /// </summary>
 [Page("/connections/new", RemotePermissions.Use, MaxBody = 32 * 1024)]
-[Budget(Calls = 3, Trips = 3, Ms = 400)]       // PERF-02: the list of machines comes from JulOS over the network
+[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: the machines come from JulOS over the network, and with JulOS the person's key and own connections are four reads
 public sealed class ConnectionNewPage(ListConnections read, SaveConnection save) : Page
 {
     private string _kind = ConnectionKinds.Rdp;

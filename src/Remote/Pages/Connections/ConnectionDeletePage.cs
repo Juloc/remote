@@ -5,7 +5,7 @@ namespace Remote.Connections;
 
 /// <summary>The question before a connection is deleted for good (DIALOG-01): the button names the action, cancel leads back. The stored login goes with it. The connection is read for the person only (it is in their vault), so another's is 404.</summary>
 [Page("/connections/{id:guid}/delete", RemotePermissions.Use, MaxBody = 4096)]
-[Budget(Calls = 3, Trips = 3, Ms = 400)]       // PERF-02: the connection comes from JulOS over the network
+[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: the connection may come from JulOS over the network
 public sealed class ConnectionDeletePage(ReadConnection read, DeleteConnection delete) : Page
 {
     private ConnectionRow? _row;

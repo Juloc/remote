@@ -1,5 +1,6 @@
 using Base.Accounts;
 using Base.Core;
+using Base.Data;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Base.Service;
 using Base.Ui;
@@ -24,11 +25,12 @@ public static class RemoteHost
 {
     public const string AppIdValue = "remote";
 
-    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none. Connections are kept in JulOS (docs/DECISIONS.md), so the app has no tables and no migrations of its own.</summary>
+    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none. Connections are kept in the app's own table, or in the vault of JulOS when it is connected (docs/DECISIONS.md 33).</summary>
     public static BaseAppOptions Options => new(AppIdValue, "Remote", typeof(RemoteHost).Assembly)
     {
         Description = new Localized("Remote desktop (RDP, VNC) and terminal (SSH) for your machines.", "Fernzugriff auf Desktop (RDP, VNC) und Terminal (SSH) für deine Rechner."),
         Icon = "monitor",
+        Migrations = [MigrationSet.FromAssembly(typeof(RemoteHost).Assembly, AppIdValue)],
         Settings = [.. SessionSettingRules.All, .. VaultSettingRules.All],
         // the in-browser vault (SEC-02, decision 450): Argon2 runs as WebAssembly, and the browser fetches the encrypted vault from the one Vaultwarden the administrator named (cached in memory, no I/O per request)
         AllowWasm = true,
@@ -79,7 +81,8 @@ public static class RemoteHost
         builder.Services.TryAddSingleton<IJulOsDoors, JulOsClient>();      // TryAdd: a test puts JulOS in memory before
         builder.Services.TryAddSingleton<IJulOsLink, JulOsLink>();
         builder.Services.AddSingleton<QuickConnections>();
-        builder.Services.AddSingleton<ConnectionBook>();
+        builder.Services.AddSingleton<OwnConnections>();
+        builder.Services.AddSingleton(sp => new ConnectionBook(new ConnectionStores(sp.GetRequiredService<IJulOsDoors>(), sp.GetRequiredService<OwnConnections>()), sp.GetRequiredService<QuickConnections>()));
         builder.Services.AddSingleton<VaultAddress>();
         AddSessions(builder.Services);
         var app = builder.Build();

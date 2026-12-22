@@ -8,7 +8,7 @@ namespace Remote.Connections;
 /// (it is read from their vault); it takes no get.
 /// </summary>
 [Page("/connections/{id:guid}/move", RemotePermissions.Use, PostOnly = true, MaxBody = 4096)]
-[Budget(Calls = 3, Trips = 3, Ms = 400)]       // PERF-02: the list is read from JulOS over the network; the trips grow with the size of the group (one read each, one write for each place that changes), at most 50 connections
+[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: the list is read from JulOS over the network; the trips grow with the size of the group (one read each, one write for each place that changes), at most 50 connections
 public sealed class ConnectionMovePage(MoveConnection move) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;

@@ -73,7 +73,7 @@ public sealed class SessionPageTests
     }
 
     [Fact]
-    public async Task The_list_shows_the_connections_and_without_JulOS_a_way_to_connect_it()
+    public async Task The_list_shows_the_connections_and_without_JulOS_it_is_a_list_of_its_own()
     {
         var doors = new FakeDoors();
         await using (var kit = await Start(doors))
@@ -88,8 +88,9 @@ public sealed class SessionPageTests
         }
         await using var bare = await AppKit.StartAsync();
         var other = await bare.AddPersonAsync("Test Member", "member");
-        var missing = await Body(await bare.Client.SendAsync(bare.Get("/connections", other.Token)));
-        Assert.Contains("href=\"/settings/connect\"", missing);
+        var alone = await Body(await bare.Client.SendAsync(bare.Get("/connections", other.Token)));
+        Assert.Contains("href=\"/connections/new\"", alone);              // Remote on its own (docs/DECISIONS.md 33): nothing asks for JulOS
+        Assert.DoesNotContain("href=\"/settings/connect\"", alone);
     }
 
     [Fact]

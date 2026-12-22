@@ -5,15 +5,12 @@ using Remote.Integrations.JulOs;
 namespace Remote.Connections;
 
 /// <summary>
-/// The connections of a person: one entry of the JulOS vault each, key <c>conn.&lt;id&gt;</c> (<see cref="ConnectionJson"/>), nothing in this app's own database. Reads, merges the list of machines, and writes with the version that was read,
-/// so two devices that change the same connection never overwrite each other (a conflict is an error with a text). No transaction: the vault is the one store, and one entry is one call. Secrets stay inside the entry and the
+/// The connections of a person: one entry each, key <c>conn.&lt;id&gt;</c> (<see cref="ConnectionJson"/>), in this app's own store or in the JulOS vault (<see cref="ConnectionStores"/> decides, docs/DECISIONS.md 33). Reads, merges the list of machines, and writes with the version that was read,
+/// so two devices that change the same connection never overwrite each other (a conflict is an error with a text). No transaction: one entry is one call. Secrets stay inside the entry and the
 /// <see cref="StoredConnection"/>; every result for a page is a <see cref="Connection"/> that only says whether a secret is stored.
 /// </summary>
 public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = null)
 {
-    /// <summary>How many entries are read at the same time when the list is made (the vault gives the keys; every value is one call).</summary>
-    public const int ReadParallel = 6;
-
     /// <summary>How often a change of the trust (a host key, a certificate) tries again after another change came in between.</summary>
     public const int TrustTries = 3;
 
@@ -25,33 +22,20 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
     /// <summary>The list: every connection with the machine it belongs to, and the machines of JulOS that have none. A list of machines that is not there does not stop the list (<see cref="ConnectionList.HostsKnown"/>).</summary>
     public async ValueTask<Result<ConnectionList>> ListAsync(JulOsAccess access, CancellationToken ct)
     {
-        var entries = await doors.ListEntriesAsync(access, ct);
-        if (!entries.Ok) return DoorErrors.Of(entries);
-        var mine = entries.Value!.Where(e => ConnectionJson.IdOf(e.Key) is not null).ToList();
-
         var hostsTask = access.Has(JulOsLink.Hosts) ? doors.ListHostsAsync(access, ct) : Task.FromResult(DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.Denied));
-        var read = new Loaded[mine.Count];
-        await Parallel.ForEachAsync(Enumerable.Range(0, mine.Count), new ParallelOptions { MaxDegreeOfParallelism = ReadParallel, CancellationToken = ct }, async (i, token) =>
-        {
-            var got = await doors.GetEntryAsync(access, mine[i].Key, token);
-            if (got.Failure == DoorFailure.NotFound) read[i] = new(null, mine[i], null, Gone: true);        // deleted while the list was made: not an error
-            else if (!got.Ok) read[i] = new(null, mine[i], DoorErrors.Of(got));
-            else read[i] = new(ConnectionJson.Read(ConnectionJson.IdOf(mine[i].Key)!.Value, got.Value!.Value)?.Connection, mine[i], null);
-        });
-        if (read.FirstOrDefault(r => r.Error is not null)?.Error is { } failed) return failed;
+        var read = await doors.ReadAllAsync(access, static key => ConnectionJson.IdOf(key) is not null, ct);
         var hosts = await hostsTask;
+        if (!read.Ok) return DoorErrors.Of(read);
 
         var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
-        var rows = read.Where(r => r.Value is not null)
-            .Select(r => Row(r.Value!, r.Entry.Version, r.Entry.Updated, byHost))
-            .ToList();
-        rows = [.. ConnectionOrder.Sort(rows)];
+        var known = read.Value!.Items.Select(e => (Entry: e, ConnectionJson.Read(ConnectionJson.IdOf(e.Key)!.Value, e.Value)?.Connection)).ToList();
+        List<ConnectionRow> rows = [.. ConnectionOrder.Sort([.. known.Where(k => k.Connection is not null).Select(k => Row(k.Connection!, k.Entry.Version, k.Entry.Updated, byHost))])];
         var withConnection = rows.Select(r => r.Connection.HostId).OfType<Guid>().ToHashSet();
         var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
-        return new ConnectionList(rows, machines, read.Count(r => r.Value is null && !r.Gone), hosts.Ok);
+        // on its own Remote has no list of machines, and nothing is missing
+        var problem = read.Value.Hub != DoorFailure.None ? DoorErrors.Of(read.Value.Hub).Code : access.Problem;
+        return new ConnectionList(rows, machines, known.Count(k => k.Connection is null), hosts.Ok || access.IsOwn, problem);
     }
-
-    private sealed record Loaded(Connection? Value, VaultEntryInfo Entry, Error? Error, bool Gone = false);
 
     private static ConnectionRow Row(Connection c, long version, DateTimeOffset updated, IReadOnlyDictionary<Guid, HostRow> hosts) =>
         c.HostId is { } id && hosts.TryGetValue(id, out var host) ? new(c, version, updated, host.Name, host.Agent?.Online) : new(c, version, updated, null, null);

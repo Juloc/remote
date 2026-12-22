@@ -1,5 +1,5 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
--- Made-up data only (SEC-06). The app keeps its connections in JulOS, so it has no rows of its own here; these are the base's lists.
+-- Made-up data only (SEC-06). The app's own connections are sealed with a key SQL does not have, so there are none here; these are the base's lists.
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'ines', '', '', true, array['member'], 'active'),

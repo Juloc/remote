@@ -4,8 +4,16 @@ using Base.Core;
 namespace Remote.Integrations.JulOs;
 
 /// <summary>Where and as whom a call to JulOS goes: the address of JulOS, the connect key (a secret: never logged, never shown), the <c>sub</c> JulOS knows the person by, and the rights the key holds.</summary>
-public sealed record JulOsAccess(string BaseUrl, string Key, string Sub, IReadOnlyList<string> Scopes)
+/// <param name="UserId">The person in this app's own database (their own connections, docs/DECISIONS.md 33).</param>
+/// <param name="Problem">Why JulOS is not used although it is part of this installation or this person (<c>julos.missing</c>, <c>julos.scope</c>); null when JulOS is used, or when there simply is none.</param>
+public sealed record JulOsAccess(string BaseUrl, string Key, string Sub, IReadOnlyList<string> Scopes, Guid UserId = default, string? Problem = null)
 {
+    /// <summary>Remote on its own: the person's connections are in this app's table and JulOS is never called.</summary>
+    public static JulOsAccess Own(Guid userId, string? problem = null) => new("", "", "own:" + userId.ToString("D"), [], userId, problem);
+
+    /// <summary>Whether this is Remote on its own (<see cref="Own"/>).</summary>
+    public bool IsOwn => BaseUrl.Length == 0;
+
     public bool Has(string scope) => Scopes.Contains(scope, StringComparer.Ordinal);
 
     /// <summary>The key never appears in a log line or a message by accident.</summary>
@@ -57,6 +65,9 @@ public sealed record VaultEntryInfo(string Key, long Version, int Size, DateTime
 /// <summary>One entry of the vault with its value (JSON as stored).</summary>
 public sealed record VaultDocument(string Key, long Version, DateTimeOffset Updated, JsonNode? Value);
 
+/// <summary>Every wanted entry with its value. <see cref="Hub"/> says why the entries of JulOS are missing although the person's own ones are here.</summary>
+public sealed record VaultRead(IReadOnlyList<VaultDocument> Items, DoorFailure Hub = DoorFailure.None);
+
 /// <summary>What the agent of a machine says of itself (HOSTS-DOOR.md).</summary>
 public sealed record HostAgent(bool Online, string? Version, string? Platform, string? Kind, IReadOnlyList<string> Caps, DateTimeOffset? LastSeen);
 
@@ -75,7 +86,27 @@ public sealed record AgentReply(int Status, JsonNode? Body);
 /// </summary>
 public interface IJulOsDoors
 {
+    /// <summary>How many entries are read at the same time (the vault gives the keys; every value is one call).</summary>
+    const int ReadParallel = 6;
+
     Task<DoorResult<IReadOnlyList<VaultEntryInfo>>> ListEntriesAsync(JulOsAccess access, CancellationToken ct);
+
+    /// <summary>Every entry with a wanted key and its value: the list, then each value. One that was deleted meanwhile is left out; any other failure is the answer.</summary>
+    async Task<DoorResult<VaultRead>> ReadAllAsync(JulOsAccess access, Func<string, bool> wanted, CancellationToken ct)
+    {
+        var entries = await ListEntriesAsync(access, ct);
+        if (!entries.Ok) return DoorResult<VaultRead>.Fail(entries.Failure, entries.Code);
+        var keys = entries.Value!.Where(e => wanted(e.Key)).ToList();
+        var read = new DoorResult<VaultDocument>[keys.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, keys.Count), new ParallelOptions { MaxDegreeOfParallelism = ReadParallel, CancellationToken = ct }, async (i, token) =>
+        {
+            var got = await GetEntryAsync(access, keys[i].Key, token);
+            read[i] = got.Ok ? got.Value! with { Version = keys[i].Version, Updated = keys[i].Updated } : got;
+        });
+        var failed = read.FirstOrDefault(r => !r.Ok && r.Failure != DoorFailure.NotFound);
+        return failed.Ok ? new VaultRead([.. read.Where(r => r.Ok).Select(r => r.Value!)]) : DoorResult<VaultRead>.Fail(failed.Failure, failed.Code);
+    }
+
     Task<DoorResult<VaultDocument>> GetEntryAsync(JulOsAccess access, string key, CancellationToken ct);
 
     /// <summary><paramref name="version"/> 0 creates, N replaces only at version N. Gives the new version.</summary>
@@ -88,7 +119,7 @@ public interface IJulOsDoors
     Task<DoorResult<AgentReply>> RequestAgentAsync(JulOsAccess access, Guid hostId, AgentRequest request, CancellationToken ct);
 }
 
-/// <summary>Finds the access of a person: the key of the connection to JulOS and their sub (<see cref="Result{T}"/> with <c>julos.missing</c> when there is none).</summary>
+/// <summary>Finds the access of a person: the key of the connection to JulOS and their sub ; without one the person's own store (<see cref="JulOsAccess.Own"/>), never an error.</summary>
 public interface IJulOsLink
 {
     ValueTask<Result<JulOsAccess>> OpenAsync(Guid userId, CancellationToken ct);

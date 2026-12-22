@@ -7,11 +7,11 @@ namespace Remote.Connections;
 
 /// <summary>
 /// The connections of the person, grouped by the machine of the JulOS list they belong to (agent online or not), the connections with an address of their own, and the machines that have none yet (each with its "New" link). A search in the
-/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. Without JulOS (not connected, or without the right <c>vault</c>) the page says so with a link to the connection page instead of a list (SEC-03,
-/// I18N-02). The list comes from JulOS: <see cref="ListConnections"/> is an Execute service that opens its own connection to the database (to find the key) and calls JulOS, so the page declares the budget and says why (PERF-02).
+/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. Without JulOS the list is the person's own connections (docs/DECISIONS.md 33); when JulOS should add its own and cannot,
+/// a notice says why (I18N-02). <see cref="ListConnections"/> is an Execute service that opens its own connection to the database and may call JulOS, so the page declares the budget and says why (PERF-02).
 /// </summary>
 [Page("/connections", RemotePermissions.Use)]
-[Budget(Calls = 3, Trips = 3, Ms = 400)]       // PERF-02: the one service reaches JulOS over the network (the vault and the list of machines), so the warm time is JulOS's, not ours
+[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: with JulOS the one service finds the person's key (three reads), reads the own connections and calls JulOS over the network, so the warm time is JulOS's; on its own it is three trips
 public sealed class ConnectionsPage(ListConnections read) : Page
 {
     private ConnectionList _list = new([], [], 0, true);
@@ -39,7 +39,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
         var result = await c.Run(read, default);
-        if (!result.Ok) { _problem = result.Error; return; }          // not connected to JulOS is a state of the page, not a failure of it
+        if (!result.Ok) { _problem = result.Error; return; }          // JulOS does not answer and the person has no connection of their own: a state of the page, not a failure of it
         _list = result.Value;
     }
 
@@ -53,7 +53,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         RowAction.Link(ref h, "/connections/", r.Connection.Id, "", "rs.edit", Ic.Edit);
     }
 
-    /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin: the connections are in the JulOS vault, so it stays final (docs/DECISIONS.md 23).</summary>
+    /// <summary>The delete is a small dialog over the list (decision 483, P3); without script the link is the page. No bin, it stays final (docs/DECISIONS.md 23).</summary>
     private static readonly MenuItem[] MoveItems =
     [
         MenuItem.Post("rs.move_up", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/move", "up", false, ("dir", "up")),
@@ -79,12 +79,11 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         page.Title("rs.connections").Sub("rs.connections_sub");
         if (_problem is { } problem)
         {
-            // JulOS missing or without the right: the page is a way to connect it, nothing else (the list would be empty and wrong)
-            var link = problem.Code is "julos.missing" or "julos.scope" or "julos.denied";
-            page.Add(new Notice(link ? "warn" : "danger", new T("err." + problem.Code)));
-            if (link) page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary) { IconName = Ic.Key }).Class("form-actions"));
+            // every connection is in JulOS and it does not answer: an empty list would be wrong
+            JulOsNotice(page, problem.Code);
             return;
         }
+        if (_list.JulOsProblem is { } missing) JulOsNotice(page, missing);
 
         var search = new Form("/connections", new FormControl("q", "common.search", Form, ControlKind.Search, maxLength: 100, start: _query).LabelHidden("rs.search").Hints("off")) { Get = true, Layout = "" };
         page.Add(new El(Tag.Div, search).Class("toolbar"));
@@ -118,6 +117,14 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
         if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions, RowMenu = DeleteMenu }));
         page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+    }
+
+    /// <summary>What keeps JulOS from adding its connections, with the way to connect it when that is what helps.</summary>
+    private static void JulOsNotice(PageBody page, string code)
+    {
+        var link = code is "julos.missing" or "julos.scope" or "julos.denied";
+        page.Add(new Notice(link ? "warn" : "danger", new T("err." + code)));
+        if (link) page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Quiet) { IconName = Ic.Key }).Class("form-actions"));
     }
 
     /// <summary>The list by folder: one group per folder (A to Z), the connections without one last; the machines that have no connection yet stay below, each with its "New" link.</summary>

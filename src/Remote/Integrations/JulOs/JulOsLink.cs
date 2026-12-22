@@ -7,7 +7,7 @@ namespace Remote.Integrations.JulOs;
 /// <summary>
 /// Finds what a call to JulOS needs for one person: the connection this app made to JulOS (<c>/settings/connect</c>, as the hub, with the extra rights <c>vault</c>, <c>hosts</c> and <c>agent</c> that the app declares in
 /// <c>BaseAppOptions.HubScopes</c>, decision 416; the key is the hub's one key, opened by <see cref="AppConnections"/>) and the <c>sub</c> JulOS gave the person at sign-in (<c>users.hub_sub</c>). An execute service, so it
-/// reads on its own connection.
+/// reads on its own connection. Without JulOS the answer is the person's own store (<see cref="JulOsAccess.Own"/>).
 /// </summary>
 public sealed class JulOsLink(DataSources data, AppConnections connections) : IJulOsLink
 {
@@ -22,11 +22,13 @@ public sealed class JulOsLink(DataSources data, AppConnections connections) : IJ
     public async ValueTask<Result<JulOsAccess>> OpenAsync(Guid userId, CancellationToken ct)
     {
         var sub = (await data.Read.QueryAsync("select hub_sub from users where id = $1", r => r.IsDBNull(0) ? null : r.GetString(0), ct, userId)).FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(sub)) return Fail(Missing);
         // the one connection of kind "hub" is JulOS: its origin is known from the stored row, its key and granted rights come from AppConnections
         var hub = (await data.Read.QueryAsync(AppConnectionStore.HubSql, AppConnectionStore.Read, ct)).FirstOrDefault();
-        if (hub is null) return Fail(Missing);
-        return From(sub, await connections.GetAsync(hub.Origin, ct));
+        // no JulOS at all: Remote on its own, nothing to say about it (docs/DECISIONS.md 33)
+        if (string.IsNullOrWhiteSpace(sub) && hub is null) return JulOsAccess.Own(userId);
+        var access = From(sub, string.IsNullOrWhiteSpace(sub) || hub is null ? null : await connections.GetAsync(hub.Origin, ct));
+        // JulOS is part of this installation but cannot serve this person: their own connections work, and the list says what is missing
+        return access.Ok ? access.Value with { UserId = userId } : JulOsAccess.Own(userId, access.Error!.Code);
     }
 
     /// <summary>The access of a person from the two parts (pure: the tests use it). Null parts are "not there".</summary>

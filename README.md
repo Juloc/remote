@@ -1,6 +1,6 @@
 # Remote
 
-Remote opens your machines in the browser: a desktop or a terminal, from your phone or any computer. It works with JulOS: your connections and their logins live in your JulOS vault.
+Remote opens your machines in the browser: a desktop or a terminal, from your phone or any computer. It works on its own: your connections and their logins are stored encrypted in the app. With JulOS connected, the machines and connections from there are added to the same list.
 
 ![A remote desktop open in the browser, with the View menu open: zoom, fit to the window, resolution and frame rate](docs/screenshots/session-menu-wide-light.png)
 
@@ -41,7 +41,11 @@ docker compose up -d --build
 docker compose logs app
 ```
 
-Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account (password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Then connect JulOS in Settings, Connect: one connection to JulOS as the hub, with the rights `vault`, `hosts` and `agent` ticked. Without JulOS the app starts and signs you in, but there is nothing to list; it says so and leads you to connect JulOS.
+Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account (password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Then add your first connection: that is all it needs.
+
+**With JulOS (optional):** connect it in Settings, Connect, with the rights `vault`, `hosts` and `agent` ticked. Your JulOS machines and connections join the list, and new connections are saved there. The ones you made before stay in the app.
+
+**Backup:** save the volumes `data` and `db` together. The logins are encrypted with a key in `data`; without it nobody can open them.
 
 For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies). The desktop picture needs HTTPS (or localhost) in the browser.
 

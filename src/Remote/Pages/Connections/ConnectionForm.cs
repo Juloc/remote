@@ -105,7 +105,7 @@ internal static class ConnectionForm
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
 
-        // the login: typed here once, kept in the vault of JulOS, never shown again
+        // the login: typed here once, kept encrypted, never shown again
         var login = new List<IComponent> { new FormControl("user", "rs.f.user", state, maxLength: ConnectionRules.MaxUser, start: c?.User ?? "").Hints("off") };
         login.Add(new FormControl("password", "rs.f.password", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password").Hint(c?.HasPassword == true ? "rs.f.secret_kept" : "rs.f.password_hint"));
         login.Add(new FormCheck("askEachTime", "rs.f.ask", state, c?.AskEachTime ?? false));
