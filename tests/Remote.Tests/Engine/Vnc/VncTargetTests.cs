@@ -271,7 +271,7 @@ public sealed class VncTargetTests
         client.RequestSize(1100, 650);
         await WaitAsync(() => client.Width == 1100 && client.Height == 650, "the new size");
         lock (handler.Sizes) Assert.Contains((1100, 650), handler.Sizes);
-        Assert.Equal(1100 * 650 * 4, client.Framebuffer.Length);
+        Assert.True(client.Framebuffer.Length >= 1100 * 650 * 4, "the buffer keeps its capacity when the desktop gets smaller, so it may be longer than the picture");
         await WaitAsync(() => Colours(client) >= 3, "a picture in the new size");
         await cts.CancelAsync();
         await run;
