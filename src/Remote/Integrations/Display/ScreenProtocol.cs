@@ -41,6 +41,7 @@ namespace Remote.Integrations.Display;
 ///   7 Fenstergroesse breite(2) hoehe(2)
 ///   8 Schluesselbild bitte
 ///   9 Zwischenablage UTF-8-Text ...          (der Browser legt Text ab; der ferne Rechner holt ihn beim Einfuegen)
+///  19 Ansicht      breite(2) hoehe(2)   (so many pixels of the whole picture the browser wants: its window times the zoom on the picture; optional, without it message 7 counts; only a desktop that does not take that size is made smaller for it)
 ///  20 Ton ein/aus  an(1)                                  (ohne diese Nachricht kommt kein Ton)
 ///  21 Mikrofon     rate(4) PCM ...                         (Mono, 16 Bit, little endian; wird verworfen, solange der ferne Rechner keinen Ton verlangt)
 /// Die Tonnachrichten haben ihren eigenen Nummernbereich ab 20, damit sie nicht mit anderen Erweiterungen zusammenstossen.
@@ -69,7 +70,7 @@ public static class ScreenProtocol
     public const byte FromBrowserAck = 1, FromBrowserMove = 2, FromBrowserButton = 3, FromBrowserWheel = 4, FromBrowserKey = 5,
         FromBrowserUnicode = 6, FromBrowserResize = 7, FromBrowserKeyFrame = 8, FromBrowserClipboard = 9,
         FromBrowserSendBegin = 10, FromBrowserSendChunk = 11, FromBrowserSendEnd = 12, FromBrowserSendCancel = 13,
-        FromBrowserFileRequest = 14, FromBrowserFileCancel = 15, FromBrowserPause = 16, FromBrowserEnd = 17, FromBrowserKeysym = 18, FromBrowserCodecs = 30, FromBrowserQuality = 31, FromBrowserPing = 50;
+        FromBrowserFileRequest = 14, FromBrowserFileCancel = 15, FromBrowserPause = 16, FromBrowserEnd = 17, FromBrowserKeysym = 18, FromBrowserView = 19, FromBrowserCodecs = 30, FromBrowserQuality = 31, FromBrowserPing = 50;
 
     /// <summary>Nachrichten, die laenger als eine Eingabe sein duerfen (Text, Dateiname, Stueck einer Datei).</summary>
     public static bool MayBeLong(byte type) => type is FromBrowserClipboard or FromBrowserSendBegin or FromBrowserSendChunk or FromBrowserMicrophone or FromBrowserFileRequest;
@@ -317,6 +318,18 @@ public static class ScreenProtocol
         result[2] = hardware ? (byte)1 : (byte)0;
         text.CopyTo(result, 3);
         return result;
+    }
+
+    /// <summary>Message 19: null when it is too short or names no size; a side under 200 counts as 200.</summary>
+    public static (int Width, int Height)? ParseView(ReadOnlySpan<byte> message)
+    {
+        if (message.Length < 5)
+        {
+            return null;
+        }
+
+        int width = BinaryPrimitives.ReadUInt16BigEndian(message[1..]), height = BinaryPrimitives.ReadUInt16BigEndian(message[3..]);
+        return width == 0 || height == 0 ? null : (Math.Max(200, width), Math.Max(200, height));
     }
 
     /// <summary>Die Codecs aus der Adresse des WebSockets (codecs=Zahl); fehlt sie oder ist sie Unsinn, gilt nur H.264.</summary>

@@ -74,6 +74,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     public const int MaxPicturesInFlight = 3;
 
     private const int FramesPerSecond = 30;
+
+    // So long a desktop that can follow the window gets to take the asked size before the picture is scaled instead.
+    private const int FollowGraceMs = 5000;
     private const int SharpenGapMs = 30;
     private const int IdleWaitMs = 250;
 
@@ -149,7 +152,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // Gewuenschte Groesse des Desktops (die des Browserfensters) und was daraus geworden ist; unter _gate gelesen und geschrieben.
     private int _wantWidth, _wantHeight, _askedWidth, _askedHeight;
     private bool _settled = true;
-    private long _lastAskedAt, _resizedAt;
+    private long _lastAskedAt, _resizedAt, _wantedAt;
+
+    // How much of the picture the browser wants (message 19, under _gate; 0: it has not said), and the scaling in front of the client (decision 34).
+    private int _viewWidth, _viewHeight;
+    private ScaledSource? _scaled;
 
     private readonly CertificateTrust? _trust;
     private readonly SharedDrive? _drive;
@@ -285,8 +292,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         }
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
-        var rdp = new RdpClient(_options!, this, message => _log?.LogDebug("RDP: {Message}", message)) { AdvertiseGraphics = useGfx };
-        _source = rdp;
+        var scaled = new ScaledSource(this, ScaleTarget, () => Volatile.Read(ref _passthrough));
+        var rdp = new RdpClient(_options!, scaled, message => _log?.LogDebug("RDP: {Message}", message)) { AdvertiseGraphics = useGfx };
+        scaled.Attach(rdp);
+        _scaled = scaled;
+        _source = scaled;
         var channels = new DynamicChannels();
         var display = new DisplayControlChannel();
         channels.Register(display);
@@ -315,7 +325,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 _log?.LogInformation("RDP-Zertifikat {Decision}", CertificateTrust.Describe(decided));
             }
 
-            SetPendingSize(rdp.Width, rdp.Height);
+            scaled.Refresh();
+            SetPendingSize(scaled.Width, scaled.Height);
 
             var read = rdp.RunAsync(linked.Token);
             var encode = EncodeLoopAsync(linked.Token);
@@ -359,12 +370,15 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private async Task RunVncAsync(VncOptions options, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
-        var vnc = new VncClient(options, this, message => _log?.LogDebug("VNC: {Message}", message))
+        var scaled = new ScaledSource(this, ScaleTarget);
+        var vnc = new VncClient(options, scaled, message => _log?.LogDebug("VNC: {Message}", message))
         {
             ClipboardReceived = text => _events.Writer.TryWrite(new ScreenClipboardText(text)),
         };
+        scaled.Attach(vnc);
+        _scaled = scaled;
         _vnc = vnc;
-        _source = vnc;
+        _source = scaled;
         await vnc.ConnectAsync(linked.Token).ConfigureAwait(false);
 
         // Angemeldet: ein neues oder bestaetigtes Zertifikat (VeNCrypt mit TLS) wird jetzt gemerkt
@@ -374,7 +388,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _log?.LogInformation("VNC-Zertifikat {Decision}", CertificateTrust.Describe(decided));
         }
 
-        SetPendingSize(vnc.Width, vnc.Height);
+        scaled.Refresh();
+        SetPendingSize(scaled.Width, scaled.Height);
         PublishCursor(new ScreenCursor(CursorKind.Default, 0, 0, 0, 0, null));
 
         var read = vnc.RunAsync(linked.Token);
@@ -874,8 +889,41 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             {
                 _wantWidth = width;
                 _wantHeight = height;
+                _wantedAt = Environment.TickCount64;
                 _settled = false;
             }
+        }
+
+        Wake();
+    }
+
+    /// <summary>
+    /// So many pixels of the whole picture the browser wants to see: its window, times the zoom a person has on the picture (message 19). Without it
+    /// the asked size counts. Only a desktop that does not take the asked size is made smaller for it (<see cref="ScaledSource"/>).
+    /// </summary>
+    public void SetView(int width, int height)
+    {
+        lock (_gate)
+        {
+            _viewWidth = width;
+            _viewHeight = height;
+        }
+
+        Wake();
+    }
+
+    /// <summary>What <see cref="ScaledSource"/> scales towards for a desktop of this size; null while the desktop may still take the asked size.</summary>
+    private (int Width, int Height)? ScaleTarget(int width, int height)
+    {
+        var follows = _vnc is { } vnc ? vnc.CanResize : _display is { IsReady: true };
+        lock (_gate)
+        {
+            if (follows && _wantWidth > 0 && (width != _wantWidth || height != _wantHeight) && Environment.TickCount64 - _wantedAt < FollowGraceMs)
+            {
+                return null;
+            }
+
+            return _viewWidth > 0 ? (_viewWidth, _viewHeight) : (_wantWidth, _wantHeight);
         }
     }
 
@@ -1042,6 +1090,12 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     /// </summary>
     public void Resume()
     {
+        // The new browser says itself how much it shows (an old page does not: then the asked size counts)
+        lock (_gate)
+        {
+            _viewWidth = _viewHeight = 0;
+        }
+
         // Was der alte Browser noch haette hoeren sollen, ist veraltet
         while (_events.Reader.TryRead(out _))
         {
@@ -1105,6 +1159,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 try { await _wake.WaitAsync(IdleWaitMs, cancellationToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
                 continue;
+            }
+
+            if (_scaled is { } scaled && scaled.Refresh())
+            {
+                SetPendingSize(scaled.Width, scaled.Height);
             }
 
             if (TakePendingSize(out var size))

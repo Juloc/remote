@@ -53,6 +53,38 @@ export function remoteSize({ stage, dpr = 1, k = 1 }) {
   return { w: Math.max(400, Math.floor((stage.w * dpr * k) / 4) * 4), h: Math.max(300, Math.floor((stage.h * dpr * k) / 2) * 2) };
 }
 
+/**
+ * How many pixels of the whole picture the page wants (message 19): what would be asked of the machine (k = 1 for a fixed resolution, which is not asked for) times the zoom a person
+ * has on the picture. A machine that keeps its size is made smaller on the server to this.
+ */
+export function viewSize({ stage, dpr = 1, k = 1, zoom = 1, pinned = false, vm = (s) => s }) {
+  const base = vm(remoteSize({ stage, dpr, k: pinned ? 1 : k })), z = zoom > 1 ? zoom : 1;
+  return { w: Math.min(65535, Math.round(base.w * z)), h: Math.min(65535, Math.round(base.h * z)) };
+}
+
+/** Sends the view when it has stood for a moment and differs from what went last. want() is {w,h}, or null while nothing can be sent. */
+export class ViewReport {
+  constructor(want, send, { now = () => Date.now(), set = (f, ms) => setTimeout(f, ms), clear = (t) => clearTimeout(t) } = {}) {
+    Object.assign(this, { want, send, now, set, clear });
+    this.last = null; this.timer = 0; this.due = 0;
+  }
+  /** A new connection: the server knows nothing yet. */
+  reset() { this.clear(this.timer); this.last = null; this.due = 0; }
+  /** Later calls never shorten a wait that is longer (the first one after connecting leaves the machine time to take the asked size). */
+  schedule(delay = 300) {
+    const now = this.now();
+    this.due = Math.max(this.due, now + delay);
+    this.clear(this.timer);
+    this.timer = this.set(() => this.flush(), this.due - now);
+  }
+  flush() {
+    this.due = 0;
+    const v = this.want();
+    if (!v || (this.last && Math.abs(v.w - this.last.w) <= 8 && Math.abs(v.h - this.last.h) <= 16)) return;
+    this.last = v; this.send(v);
+  }
+}
+
 /* ---------- the zoom of the machine's display: it changes k, i.e. the resolution asked for (not the optical zoom of the view) ---------- */
 export const ZOOM_PERCENTS = [75, 100, 125, 150, 175, 200];
 /** 100 % is k = 1 (the machine's pixels 1:1 on the screen); 200 % is k = 0.5 (half the pixels, shown twice as large). */
