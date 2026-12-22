@@ -343,7 +343,9 @@ public sealed class VncTargetTests
     {
         var big = Environment.GetEnvironmentVariable("REMOTE_TEST_VNC_BIG_HOST");
         Assert.SkipWhen(big is null, "REMOTE_TEST_VNC_BIG_HOST nicht gesetzt");
-        var ct = TestContext.Current.CancellationToken;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(60));
+        var ct = cts.Token;
         var handler = new Handler();
         var wanted = (Width: 1125, Height: 2100);
         var scaled = new ScaledSource(handler, (_, _) => wanted);
@@ -359,7 +361,7 @@ public sealed class VncTargetTests
         Assert.True(scaled.Refresh());
         Assert.Equal((3840, 2160), (scaled.Width, scaled.Height));
         Assert.Same(client.Framebuffer, scaled.Framebuffer);
-        client.Disconnect();
+        await cts.CancelAsync();       // Disconnect only ends the sending; the reading ends with the token, as in ScreenStream
         await run;
     }
 
