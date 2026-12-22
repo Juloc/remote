@@ -22,6 +22,10 @@ public sealed class RdpOptions
     // to send; the graphics pipeline is not offered then). Anything but 16 counts as 32. The server decides; RdpClient.ColorDepth says what it became.
     public int ColorDepth { get; init; } = 32;
 
+    // Two or more: the desktop spans these monitors and is the rectangle around them (Width and Height do not count); they have to pass
+    // MonitorLayout.Check, or the connect fails. None or one: one screen of Width by Height.
+    public IReadOnlyList<RdpMonitor> Monitors { get; init; } = [];
+
     // Windows' keyboard layout id, e.g. 0x407 for German.
     public uint KeyboardLayout { get; init; } = 0x409;
 

@@ -8,9 +8,21 @@ Remote works on its own (decision 33, built). Then these, all wanted. One slice 
 | 2 | Big pictures made smaller before sending | a source between the client (RDP with a fixed size, VNC that cannot resize) and `ScreenStream` that scales the picture to what the browser shows, and more of it while the person zooms in; a desktop larger than the encoder takes opens too | built (decision 34) |
 | 3 | The own keys the same on every device | the key rows (`rs.keyrows.v2`) kept per person on the server, phone and computer apart as today; replaces decision 6 for the rows, not for the touch settings | built (decision 35) |
 | 4 | Faster VNC | the Tight encoding | built, with a fix for streams that broke |
-| 5 | Fastest response | the level exists (short buffers, two pictures under way); missing: fewer colours (16 bit) for RDP | after 2 |
-| 6 | Several monitors | RDP: the monitors in the client data and Display Control, one picture over all; the page opens one window per monitor (Window Management API where the browser has it) | after 5 |
+| 5 | Fastest response | the level exists (short buffers, two pictures under way) and asks RDP for 16-bit colour at the next connect (decision 36) | built |
+| 6 | Several monitors | RDP: the monitors in the client data and Display Control, one picture over all; the page opens one window per monitor (Window Management API where the browser has it) | engine built (decision 36), the page waits for the owner |
 | 7 | Sign in to a Mac | VNC security type 30 (Apple): Diffie-Hellman, MD5, AES. The key exchange would be written here with .NET's `BigInteger`: rule C-13 forbids own cryptography, so it needs the owner's yes first | waits for the owner |
 | 8 | The login of a machine from JulOS | needs a door in JulOS (the login of a host for its owner's Remote) | waits for JulOS |
 | 9 | The connection as a graph | the chart of base is being redone and no app draws its own (owner, 22 Dec): asked of base | waits for base |
 | 10 | An agent of our own, also to help the family | an app on the machine that shows its real screen, without RDP and without an open port; help for a person who says yes on their own screen each time. A project of its own: a plan with its scope comes after 1 to 6 | plan later |
+
+## Several monitors: what the page needs
+
+Built in the engine: `RdpOptions.Monitors` for a connect, `ScreenStream.SetMonitors` during a session. The picture stays ONE, the rectangle around all monitors (limit for 4K: decision 36). Not tried against a real Windows.
+
+- Asking: where the browser has the Window Management API (Chromium on a computer, after the person allows it), `getScreenDetails()` gives each screen's place and size; a new message carries them, the server checks them (even widths, one primary at 0,0). Without it: "add a monitor" by hand, placed to the right.
+- A: one window per monitor, opened from the first one (`window.open` on the same origin); only the first holds the WebSocket and the decoder.
+  - A1: the first window draws each monitor's rectangle of the decoded frame into the others' canvases (`drawImage`): one decode, simple; needs the first window open and not throttled in the background.
+  - A2: frames go to the others by `postMessage` (a cloned `VideoFrame`) and each draws its own part; smoother, more code.
+- B: one window in full screen over all screens: browsers do not allow it. C: one window with tabs "monitor 1, 2" that shows one part at a time: works on phones too, shows one at once.
+- Input: each window adds its monitor's place (minus the rectangle's left and top) and the scale to the pointer, and passes keys to the first window; pressed keys are released when a window loses focus.
+- A window that closes: after a short grace (a reload) the layout is sent without it and its programs move; closing the first ends all views, the session is kept as today.

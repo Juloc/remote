@@ -18,7 +18,26 @@ public sealed partial class RdpClient
     // The MCS channel every session has for its own messages.
     private const ushort DefaultIoChannel = 1003;
 
+    // EXTENDED_CLIENT_DATA_SUPPORTED in the flags of the server's negotiation answer (MS-RDPBCGR 2.2.1.2.1).
+    private const int ExtendedClientData = 0x01;
+
+    // The flags of the server's negotiation answer (set by the tests that look at the client data).
+    internal int ServerFlags { get; set; }
+
+    // The size asked for: the one of the options, or the rectangle around the monitors.
+    private (int Width, int Height) AskedSize
+    {
+        get
+        {
+            if (_monitors.Length == 0) return (_options.Width, _options.Height);
+            var bounds = MonitorLayout.Bounds(_monitors);
+            return (bounds.Width, bounds.Height);
+        }
+    }
+
     private uint _selectedProtocol;
+    // The monitors of a session with more than one (else empty).
+    private readonly RdpMonitor[] _monitors;
     private bool _certificateRefused;
     private bool _certificateDeclined;
     private string? _presentedFingerprint;
@@ -157,7 +176,7 @@ public sealed partial class RdpClient
         }
 
         var type = reader.U8();
-        reader.U8();
+        ServerFlags = reader.U8();
         reader.U16();
         var value = reader.U32();
         if (type == 0x03)
@@ -366,7 +385,8 @@ public sealed partial class RdpClient
         // Core data.
         data.U16(0xC001).U16(216);
         data.U32(0x00080004);
-        data.U16(_options.Width).U16(_options.Height);
+        var (width, height) = AskedSize;
+        data.U16(width).U16(height);
         data.U16(0xCA01).U16(0xAA03);
         data.U32(_options.KeyboardLayout);
         data.U32(19041);
@@ -401,6 +421,28 @@ public sealed partial class RdpClient
             var name = new byte[8];
             Encoding.ASCII.GetBytes(channel.Name.AsSpan(0, Math.Min(7, channel.Name.Length)), name);
             data.Bytes(name).U32(channel.Options);
+        }
+
+        if (_monitors.Length > 0)
+        {
+            // Monitor data (TS_UD_CS_MONITOR, 2.2.1.3.6): flags, the number, then left, top, right and bottom (inclusive) of each and
+            // whether it is the primary one, which is at (0, 0).
+            data.U16(0xC005).U16(12 + (_monitors.Length * 20)).U32(0).U32((uint)_monitors.Length);
+            foreach (var m in _monitors)
+            {
+                data.I32(m.Left).I32(m.Top).I32(m.Left + m.Width - 1).I32(m.Top + m.Height - 1).U32(m.Primary ? 1u : 0u);
+            }
+
+            if ((ServerFlags & ExtendedClientData) != 0)
+            {
+                // Extended monitor data (TS_UD_CS_MONITOR_EX, 2.2.1.3.9): per monitor the physical size (0: not known), the orientation
+                // and the two scale factors (100 percent).
+                data.U16(0xC008).U16(16 + (_monitors.Length * 20)).U32(0).U32(20).U32((uint)_monitors.Length);
+                for (var i = 0; i < _monitors.Length; i++)
+                {
+                    data.U32(0).U32(0).U32(0).U32(100).U32(100);
+                }
+            }
         }
 
         return data.ToArray();

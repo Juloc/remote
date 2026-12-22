@@ -38,9 +38,14 @@ public sealed partial class RdpClient : IScreenSource
     public RdpClient(RdpOptions options, IRdpHandler handler, Action<string>? log = null)
     {
         _options = options;
+        // a copy: what is checked before the connect is what is sent
+        _monitors = options.Monitors.Count > 1 ? [.. options.Monitors] : [];
         _handler = handler;
         _log = log;
     }
+
+    // The monitors the server says the desktop has (its Monitor Layout PDU); empty until it sent one that can be read.
+    public IReadOnlyList<RdpMonitor> ServerMonitors { get; private set; } = [];
 
     public int Width { get; private set; }
 
@@ -92,6 +97,11 @@ public sealed partial class RdpClient : IScreenSource
     // Connects and signs in; returns when the remote desktop is active. Throws RdpException.
     public async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        if (_monitors.Length > 0 && MonitorLayout.Check(_monitors) is var broken && broken != MonitorRule.None)
+        {
+            throw new RdpException($"The monitor layout is not valid ({broken}).");
+        }
+
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
         try
         {

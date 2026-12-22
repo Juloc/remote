@@ -89,28 +89,64 @@ public sealed class DisplayControlChannel : DynamicChannel
         }
 
         (width, height) = Fit(width, height, area);
+        return SendLayout(send, [new RdpMonitor(0, 0, width, height, true)]);
+    }
 
-        // One primary monitor at 0,0. The physical size stays 0, which a server has to ignore (anything
-        // outside 10 to 10000 mm is), no rotation, and scale factors of 100 percent.
-        var layout = new ByteWriter(HeaderLength + 8 + MonitorLength)
+    // Asks for a desktop of these monitors. Nothing is brought into shape here (a changed size would leave gaps): false when the server
+    // is not ready, when the list breaks a rule (MonitorLayout.Check) or goes beyond the number of monitors or the area the server
+    // announced; true says the request went out, not that the server will follow it.
+    public bool SetLayout(IReadOnlyList<RdpMonitor> monitors)
+    {
+        var send = Send;
+        int most;
+        long area;
+        lock (_gate)
+        {
+            if (!_ready || send is null)
+            {
+                return false;
+            }
+
+            (most, area) = (_maxMonitors, _maxArea);
+        }
+
+        var broken = MonitorLayout.Check(monitors, most, area);
+        if (broken != MonitorRule.None)
+        {
+            Report($"did not send a monitor layout that breaks a rule ({broken})");
+            return false;
+        }
+
+        return SendLayout(send, monitors);
+    }
+
+    // DISPLAYCONTROL_MONITOR_LAYOUT_PDU (2.2.2.2). The physical size stays 0, which a server has to ignore (anything outside 10 to
+    // 10000 mm is), no rotation, and scale factors of 100 percent.
+    private bool SendLayout(Action<ReadOnlyMemory<byte>> send, IReadOnlyList<RdpMonitor> monitors)
+    {
+        var length = HeaderLength + 8 + (MonitorLength * monitors.Count);
+        var writer = new ByteWriter(length)
             .U32(TypeMonitorLayout)
-            .U32(HeaderLength + 8 + MonitorLength)
+            .U32((uint)length)
             .U32(MonitorLength)
-            .U32(1)
-            .U32(Primary)
-            .U32(0)
-            .U32(0)
-            .U32((uint)width)
-            .U32((uint)height)
-            .U32(0)
-            .U32(0)
-            .U32(0)
-            .U32(100)
-            .U32(100)
-            .ToArray();
+            .U32((uint)monitors.Count);
+        foreach (var m in monitors)
+        {
+            writer.U32(m.Primary ? Primary : 0)
+                .U32((uint)m.Left)
+                .U32((uint)m.Top)
+                .U32((uint)m.Width)
+                .U32((uint)m.Height)
+                .U32(0)
+                .U32(0)
+                .U32(0)
+                .U32(100)
+                .U32(100);
+        }
+
         try
         {
-            send(layout);
+            send(writer.ToArray());
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

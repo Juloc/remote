@@ -10,7 +10,7 @@ public sealed partial class RdpClient
 {
     // The largest picture update, put together from fragments, this client accepts. Announced to the server.
     private const int MaxFragmented = 8 * 1024 * 1024;
-    private const long MaxPixels = 40_000_000;
+    internal const long MaxPixels = 40_000_000;
     private const int PointerCacheSize = 32;
 
     private readonly uint[] _palette = new uint[256];
@@ -185,8 +185,7 @@ public sealed partial class RdpClient
         reader.Skip(sourceLength);
         var count = reader.U16();
         reader.U16();
-        var width = _options.Width;
-        var height = _options.Height;
+        var (width, height) = AskedSize;
         for (var i = 0; i < count && reader.Remaining >= 4; i++)
         {
             var type = reader.U16();
@@ -421,6 +420,18 @@ public sealed partial class RdpClient
 
                 _active = true;
                 OpenChannels();
+                break;
+            case 0x37:
+                // Monitor Layout PDU: which monitors the desktop has. Only kept; the picture's size comes from the capabilities.
+                if (MonitorLayout.ReadServerLayout(reader.Rest()) is { } monitors)
+                {
+                    ServerMonitors = monitors;
+                }
+                else
+                {
+                    _log?.Invoke("the server's monitor layout cannot be read; it is left out");
+                }
+
                 break;
             case 0x2F:
                 var code = reader.U32();
