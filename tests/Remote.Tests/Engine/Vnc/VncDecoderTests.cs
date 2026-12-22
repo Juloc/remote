@@ -204,6 +204,46 @@ public sealed class VncDecoderTests
 
     // ---- ZRLE ----
 
+    // The inflater takes its input in blocks of 8 kB. When the last bytes of a rectangle's piece (the end of the server's flush) fell into the next
+    // block, the rectangle was complete without them, and they were lost when the next piece came: the stream broke for good, some minutes into
+    // a session. Pieces around one and two blocks, with pixels that do not compress.
+    [Theory]
+    [InlineData(8 * 1024)]
+    [InlineData(16 * 1024)]
+    public void A_stream_goes_on_whatever_the_length_of_the_piece_before(int block)
+    {
+        var random = new Random(5);
+        for (var rows = 1; rows <= 24; rows++)
+        {
+            // 4 bytes a pixel: the piece ends a little before, at and after the end of a block
+            var width = (block - 48 + rows * 4) / 4;
+            var pixels = new byte[width * 4];
+            random.NextBytes(pixels);
+            var canvas = new RfbCanvas(width, 1);
+            using var zlib = new Compressor();
+            using var inflation = new VncDecoders.Inflation();
+            VncDecoders.DecodeZlib(Reader(zlib.Rect(pixels)), canvas, inflation, 0, 0, width, 1);
+            VncDecoders.DecodeZlib(Reader(zlib.Rect(Repeat(Px(1, 2, 3), width))), canvas, inflation, 0, 0, width, 1);
+            Assert.Equal(((byte)1, (byte)2, (byte)3), At(canvas, width - 1, 0));
+
+            using var zrle = new Compressor();
+            using var second = new VncDecoders.Inflation();
+            // one raw ZRLE tile of 64 x 43 is 8256 bytes: a tile of this many rows of noise, then one colour
+            var tall = Math.Min(64, (block / (64 * 3)) + rows - 12);
+            if (tall < 1)
+            {
+                continue;
+            }
+
+            var tile = new byte[64 * tall * 3];
+            random.NextBytes(tile);
+            var screen = new RfbCanvas(64, 64);
+            VncDecoders.DecodeZrle(Reader(zrle.Rect([0, .. tile])), screen, second, 0, 0, 64, tall);
+            VncDecoders.DecodeZrle(Reader(zrle.Rect([1, .. Cpx(4, 5, 6)])), screen, second, 0, 0, 64, 64);
+            Assert.Equal(((byte)4, (byte)5, (byte)6), At(screen, 63, 63));
+        }
+    }
+
     private static byte[] Zrle(Compressor compressor, params byte[][] tiles) => compressor.Rect(tiles.SelectMany(t => t).ToArray());
 
     [Fact]
