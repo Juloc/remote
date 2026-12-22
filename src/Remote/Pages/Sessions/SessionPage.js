@@ -37,7 +37,7 @@ import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError } from './login.js';
 import { attachTouch } from './touch-session.js';
-import { KeyRows } from './key-rows.js';
+import { KeyRows, syncKeys } from './key-rows.js';
 import { createSender } from './remote-send.js';
 import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer } from './clip-send.js';
@@ -154,6 +154,8 @@ function RemoteSession(rootEl) {
       sendfile: () => sender.pickFiles(), sendfolder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), pasteimg: () => pasteImageKey(), fullscreen,
     },
   });
+
+  syncKeys(rows);
 
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); } });

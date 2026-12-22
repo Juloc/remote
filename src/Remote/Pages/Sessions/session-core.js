@@ -33,10 +33,10 @@ export async function postTicket(body) {
   }
 }
 
-/** Fetches JSON from one of the app's own doors with the headers of a script (SEC-04); the answer is { ok, status, data }. */
-export async function door(method, path, body) {
+/** Fetches JSON from one of the app's own doors with the headers of a script (SEC-04); the answer is { ok, status, data }. keepalive: the request outlives a page that goes. */
+export async function door(method, path, body, { keepalive = false } = {}) {
   try {
-    const resp = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, signal: AbortSignal.timeout(10000), body: body ? JSON.stringify(body) : undefined });
+    const resp = await fetch(path, { method, keepalive, headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, signal: AbortSignal.timeout(10000), body: body ? JSON.stringify(body) : undefined });
     const data = resp.status === 204 ? {} : await resp.json().catch(() => ({}));
     return { ok: resp.ok, status: resp.status, data };
   } catch { return { ok: false, status: 0, data: {} }; }

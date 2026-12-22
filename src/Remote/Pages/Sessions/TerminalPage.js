@@ -18,7 +18,7 @@ import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
-import { KeyRows } from './key-rows.js';
+import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { followLayout } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
@@ -71,6 +71,7 @@ function TerminalSession(rootEl) {
     },
   });
   rows.onToggle = () => frame.syncBand();
+  syncKeys(rows);
 
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
   /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */

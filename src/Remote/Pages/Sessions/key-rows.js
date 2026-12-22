@@ -3,10 +3,11 @@
  * unfolds above it, with "Tasten bearbeiten" at its end. A key is a combination ("ctrl+c"), a shortcut (a row of combinations), a text snippet, a hold key (Ctrl, Alt, Shift, Win: tap once = the next key or click, twice = held, again = off;
  * keys-sticky.js) or an action of the page. In edit mode a tap opens the editor (change, delete, move) and the "+" adds a key. Moved from JulOS (app.js, "Tasten"); written as DOM nodes (SEC-05).
  *
- * Where it is kept: in this browser (localStorage), per device (docs/DECISIONS.md, 6). The layout is versioned: the first time version 2 finds a layout of version 1 it is migrated once, the person's own keys kept (migrateRows).
+ * Where it is kept: in this browser (localStorage), and for the person on the server, so it is the same on every device (key-sync.js, docs/DECISIONS.md, 35). The layout is versioned: the first time version 2 finds a layout of version 1 it is migrated once, the person's own keys kept (migrateRows).
  * ===================================================================== */
 import { t } from './i18n.js';
-import { el } from './session-core.js';
+import { el, door } from './session-core.js';
+import { createKeySync } from './key-sync.js';
 import { icon } from './sicons.js';
 import { StickyMods } from './keys-sticky.js';
 import { actionChoices } from './key-actions.js';
@@ -115,7 +116,8 @@ export class KeyRows {
     this.sticky = new StickyMods({ down: (s) => this.alive() && o.down(s), up: (s) => this.alive() && o.up(s), changed: () => this.paint() });
     this.chain = Promise.resolve();
     this.expanded = loadExpanded(this.storage); this.editing = false; this.live = true;
-    this.onToggle = () => {}; this.onPaint = () => {};
+    this.onToggle = () => {}; this.onPaint = () => {}; this.onChange = () => {};
+    this.editorOpen = false;
     this.paint();
   }
 
@@ -168,7 +170,9 @@ export class KeyRows {
   }
 
   /* ---------- drawing ---------- */
-  save() { saveRows(this.rows, this.storage); }
+  save() { saveRows(this.rows, this.storage); this.onChange(); }
+  /** Rows that came from the server (another device): kept here and drawn, not sent back. */
+  take(rows) { this.rows = clone(rows); saveRows(this.rows, this.storage); this.paint(); }
   keyButton(def, r, i) {
     const known = def.type === 'action' ? ACTION_ICON[def.value.toLowerCase()] : null;
     const b = el('button', 'btn', known ? '' : labelOf(def)); b.type = 'button';
@@ -226,7 +230,7 @@ export class KeyRows {
   /** Asks, then puts the default keys back (the phone's editor and the PC band's Combos menu both). */
   async resetAll() {
     if (!(await ask(t('rs.js.keyrows.reset'), t('rs.js.keyrows.reset_text'), t('rs.js.keyrows.reset')))) return;
-    this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint();
+    this.rows = clone(DEFAULT_ROWS); try { this.storage.removeItem(STORE); } catch { /* none */ } this.paint(); this.onChange();
   }
   labelOf(def) { return labelOf(def); }
   /** The combinations this kind of connection sees (the same keys as the phone's grid): [{ def, ri, i }]. */
@@ -290,9 +294,22 @@ export class KeyRows {
     }
     btn(t('rs.js.keyrows.cancel'), '', () => d.close());
     const sb = el('div', 'sheet-body'); sb.append(el('h2', 'sheet-title', i >= 0 ? t('rs.js.keyrows.edit_key') : t('rs.js.keyrows.new_key', { group: rowTitle(row) })), form, row2); d.append(sb);
-    d.addEventListener('close', () => d.remove());
-    document.body.append(d); d.showModal(); label.focus();
+    d.addEventListener('close', () => { this.editorOpen = false; d.remove(); });
+    this.editorOpen = true; document.body.append(d); d.showModal(); label.focus();
   }
+}
+
+/** Keeps these rows the same on every device of the person: the local ones are already drawn, the server is asked in the background. Both session pages call it right after making their rows. */
+export function syncKeys(rows, win = window) {
+  const sync = createKeySync({
+    request: (method, body, opts) => door(method, '/api/remote/key-rows', body, opts),
+    storage: rows.storage, defaults: DEFAULT_ROWS, read: () => rows.rows, apply: (r) => rows.take(r),
+    busy: () => rows.editorOpen,          // an open editor points into the rows: they are not swapped under it
+  });
+  rows.onChange = () => sync.changed();
+  win.addEventListener('pagehide', () => sync.flush());
+  sync.start();
+  return sync;
 }
 
 export { charKeysym };
