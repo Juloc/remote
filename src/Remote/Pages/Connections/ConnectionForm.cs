@@ -92,7 +92,8 @@ internal static class ConnectionForm
 
         // the machine: one of the JulOS list or an address of its own (a list that is not there leaves only the address)
         var host = c?.HostId ?? preferredHost;
-        if (machines.Count > 0 || host is not null)
+        var choose = machines.Count > 0 || host is not null;
+        if (choose)
         {
             var choices = new List<Choice> { new("", "rs.f.no_machine") };
             choices.AddRange(machines.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).Select(m => new Choice(m.Id.ToString(), "", null, m.Name)));
@@ -101,7 +102,7 @@ internal static class ConnectionForm
         }
         // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 733)
         where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off").Suggestions(folders ?? []));
-        where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint("rs.f.address_hint").Raw().Hints("off"));
+        where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint(choose ? "rs.f.address_hint" : "rs.f.address_only").Raw().Hints("off"));
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
 

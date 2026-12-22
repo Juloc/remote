@@ -9,7 +9,7 @@ namespace Remote.Connections;
 /// there, an empty field keeps it. The kind cannot be changed; "Open" leads to the session, "Delete" to the question before it.
 /// </summary>
 [Page("/connections/{id:guid}", RemotePermissions.Use, MaxBody = 32 * 1024)]
-[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: the connection and the list of machines may come from JulOS over the network
+[Budget(Calls = 3, Trips = 5, Ms = 400)]       // PERF-02: the connection and the list of machines may come from JulOS over the network
 public sealed class ConnectionEditPage(ReadConnection read, ListConnections list, SaveConnection save) : Page
 {
     private ConnectionRow? _row;

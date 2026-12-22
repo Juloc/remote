@@ -169,6 +169,7 @@ public sealed class OwnConnectionsTests
         Guid last = default;
         for (var i = 0; i < ConnectionRules.MaxPerPerson; i++) last = (await Book(kit).SaveAsync(JulOsAccess.Own(person.Id), Pc("PC " + i), default)).Value.Id;
         Assert.Equal("connections.full", (await Book(kit).SaveAsync(JulOsAccess.Own(person.Id), Pc("One more"), default)).Error!.Code);
+        Assert.DoesNotContain("Mit eigener Adresse", await Page(kit, "/connections", person.Token));        // a heading that only means something beside machines
         foreach (var url in new[] { "/connections", $"/connections/{last}", $"/session/{last}" })
         {
             var html = await Page(kit, url, person.Token);

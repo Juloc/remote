@@ -19,14 +19,17 @@ public sealed class JulOsLink(DataSources data, AppConnections connections) : IJ
     /// <summary>The code of the one answer for "this person cannot be served by JulOS now": not signed in through JulOS, or JulOS not connected. The text tells where to connect.</summary>
     public const string Missing = "julos.missing", NoVaultRight = "julos.scope";
 
+    private const string LookSql = "select (select hub_sub from users where id = $1), (select origin from app_connections where kind = 'hub' order by linked_at desc limit 1)";
+
+    private static string? Text(Npgsql.NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+
     public async ValueTask<Result<JulOsAccess>> OpenAsync(Guid userId, CancellationToken ct)
     {
-        var sub = (await data.Read.QueryAsync("select hub_sub from users where id = $1", r => r.IsDBNull(0) ? null : r.GetString(0), ct, userId)).FirstOrDefault();
-        // the one connection of kind "hub" is JulOS: its origin is known from the stored row, its key and granted rights come from AppConnections
-        var hub = (await data.Read.QueryAsync(AppConnectionStore.HubSql, AppConnectionStore.Read, ct)).FirstOrDefault();
+        // one trip: the person's sub and the origin of the one connection of kind "hub", which is JulOS; its key and granted rights come from AppConnections
+        var (sub, hub) = (await data.Read.QueryAsync(LookSql, r => (Text(r, 0), Text(r, 1)), ct, userId))[0];
         // no JulOS at all: Remote on its own, nothing to say about it (docs/DECISIONS.md 33)
         if (string.IsNullOrWhiteSpace(sub) && hub is null) return JulOsAccess.Own(userId);
-        var access = From(sub, string.IsNullOrWhiteSpace(sub) || hub is null ? null : await connections.GetAsync(hub.Origin, ct));
+        var access = From(sub, string.IsNullOrWhiteSpace(sub) || hub is null ? null : await connections.GetAsync(hub, ct));
         // JulOS is part of this installation but cannot serve this person: their own connections work, and the list says what is missing
         return access.Ok ? access.Value with { UserId = userId } : JulOsAccess.Own(userId, access.Error!.Code);
     }

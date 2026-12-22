@@ -11,7 +11,7 @@ namespace Remote.Connections;
 /// a notice says why (I18N-02). <see cref="ListConnections"/> is an Execute service that opens its own connection to the database and may call JulOS, so the page declares the budget and says why (PERF-02).
 /// </summary>
 [Page("/connections", RemotePermissions.Use)]
-[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: with JulOS the one service finds the person's key (three reads), reads the own connections and calls JulOS over the network, so the warm time is JulOS's; on its own it is three trips
+[Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: with JulOS the one service finds the person's key (two reads), reads the own connections and calls JulOS over the network, so the warm time is JulOS's; on its own it is two reads
 public sealed class ConnectionsPage(ListConnections read) : Page
 {
     private ConnectionList _list = new([], [], 0, true);
@@ -115,7 +115,13 @@ public sealed class ConnectionsPage(ListConnections read) : Page
             return;
         }
         if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
-        if (own.Count > 0) page.Add(new Card("rs.own_address", new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = "rs.own_address", Actions = Actions, RowMenu = DeleteMenu }));
+        if (own.Count > 0)
+        {
+            // "with an address of their own" says something only beside machines; without any the list is simply the list
+            var alone = groups.Count == 0 && _list.Machines.Count == 0 && _list.Connections.All(r => r.MachineName is null);
+            var table = new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = alone ? "rs.connections" : "rs.own_address", Actions = Actions, RowMenu = DeleteMenu };
+            if (alone) page.Add(table); else page.Add(new Card("rs.own_address", table));
+        }
         page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 

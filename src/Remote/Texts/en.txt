@@ -63,6 +63,7 @@ rs.f.machine_hint = A machine from the JulOS list; its address is read when the 
 rs.f.machine_gone = Machine no longer in the list
 rs.f.address = Address
 rs.f.address_hint = Host or IP address. Empty when a machine is chosen.
+rs.f.address_only = Host or IP address.
 rs.f.port = Port
 rs.f.kind = Kind
 rs.f.port_hint = Empty: the usual port of the kind (RDP 3389, VNC 5900, SSH 22).
