@@ -54,9 +54,9 @@ internal sealed class FakeLogin(FakeDisk disk) : ISftpSource
         // a hostile computer may name an entry anything: a key "<folder>/\0<name>" is listed as <name>
         var prefix = dir.TrimEnd('/') + "/";
         return (IReadOnlyList<SftpEntry>)[.. disk.Nodes.Where(p => p.Key != "/" && p.Key.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(p => (Rest: p.Key[prefix.Length..], p.Value))
-            .Where(p => p.Rest.StartsWith('\0') || !p.Rest.Contains('/'))
-            .Select(p => Of(p.Rest.TrimStart('\0'), p.Value)).Take(max)];
+            .Select(p => (Tail: p.Key[prefix.Length..], p.Value))
+            .Where(p => p.Tail.StartsWith('\0') || !p.Tail.Contains('/'))
+            .Select(p => Of(p.Tail.TrimStart('\0'), p.Value)).Take(max)];
     });
 
     public SftpEntry? Stat(string path) => On(() => disk.Nodes.TryGetValue(Real(path), out var n) ? Of(NameOf(path), n) : null);
