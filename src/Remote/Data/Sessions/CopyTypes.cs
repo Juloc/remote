@@ -26,8 +26,8 @@ public sealed record StartCopyInput(Guid From, string Path, Guid To, string Fold
     public Error? Check()
     {
         var v = new Validator();
-        v.Require("path", !string.IsNullOrEmpty(Path));
-        v.Require("conflict", CopyConflicts.Valid(Mode));
+        if (string.IsNullOrEmpty(Path)) v.Fail("path", Validator.Required);
+        if (!CopyConflicts.Valid(Mode)) v.Fail("conflict", Validator.NotValid);
         return v.Error;
     }
 }

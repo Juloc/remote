@@ -148,8 +148,8 @@ public sealed class CopyJobs
         // the whole tree is looked through before anything is written: the limits hold, the totals are known, and a copy that lands inside its own source (two connections to one computer) cannot feed itself
         var items = await ScanAsync(job, order, ct);
 
-        var merge = order.Conflict == CopyConflicts.Replace && top.TryGetValue(order.Source.Name, out var there);
-        if (merge && !(top[order.Source.Name] is { IsDirectory: true, IsLink: false })) throw new CopyFailed(CopyCodes.ExistsKind, order.Source.Name);
+        var merge = order.Conflict == CopyConflicts.Replace && top.ContainsKey(order.Source.Name);
+        if (merge && top[order.Source.Name] is not { IsDirectory: true, IsLink: false }) throw new CopyFailed(CopyCodes.ExistsKind, order.Source.Name);
         var root = CopyNames.Join(order.Folder, merge ? order.Source.Name : SftpWriter.FreeName(order.Source.Name, order.Conflict, top, folder: true));
         var folders = new Dictionary<string, Dictionary<string, SftpEntry>>(StringComparer.Ordinal);
         if (!merge) { await writer.MakeDirectoryAsync(root, ct); folders[root] = []; }
