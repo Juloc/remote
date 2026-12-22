@@ -5,6 +5,8 @@
  * ===================================================================== */
 import { t, tk } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
+import { createDeskLink } from './desk-link.js';
+import { createPeers } from './session-peers.js';
 import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
@@ -136,7 +138,7 @@ function RemoteSession(rootEl) {
   const perfStore = 'rs.perfline';
   let perfOn = (() => { try { return localStorage.getItem(perfStore) === '1'; } catch { return false; } })();
   const statusbar = new StatusBar(frame.perf); statusbar.show(perfOn);
-  const setPerfLine = (on) => { perfOn = !!on; try { localStorage.setItem(perfStore, perfOn ? '1' : '0'); } catch { /* this page only */ } statusbar.show(perfOn); frame.syncBand(); };
+  const setPerfLine = (on) => { perfOn = !!on; try { localStorage.setItem(perfStore, perfOn ? '1' : '0'); } catch { /* this page only */ } statusbar.show(perfOn); frame.syncBand(); if (ui.paintInfo) ui.paintInfo(); };
 
   /* the keys of a phone: the bottom row and the grid (key-rows.js). A computer has its keys panel in the top row; the rows still hold the hold keys' state. */
   const rows = new KeyRows({
@@ -154,18 +156,27 @@ function RemoteSession(rootEl) {
   });
 
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
-  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => syncPanelCut(st) });
+  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); } });
   const taskbar = agentBar.taskbar;
+  /* the open sessions of this browser for the session pill; in the desk a tap brings that session's window (the desk fronts the window that shows the address) */
+  const inDesk = inDeskWindow(readDeskPage());
+  const peers = createPeers({ name: spec.name, href: location.pathname + location.search });
+  const sessions = { list: () => peers.list(), ask: () => peers.ask(), open: (s) => { if (inDesk) window.baseDesk.open(s.href, s.name); } };
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, rows, taskbar })
+    ? buildPhoneBars(frame, { ...common, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })
     : buildComputerBars(frame, {
-      ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
+      ...common, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
       view: { zoom: { percent: () => zoomPercent(k), fixed: () => !!(fixed || spec.resolution), step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
       sound: { rows: () => settingRows() },
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
     }));
   let ui = buildBands();
+  /* the JulOS desk (desk-link.js, DECISIONS 32): the machine's programs go to the desk's taskbar, the bar into the title bar, and the desk's asks come back bound to this session and its windows */
+  const desk = createDeskLink({
+    conn: spec.id, name: spec.name, t, kind: spec.kind, ui: () => ui,
+    act: (action, id) => { const w = { id: Number(id) }; if (action === 'activate') taskbar.activate(w); else if (action === 'minimise') taskbar.minimise(w); else if (action === 'close') taskbar.close(w); },
+  });
   /**
    * The phone test changed (the window made wider or narrower, the device turned): the bands are built again for the other layout on the same stage, so the picture and the
    * connection stay. Open sheets and menus close; the vault's button moves to the new top band; the taskbar or the chips are drawn from what the window bar knows.
@@ -181,7 +192,7 @@ function RemoteSession(rootEl) {
     if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
     if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
-        agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
+        desk.relayout(); agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
   }
   followLayout(layoutQuery, relayout);
   /** The machine's own panel is replaced by the taskbar (a computer): cut it out of the picture by the work area the agent reports. The panel of a phone's machine stays. */
@@ -191,7 +202,7 @@ function RemoteSession(rootEl) {
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize();
   }
-  const stopWindowBar = () => agentBar.stop();
+  const stopWindowBar = () => { agentBar.stop(); desk.lost(); };
 
   /* the clipboard sheet (both) */
   const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
@@ -494,7 +505,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); scheduleSize(); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
@@ -565,7 +576,7 @@ function RemoteSession(rootEl) {
   function end(text) {
     intentional = true; clearTimeout(retryTimer); generation++;
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
-    stopWindowBar(); reconnecting = false; frame.msg.release('reconnect');
+    stopWindowBar(); desk.ended(); reconnecting = false; frame.msg.release('reconnect');
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
   }
   start();

@@ -32,7 +32,7 @@ export function createAgentBar(o) {
   }
   const taskbar = {
     loadApps: () => wb.loadApps(), launch: (app) => winCall('launch', { app }), setMode: (mode) => winCall('mode', { mode }),
-    activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }),
+    activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }), minimise: (w) => winCall('minimize', { id: String(w.id) }),
     /** A tap on an icon does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
     click(g, anchor) {
       const w = g.windows[0], ui = o.ui();

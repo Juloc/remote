@@ -20,16 +20,31 @@ export function buildPhoneBars(frame, a) {
   const only = (s) => { for (const x of frame.sheetList || []) if (x !== s) x.close(); };
   const toggle = (s, fill) => { if (s.isOpen()) return s.close(); only(s); if (fill) fill(); s.open(); };
 
-  // top: the info line (with the message line over it while there is a message) and the chips
-  const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars, frame.msg.node);
-  const chips = el('div', 'phchips'); chips.hidden = true;
-  const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  // the microphone is on: a small button in the info line that says so and ends it with a tap (0.37 micLive)
+  // top: ONE bar (the owner's reference of 18 Dec, DECISIONS 32): back, the remote icon, the session pill (dot, name, arrow), the message line, the windows of the machine (with an agent), ⋮.
+  // The info line (connection text and load bars) shows under it only while the performance display is on.
+  const ibtn = (name, label) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); return b; };
+  const bar = el('div', 'phbar');
+  const backBtn = ibtn('up', t('rs.js.back')); backBtn.classList.add('phback');
+  backBtn.addEventListener('click', () => { if (a.back) a.back(); });
+  const ricon = el('span', 'rs-ricon');
+  const fav = document.querySelector('link[rel~="icon"]');
+  if (fav && fav.getAttribute('href')) { const img = el('img'); img.alt = ''; img.src = fav.getAttribute('href'); img.draggable = false; ricon.append(img); }
+  const pill = el('button', 'btn cbtn phpill'); pill.type = 'button'; pill.setAttribute('aria-haspopup', 'dialog');
+  pill.append(a.info.dot, el('b', 'cname', a.name || ''), icon('down'));
+  const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
+  const winBtn = ibtn('grid', t('rs.js.m_windows')); winBtn.hidden = true;
+  const moreBtn = ibtn('more', t('rs.js.menu'));
+  // the microphone is on: a small button that says so and ends it with a tap (0.37 micLive)
   const micLive = el('button', 'btn micl'); micLive.type = 'button'; micLive.hidden = true; micLive.title = t('rs.js.mic_stop'); micLive.setAttribute('aria-label', t('rs.js.mic_stop'));
   micLive.append(icon('volume'), el('span', '', t('rs.js.mic_on')));
   micLive.addEventListener('click', () => { if (a.micStop) a.micStop(); });
-  infoRow.append(micLive);
-  frame.top.append(infoRow, chips, vaultAnchor);
+  bar.append(backBtn, ricon, pill, msgwrap, micLive, winBtn, moreBtn);
+  const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars);
+  const paintInfo = () => { infoRow.hidden = !(a.perf && a.perf.on()); };
+  paintInfo();
+  const chips = el('div', 'phchips'); chips.hidden = true;
+  const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
+  frame.top.append(bar, infoRow, vaultAnchor);
 
   // bottom: the grid and the row
   frame.bot.append(a.rows.gridRoot, a.rows.barRoot);
@@ -80,9 +95,55 @@ export function buildPhoneBars(frame, a) {
     menu.setBody(sg);
   };
 
+  moreBtn.addEventListener('click', () => toggle(menu, fillMenu));
+
+  // the session pill: the open sessions of this browser, this one ticked, and "End session"
+  const sesSheet = mk({ title: t('rs.js.sessions') });
+  const fillSessions = () => {
+    const sg = el('div', 'sg'); sg.style.margin = '0';
+    for (const x of a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]) {
+      const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon('monitor'), el('span', 'rn', String(x.name).slice(0, 60)));
+      if (x.self) { b.setAttribute('aria-current', 'true'); b.append(icon('check')); }
+      b.addEventListener('click', () => { sesSheet.close(); if (!x.self && a.sessions) a.sessions.open(x); });
+      sg.append(b);
+    }
+    const end = el('button', 'btn mrow dgo'); end.type = 'button'; end.append(icon('logout'), document.createTextNode(t('rs.js.session_end')));
+    end.addEventListener('click', () => { sesSheet.close(); a.end(); });
+    sg.append(end);
+    sesSheet.setBody(sg);
+  };
+  pill.addEventListener('click', async () => { toggle(sesSheet, fillSessions); if (a.sessions && sesSheet.isOpen()) { await a.sessions.ask(); if (sesSheet.isOpen()) fillSessions(); } });
+
   // window chips
   let sig = '';
   const winSheet = mk({ title: t('rs.js.m_windows') });
+  let lastGroups = [], lastState = null;
+  /** Every window of the machine, by program: a tap brings it, the cross closes it; the mode and "Start a program" below. */
+  function showAll() {
+    only(winSheet);
+    const sg = el('div', 'sg'); sg.style.margin = '0';
+    for (const g of lastGroups) {
+      sg.append(el('p', 'plabel', String(g.name).slice(0, 60)));
+      for (const w of g.windows.slice(0, 20)) {
+        const row = el('div', 'winrow');
+        const main = el('button', 'btn mrow'); main.type = 'button'; main.style.flex = '1 1 auto';
+        main.append(el('span', 'rn', String(w.title || g.name).slice(0, 60) + (w.minimized ? ' · ' + t('rs.js.win_min') : '')));
+        if (w.active && !w.minimized) main.append(icon('check'));
+        main.addEventListener('click', () => { winSheet.close(); a.taskbar.activate(w); });
+        const x = el('button', 'btn ghost icon-only'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.wb_close')); x.append(icon('x'));
+        x.addEventListener('click', () => { winSheet.close(); a.taskbar.close(w); });
+        row.append(main, x); sg.append(row);
+      }
+    }
+    const apps = lastState && lastState.mode === 'apps';
+    const mode = el('button', 'btn mrow'); mode.type = 'button'; mode.append(icon(apps ? 'monitor' : 'app'), document.createTextNode(apps ? t('rs.js.win_mode_desktop') : t('rs.js.win_mode_apps')));
+    mode.addEventListener('click', () => { winSheet.close(); a.taskbar.setMode(apps ? 'desktop' : 'apps'); });
+    const add = el('button', 'btn mrow'); add.type = 'button'; add.append(icon('plus'), document.createTextNode(t('rs.js.wb_add')));
+    add.addEventListener('click', showApps);
+    sg.append(el('div', 'menu-sep'), mode, add);
+    winSheet.setBody(sg); winSheet.open();
+  }
+  winBtn.addEventListener('click', () => { if (winSheet.isOpen()) winSheet.close(); else showAll(); });
   const chip = (g) => {
     const b = programButton(g, 'chip round', 40); b.title = String(g.name).slice(0, 80);
     let timer = 0, fired = false;
@@ -121,7 +182,9 @@ export function buildPhoneBars(frame, a) {
   }
   function renderWindows(groups, st) {
     const available = !!(st && st.available);
-    chips.hidden = !available;
+    lastGroups = available ? groups : []; lastState = st;
+    winBtn.hidden = !available;
+    chips.hidden = true;          // the windows are behind the windows button now (one bar); the chips stay built for showWindows
     const s = available ? st.mode + '|' + windowsSignature(groups) : '';
     if (s === sig) return;
     sig = s; const keep = chips.scrollLeft;
@@ -142,6 +205,8 @@ export function buildPhoneBars(frame, a) {
     menu,
     vaultAnchor, renderWindows, showWindows,
     setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },
+    /** The performance display was switched (the ⋮ sheet): the info line under the bar follows. */
+    paintInfo: () => { paintInfo(); frame.syncBand(); },
     toggleMenu: () => toggle(menu, fillMenu),
     closeSheets: () => only(null),
     only,

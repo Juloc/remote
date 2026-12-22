@@ -8,7 +8,7 @@ import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { appChoices, windowsSignature } from './remote-apps.js';
 import { programButton } from './program-button.js';
-import { bandMenus, connectionMenuKeys, keysMenuKeys } from './session-parts.js';
+import { bandMenus, connectionMenuKeys, keysMenuKeys, zoomState } from './session-parts.js';
 import { actionItems, actionMenuItems } from './action-list.js';
 import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
 
@@ -57,10 +57,12 @@ export function buildComputerBars(frame, a) {
    * One menu of the band: a button (label and a small arrow) and the list under it. build() gives the items when it opens; "choice" and "lazy" items replace the list by their choices (the first row leads back), a pick closes it.
    * custom() gives nodes that are put in as they are (the keys panel).
    */
-  function dropdown({ label, build, custom, cls = '', before = null, start = null }) {
-    const wrap = el('span', 'menu-wrap ' + cls), btn = el('button', 'btn mbtn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+  function dropdown({ label, build, custom, cls = '', before = null, start = null, lead = null, chevron = true, iconOnly = false }) {
+    const wrap = el('span', 'menu-wrap ' + cls), btn = el('button', iconOnly ? 'btn ibtn' : 'btn mbtn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+    if (lead) btn.append(icon(lead));
     if (before) btn.append(before);
-    btn.append(el('span', 'mlabel', label), icon('down'));
+    if (iconOnly) { btn.title = label; btn.setAttribute('aria-label', label); } else btn.append(el('span', 'mlabel', label));
+    if (chevron && !iconOnly) btn.append(icon('down'));
     const menu = el('div', 'menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
     const draw = (items) => menu.replaceChildren(...items.map((it) => {
       if (it.zoom) return zoomRow(it.zoom);
@@ -97,53 +99,80 @@ export function buildComputerBars(frame, a) {
     return box;
   };
 
-  // the connection: dot, name, menu
+  // ---- the one bar (the owner's reference of 18 Dec, DECISIONS 32): the remote icon (only outside the desk: there the title bar has it), the session pill with its dot, name and arrow,
+  // the message line, then "Fenster N", "Tasten", "Ansicht", the clipboard, the sound and more. In a desk that takes it, the same tools stand in the window's title bar (desk-link.js) and these menus open under them.
+  const ricon = el('span', 'rs-ricon');
+  const fav = document.querySelector('link[rel~="icon"]');
+  if (fav && fav.getAttribute('href')) { const img = el('img'); img.alt = ''; img.src = fav.getAttribute('href'); img.draggable = false; ricon.append(img); }
+  ricon.hidden = !!a.inDesk;
+
+  // the session pill: the open sessions of this browser (session-peers.js), this one ticked; a tap on another brings its window; and "End session"
   const conn = dropdown({
     label: a.name, before: a.info.dot, cls: 'conn',
-    build: () => {
-      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk, own: !!a.own }).map((k) => [k, true]));
-      return [
-        has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
-        has.fullscreen && { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
-        has.diagAudio && { label: t('rs.js.diag_audio'), icon: 'volume', run: a.diag.audio },
-        has.diagClip && { label: t('rs.js.diag_clip'), icon: 'clip', run: a.diag.clip },
-        has.popout && { label: t('rs.js.popout'), icon: 'monitor', run: a.popOut },
-        has.pinback && { label: t('rs.js.pinback'), icon: 'logout', run: a.pinBack },
-        has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
-        has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
-        { sep: true },
-        ...actionMenuItems({ t, actions: actionItems(a.rows.rows, { kind: a.rows.o.kind, connId: a.rows.o.connId }), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i) }),
-        { sep: true },
-        has.vault && { label: t('rs.js.vault_pw'), icon: 'key', run: a.vault },
-        has.back && { label: t('rs.js.back'), icon: 'logout', run: a.back },
-        has.disconnect && { label: t('rs.js.disconnect'), icon: 'logout', danger: true, run: a.end },
-      ].filter(Boolean);
-    },
+    start: a.sessions ? () => a.sessions.ask() : null,
+    build: () => [
+      { head: t('rs.js.sessions') },
+      ...(a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]).map((s) => ({ label: s.name, icon: 'monitor', checked: !!s.self, run: () => { if (!s.self && a.sessions) a.sessions.open(s); } })),
+      { sep: true },
+      { label: t('rs.js.session_end'), icon: 'logout', danger: true, run: a.end },
+    ],
   });
   conn.btn.classList.replace('mbtn', 'cbtn'); conn.btn.querySelector('.mlabel').className = 'cname';
 
-  // Keys: the keys of the kind, the hold keys with their state, the arrows, the F keys
+  // Windows: the windows of the machine (needs an agent), the active one ticked, a minimised one says so; a tap brings it to the front. Its mode and "Start a program" stay below.
+  const windows = menus.includes('windows') ? dropdown({
+    label: t('rs.js.m_windows'), lead: 'grid', chevron: false, cls: 'right rs-wins', start: () => Promise.race([a.windows.refresh(), new Promise((r) => setTimeout(r, 700))]),
+    build: () => {
+      const s = a.windows.state();
+      if (!s || !s.available) return [{ label: t('rs.js.win_no_agent'), disabled: true, run: () => {} }];
+      const rest = windowsItems({ t, state: s, setMode: a.windows.setMode, loadApps: a.windows.loadApps, launch: a.windows.launch, activate: a.windows.activate });
+      return [
+        { head: s.windows.length ? t('rs.js.win_open') : t('rs.js.win_none') },
+        ...s.windows.slice(0, 20).map((w) => ({ label: String(w.title || w.app || '?').slice(0, 60) + (w.minimized ? ' · ' + t('rs.js.win_min') : ''), checked: !!w.active && !w.minimized, run: () => a.windows.activate(w) })),
+        { sep: true },
+        ...rest.slice(0, 2),
+      ];
+    },
+  }) : null;
+  const winCount = el('b', 'mcount', '');
+  if (windows) { windows.btn.append(winCount); windows.wrap.hidden = true; }
+  const paintWindows = (st) => {
+    if (!windows) return;
+    const on = !!(st && st.available);
+    windows.wrap.hidden = !on;
+    winCount.textContent = on ? String(st.windows.length) : '';
+  };
+
+  // Keys: "To the remote PC" (the combinations of the kind, then the saved ones), and "More keys" (hold keys, arrows, F keys, the editor of combinations)
   const holdBtns = [];
   const HOLD_NAME = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', super: 'Win' };
-  const keys = dropdown({
-    label: t('rs.js.keys'),
-    custom: () => {
-      const k = keysMenuKeys({ kind: a.kind }), panel = el('div', 'kpanel'), holds = el('div', 'kpanel holds'), nav = el('div', 'kpanel'), fk = el('div', 'fkeys');
-      const press = (label, chord, box) => { const b = el('button', 'btn sm', label); b.type = 'button'; noFocus(b); b.addEventListener('click', () => { pop.close(); a.rows.run({ type: 'chord', value: chord }); }); box.append(b); };
-      for (const [l, c] of k.keys) press(l, c, panel);
-      for (const [l, c] of k.nav) press(l, c, nav);
-      for (const [l, c] of k.fkeys) press(l, c, fk);
-      holdBtns.length = 0;
-      for (const m of k.holds) {
-        const b = el('button', 'btn sm hold'); b.type = 'button'; b.dataset.mod = m; noFocus(b);
-        b.addEventListener('click', () => { a.rows.run({ type: 'mod', value: m }); paintHolds(); });          // a hold key keeps the menu open: a second quick tap locks it
-        holds.append(b); holdBtns.push(b);
-      }
-      paintHolds();
-      return [el('div', 'menu-label', t('rs.js.keys')), panel, el('div', 'menu-label', t('rs.js.hold_label')), holds, el('div', 'menu-sep'), nav, el('div', 'menu-sep'), fk];
-    },
-  });
+  const row = (it) => menuItem(it, pop.close);
+  const keysHome = () => [
+      el('div', 'menu-label', t('rs.js.to_remote')),
+      ...keysMenuKeys({ kind: a.kind }).rows.map(([key, chord]) => row({ label: t(key), icon: 'keyboard', run: () => a.rows.run({ type: 'chord', value: chord }) })),
+      ...a.rows.combos().map(({ def }) => row({ label: a.rows.labelOf(def), icon: 'keyboard', run: () => a.rows.run(def) })),
+      el('div', 'menu-sep'),
+      row({ label: t('rs.js.more_keys'), icon: 'more', keep: true, run: () => keys.menu.replaceChildren(...moreKeys()) }),
+  ];
+  const keys = dropdown({ label: t('rs.js.keys'), lead: 'keyboard', chevron: false, cls: 'right', custom: keysHome });
   keys.menu.classList.add('kmenu');
+  const moreKeys = () => {
+    const k = keysMenuKeys({ kind: a.kind }), panel = el('div', 'kpanel'), holds = el('div', 'kpanel holds'), nav = el('div', 'kpanel'), fk = el('div', 'fkeys');
+    const press = (label, chord, box) => { const b = el('button', 'btn sm', label); b.type = 'button'; noFocus(b); b.addEventListener('click', () => { pop.close(); a.rows.run({ type: 'chord', value: chord }); }); box.append(b); };
+    for (const [l, c] of k.keys) press(l, c, panel);
+    for (const [l, c] of k.nav) press(l, c, nav);
+    for (const [l, c] of k.fkeys) press(l, c, fk);
+    holdBtns.length = 0;
+    for (const m of k.holds) {
+      const b = el('button', 'btn sm hold'); b.type = 'button'; b.dataset.mod = m; noFocus(b);
+      b.addEventListener('click', () => { a.rows.run({ type: 'mod', value: m }); paintHolds(); });          // a hold key keeps the menu open: a second quick tap locks it
+      holds.append(b); holdBtns.push(b);
+    }
+    paintHolds();
+    const combos = comboMenuItems({ t, combos: a.rows.combos(), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i), reset: () => a.rows.resetAll() });
+    return [row({ label: '‹ ' + t('rs.js.keys'), keep: true, run: () => keys.menu.replaceChildren(...keysHome()) }), panel, el('div', 'menu-label', t('rs.js.hold_label')), holds, el('div', 'menu-sep'), nav, el('div', 'menu-sep'), fk, el('div', 'menu-sep'),
+      ...combos.filter((it) => it.icon && !it.choice).map(row)];
+  };
   function paintHolds() {
     for (const b of holdBtns) {
       const st = a.rows.sticky.get(b.dataset.mod);
@@ -154,29 +183,61 @@ export function buildComputerBars(frame, a) {
   }
   a.rows.onPaint = paintHolds;
 
-  // Combos: the saved ones of the phone's key store, New, Edit, Reset
-  const combos = dropdown({
-    label: t('rs.js.combos'),
-    build: () => comboMenuItems({ t, combos: a.rows.combos(), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i), reset: () => a.rows.resetAll() }),
-  });
-
-  // View, Windows, Sound
+  // View: the picture size (fit, then the steps), the settings of the picture, the performance line, full screen; a terminal keeps its font and layout rows
+  const perfBox = el('span', 'rs-perfinfo'); perfBox.append(a.info.node, a.info.bars);
+  const perfOn = () => !!(a.view.perf && a.view.perf.on());
+  const paintPerf = () => { perfBox.hidden = !perfOn(); };
+  const perf = a.view.perf ? { on: a.view.perf.on, toggle: () => { a.view.perf.toggle(); paintPerf(); } } : null;
   const view = dropdown({
-    label: t('rs.js.view'),
-    build: () => viewItems({ kind: a.kind, t, zoom: a.kind === 'ssh' ? null : { percent: a.view.zoom.percent(), fixed: a.view.zoom.fixed(), step: a.view.zoom.step, set: a.view.zoom.set, fit: a.view.zoom.fit }, rows: a.view.rows ? a.view.rows() : [], perf: a.view.perf, font: a.view.font, edit: a.view.edit, layout: a.view.layout }),
+    label: t('rs.js.view'), lead: 'monitor', cls: 'right',
+    build: () => {
+      if (a.kind === 'ssh') return viewItems({ kind: a.kind, t, zoom: null, rows: a.view.rows ? a.view.rows() : [], perf, font: a.view.font, edit: a.view.edit, layout: a.view.layout });
+      const z = zoomState({ percent: a.view.zoom.percent(), fixed: a.view.zoom.fixed() });
+      const anyChecked = z.presets.some((p) => p.checked);
+      return [
+        { head: t('rs.js.img_size') },
+        { label: t('rs.js.zoom_fit'), checked: !z.fixed && !anyChecked, disabled: z.fixed, run: a.view.zoom.fit },
+        ...z.presets.map((p) => ({ label: p.pct + ' %', icon: 'zoom-in', checked: p.checked, disabled: p.disabled, run: () => a.view.zoom.set(p.pct) })),
+        { sep: true },
+        ...viewItems({ kind: a.kind, t, zoom: { percent: z.percent, fixed: z.fixed, step: a.view.zoom.step, set: a.view.zoom.set, fit: a.view.zoom.fit }, rows: a.view.rows ? a.view.rows() : [], perf }).slice(3),
+        { label: t('rs.js.fullscreen'), icon: 'monitor', run: a.fullscreen },
+      ];
+    },
   });
-  const windows = menus.includes('windows') ? dropdown({
-    label: t('rs.js.m_windows'), cls: 'right', start: () => Promise.race([a.windows.refresh(), new Promise((r) => setTimeout(r, 700))]),
-    build: () => windowsItems({ t, state: a.windows.state(), setMode: a.windows.setMode, loadApps: a.windows.loadApps, launch: a.windows.launch, activate: a.windows.activate }),
-  }) : null;
-  const sound = menus.includes('sound') ? dropdown({ label: t('rs.js.sound'), cls: 'right', build: () => soundItems({ t, rows: a.sound.rows() }) }) : null;
 
   const clBtn = ibtn('clip', t('rs.js.clipboard'), (b) => { b.dataset.sheetToggle = '1'; b.setAttribute('aria-expanded', 'false'); });
   clBtn.addEventListener('click', () => { pop.close(); a.clip.toggle(clBtn); });
+  const sound = menus.includes('sound') ? dropdown({ label: t('rs.js.sound'), lead: 'volume', iconOnly: true, cls: 'right', build: () => soundItems({ t, rows: a.sound.rows() }) }) : null;
+
+  // more: what the connection menu held (reconnect, another session, own window, the checks, the vault, back), the saved actions, and "End session"
+  const more = dropdown({
+    label: t('rs.js.more'), lead: 'more', iconOnly: true, cls: 'right',
+    build: () => {
+      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk, own: !!a.own }).map((k) => [k, true]));
+      return [
+        has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
+        has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
+        has.popout && { label: t('rs.js.popout'), icon: 'monitor', run: a.popOut },
+        has.pinback && { label: t('rs.js.pinback'), icon: 'logout', run: a.pinBack },
+        has.openUrl && { label: t('term.openUrl'), icon: 'globe', run: a.openUrl },
+        has.diagAudio && { label: t('rs.js.diag_audio'), icon: 'volume', run: a.diag.audio },
+        has.diagClip && { label: t('rs.js.diag_clip'), icon: 'clip', run: a.diag.clip },
+        { sep: true },
+        ...actionMenuItems({ t, actions: actionItems(a.rows.rows, { kind: a.rows.o.kind, connId: a.rows.o.connId }), label: (d) => a.rows.labelOf(d), press: (d) => a.rows.run(d), add: () => a.rows.newCombo(), edit: (ri, i) => a.rows.edit(ri, i) }),
+        { sep: true },
+        has.vault && { label: t('rs.js.vault_pw'), icon: 'key', run: a.vault },
+        has.back && { label: t('rs.js.back'), icon: 'logout', run: a.back },
+        has.disconnect && { label: t('rs.js.session_end'), icon: 'logout', danger: true, run: a.end },
+      ].filter(Boolean);
+    },
+  });
 
   const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
   const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  frame.top.append(conn.wrap, sep(), keys.wrap, combos.wrap, view.wrap, ...(windows ? [windows.wrap] : []), ...(sound ? [sound.wrap] : []), sep(), clBtn, msgwrap, a.info.node, a.info.bars, vaultAnchor);
+  frame.top.append(ricon, conn.wrap, msgwrap, perfBox, ...(windows ? [windows.wrap] : []), keys.wrap, view.wrap, clBtn, ...(sound ? [sound.wrap] : []), more.wrap, vaultAnchor);
+  paintPerf();
+  /** The tools of the bar by id, for the desk's title bar (desk-link.js): the button a press of the desk's tool stands for. */
+  const tools = { session: conn, windows, keys, view, clip: { btn: clBtn, wrap: clBtn }, sound, more };
 
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
@@ -191,9 +252,11 @@ export function buildComputerBars(frame, a) {
     w.append(b, tip); return w;
   };
   /** Draws the groups ([{ key, name, icon, windows, active }]) or nothing (no agent: no bar). */
+  let deskFed = false;       // the desk's taskbar shows the programs (desk-link.js): no taskbar of our own under the picture
   function renderWindows(groups, st) {
     const available = !!(st && st.available);
-    frame.bot.hidden = !available;
+    paintWindows(st);
+    frame.bot.hidden = !available || deskFed;
     const s = available ? windowsSignature(groups) : '';
     if (s === sig) return;
     sig = s; pop.close();
@@ -224,5 +287,19 @@ export function buildComputerBars(frame, a) {
     refresh() {},
     setClipOpen(on) { clBtn.setAttribute('aria-expanded', String(!!on)); },
     clipAnchor: clBtn,
+    tools,
+    /** The desk shows the machine's programs in its taskbar: our own taskbar goes (and comes back when the desk no longer does). */
+    setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; else sig = '\u0000'; },
+    /**
+     * The bar stands in the desk's title bar (on) or here (off). While it is there, the row here keeps only its menus: a press of the desk's tool <id> at <x> px (from the frame's left) opens that menu at the top of the frame, under the tool.
+     */
+    setInTitle(on) { frame.top.classList.toggle('rs-intitle', !!on); ricon.hidden = !!on || !!a.inDesk; pop.close(); frame.syncBand && frame.syncBand(); },
+    openTool(id, x) {
+      const tool = tools[id];
+      if (!tool || !tool.btn || (tool.wrap && tool.wrap.hidden)) return false;
+      if (tool.menu) { tool.menu.style.left = Math.max(4, Math.min(Math.round(x), innerWidth - 300)) + 'px'; }
+      tool.btn.click();
+      return true;
+    },
   };
 }

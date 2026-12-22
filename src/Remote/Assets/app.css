@@ -446,3 +446,32 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 
 /* the own icon of a connection stands before its name in the list */
 .conn-icon { width: 1.1em; height: 1.1em; margin-inline-end: var(--s2, .5em); vertical-align: -0.2em; }
+/* the one bar (DECISIONS 32, the owner's reference of 18 Dec): remote icon, session pill (dot, name, arrow), "Fenster N", "Tasten", "Ansicht", clipboard, sound, more. Sizes only, colours from the kit. */
+.rs2 .rs-top.pcrow { height: 40px; gap: 2px; padding: 0 6px 0 8px; }
+.rs2 .pcrow .rs-ricon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; }
+.rs2 .pcrow .rs-ricon img { width: 24px; height: 24px; border-radius: 7px; }
+.rs2 .pcrow .cbtn { border-radius: var(--r-full); padding: 0 10px 0 8px; gap: 6px; }
+.rs2 .pcrow .cbtn .sdot { width: 8px; height: 8px; margin: 0; }
+.rs2 .pcrow .mbtn > .icon:first-child { width: 16px; height: 16px; opacity: 1; color: var(--text-2); }
+.rs2 .pcrow .mbtn .mcount { font-weight: 650; font-variant-numeric: tabular-nums; }
+.rs2 .pcrow .ibtn .icon { width: 17px; height: 17px; color: var(--text-2); }
+.rs2 .pcrow .rs-perfinfo { display: flex; align-items: center; gap: 8px; flex: none; margin-right: 6px; }
+/* the bar stands in the desk's title bar (desk-link.js): the row here keeps only its menus, which open under the desk's tool */
+.rs2 .rs-top.rs-intitle { height: 0; min-height: 0; padding: 0; border: 0; overflow: visible; }
+.rs2 .rs-top.rs-intitle > * { visibility: hidden; }
+.rs2 .rs-top.rs-intitle .menu { visibility: visible; }
+.rs2 .rs-top.rs-intitle .menu-wrap { position: static; }
+.rs2 .rs-top.rs-intitle .menu-wrap > .menu { top: 4px; right: auto; }
+/* the phone's one bar: back, remote icon, session pill, message, windows, more (the owner's reference of 18 Dec) */
+.rs2 .phbar { height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 6px; position: relative; }
+.rs2 .phbar .btn { height: 40px; min-height: 40px; background: transparent; box-shadow: none; border-color: transparent; color: var(--text); }
+.rs2 .phbar .ibtn { width: 40px; padding: 0; justify-content: center; }
+.rs2 .phbar .ibtn .icon { width: 20px; height: 20px; }
+.rs2 .phbar .phback .icon { rotate: -90deg; }
+.rs2 .phbar .rs-ricon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; }
+.rs2 .phbar .rs-ricon img { width: 26px; height: 26px; border-radius: 7px; }
+.rs2 .phbar .phpill { padding: 0 8px; gap: 6px; border-radius: var(--r-full); min-width: 0; }
+.rs2 .phbar .phpill .cname { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
+.rs2 .phbar .phpill .icon { width: 12px; height: 12px; opacity: .65; }
+.rs2 .phbar .sdot { width: 8px; height: 8px; }
+.rs2 .phbar .msgwrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }

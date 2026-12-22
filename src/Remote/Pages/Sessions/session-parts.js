@@ -42,6 +42,8 @@ export function connectionMenuKeys({ kind, vault = false, inDesk = false, own = 
 export function keysMenuKeys({ kind }) {
   const picture = kind !== 'ssh';
   return {
+    // "To the remote PC", the first rows of the Keys menu (the owner's reference of 18 Dec): text keys and the chord they send
+    rows: picture ? [['rs.js.k_cad', 'ctrl+alt+delete'], ['rs.js.k_alttab', 'alt+tab'], ['rs.js.k_ctrlesc', 'ctrl+esc'], ['rs.js.k_win', 'win']] : [['rs.js.k_ctrlc', 'ctrl+c'], ['rs.js.k_ctrld', 'ctrl+d'], ['rs.js.k_esc', 'esc'], ['rs.js.k_tab', 'tab']],
     keys: [['Esc', 'esc'], ['Tab', 'tab'], ['Shift+Tab', 'shift+tab'], ...(picture ? [['Win', 'win'], ['Ctrl+Alt+Del', 'ctrl+alt+delete']] : [])],
     holds: picture ? ['ctrl', 'alt', 'shift', 'super'] : ['ctrl', 'alt', 'shift'],
     nav: [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'], ['Enter', 'enter'], ['⌫', 'backspace'], ['Del', 'delete'], ['Home', 'home'], ['End', 'end'], ['PgUp', 'pageup'], ['PgDn', 'pagedown']],
