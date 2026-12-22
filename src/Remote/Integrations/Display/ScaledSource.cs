@@ -11,7 +11,7 @@ namespace Remote.Integrations.Display;
 ///
 /// <see cref="FrameLock"/> is the client's own lock in every state: it guards the real picture and the small one.
 /// </summary>
-public sealed class ScaledSource : IScreenSource, IScreenHandler
+public sealed class ScaledSource : IScreenSource, Rdp.IRdpHandler
 {
     /// <summary>A picture is only made smaller from this factor down (the desktop is at least 1.25 times what is shown).</summary>
     internal const double ScaleFrom = 0.8;
