@@ -2,12 +2,10 @@
 
 **Released 0.3.0 (14 Dec, the owner's yes):** tag v0.3.0, GitHub Release, image ghcr.io/juloc/remote:0.3.0. Deployed by the coordinator (the stack "remote" runs in place, not taken over in the docker app, so its tools cannot update it). Base copy 2.0.1-dev.14.
 
-**PAUSED 22 Dec, evening (the owner's focus on six other themes) until the owner starts it again.** Everything is on the branch `claude/happy-haslett-bedf9e` (pushed, not in dev, not released). Where it stands, first things first:
-1. **A fix the released 0.3.0 needs:** a broken line never took the kept session back (c97e444, lesson of 22 Dec). Node tests green, NOT looked at in a browser: open a picture session, cut the line, wait, it must go on without a sign-in; sign out at the target, it must not sign in by itself.
-2. **GitHub:** aad297f is green. The run of c97e444 is red with one test, `VaultAddressTests.A_wrong_address_is_shown_at_its_field...` (500 instead of 422 after 29 s); that commit changed only page scripts, so a slow runner is likely, but it is not proven. Run it again first.
-3. **`dev/vnc/test.sh` hangs:** against the real TigerVNC servers the test program ran for more than an hour and a half and never ended (stopped by hand). Which test hangs is not known; run them one by one with a time limit. So there is still no evidence from a real VNC server.
-4. **Seen at 375 px against a stand-in Mac (type 30, 3840 x 2160):** sign-in, wrong password, two-finger zoom, sharpness after the zoom (the visible part 5.8 s, before 58 % after 18 s, same way of measuring). NOT seen: the zoom buttons for a machine that keeps its size (aad297f), all of this wide.
-5. **Waits for the owner:** the clickable draft for several monitors (`plan-remote-monitore`), then the page for it.
+**Goes on since 22 Dec, late (the owner: "weiter machen").** Everything is on the branch `claude/happy-haslett-bedf9e` (pushed, not in dev, not released). GitHub is green for 77e5eec (the red `VaultAddressTests` of the run before did not come back: a slow runner).
+1. **A fix the released 0.3.0 needs, now looked at (375 px, stand-in Mac):** the line cut by hand, the same session was back after 0.6 s without a sign-in; the target ended the session, Remote said so and did not sign in by itself. The zoom buttons enlarge the picture of a machine that keeps its size (375, 469, 732 px wide). NOT tried: a real phone that changes the app or the network.
+2. **`dev/vnc/test.sh` hangs** against the real TigerVNC servers (more than an hour and a half, stopped by hand). Which test hangs is not known; run them one by one with a time limit.
+3. **Drafts with the owner:** `plan-remote-ansicht` (in JulOS and alone; one taskbar icon per server is chosen), `plan-remote-bedienung` (clipboard, files, vault, thinking along), `plan-remote-monitore` (no answer yet). What he wants: `docs/PLAN-WISHES-2026-12-22.md`.
 To look at a picture session on a PC without `libopenh264.so.7`, take that file from Remote's image and set `LD_LIBRARY_PATH`; a hidden browser pane slows the page down until the line drops, so measure only in a visible one.
 
 **22 Dec, branch `claude/happy-haslett-bedf9e` (not merged into dev, not released).** The owner's list and the state of each wish: `docs/PLAN-WISHES-2026-12-22.md`. Built since 0.3.0:
