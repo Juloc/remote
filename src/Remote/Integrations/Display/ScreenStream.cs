@@ -1305,12 +1305,13 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
         lock (source.FrameLock)
         {
-            if ((source.Width & ~1) != frame.Width || (source.Height & ~1) != frame.Height)
+            var picture = source.Picture;
+            if ((picture.Width & ~1) != frame.Width || (picture.Height & ~1) != frame.Height)
             {
                 return false;
             }
 
-            ColorConverter.BgrxToI420(source.Framebuffer, source.Width * 4, frame, left, top, width, height);
+            ColorConverter.BgrxToI420(picture.Pixels, picture.Width * 4, frame, left, top, width, height);
         }
 
         return true;
@@ -1414,12 +1415,13 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             var pixels = new byte[run.Width * run.Height * 4];
             lock (source.FrameLock)
             {
-                if ((source.Width & ~1) != refiner.Width || (source.Height & ~1) != refiner.Height)
+                var picture = source.Picture;
+                if ((picture.Width & ~1) != refiner.Width || (picture.Height & ~1) != refiner.Height)
                 {
                     return 50;
                 }
 
-                CopyPixels(source.Framebuffer, source.Width * 4, run, pixels);
+                CopyPixels(picture.Pixels, picture.Width * 4, run, pixels);
             }
 
             EmitRefinement(refiner, run, pixels);

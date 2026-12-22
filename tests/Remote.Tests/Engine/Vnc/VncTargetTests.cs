@@ -4,7 +4,7 @@ using Remote.Integrations.Display.Vnc;
 namespace Remote.Tests.Engine.VncTests;
 
 /// <summary>
-/// Gegen einen echten TigerVNC-Server im Wegwerf-Container (REMOTE_TEST_VNC_HOST; deploy/dev/test-vnc.sh startet ihn): Passwort, VeNCrypt mit
+/// Gegen einen echten TigerVNC-Server im Wegwerf-Container (REMOTE_TEST_VNC_HOST; dev/vnc/test.sh startet ihn): Passwort, VeNCrypt mit
 /// Zertifikat, jede Kodierung, Eingaben (ein Fenster im Desktop protokolliert Tasten und Mausknoepfe), Zwischenablage, Groessenwechsel und der
 /// ganze Weg bis zum H.264-Bild. Ohne die Umgebung werden die Tests uebersprungen.
 /// </summary>
@@ -15,7 +15,7 @@ public sealed class VncTargetTests
     private static string Host()
     {
         var host = Environment.GetEnvironmentVariable("REMOTE_TEST_VNC_HOST");
-        Assert.SkipWhen(host is null, "REMOTE_TEST_VNC_HOST nicht gesetzt (deploy/dev/test-vnc.sh benutzen)");
+        Assert.SkipWhen(host is null, "REMOTE_TEST_VNC_HOST nicht gesetzt (dev/vnc/test.sh benutzen)");
         return host!;
     }
 
@@ -331,5 +331,43 @@ public sealed class VncTargetTests
         }
 
         throw new InvalidOperationException("Die Sitzung endete, ohne dass " + typeof(T).Name + " kam.");
+    }
+
+    // A server that keeps its size (REMOTE_TEST_VNC_BIG_HOST, 3840 x 2160, resizing refused): the picture for a phone is made smaller, follows what
+    // changes, and asks for more when the person zooms in (docs/DECISIONS.md, 34).
+    [Fact]
+    public async Task A_big_desktop_that_keeps_its_size_is_shown_smaller_and_larger_again()
+    {
+        var big = Environment.GetEnvironmentVariable("REMOTE_TEST_VNC_BIG_HOST");
+        Assert.SkipWhen(big is null, "REMOTE_TEST_VNC_BIG_HOST nicht gesetzt");
+        var ct = TestContext.Current.CancellationToken;
+        var handler = new Handler();
+        var wanted = (Width: 1125, Height: 2100);
+        var scaled = new ScaledSource(handler, (_, _) => wanted);
+        await using var client = new VncClient(new VncOptions { Host = big.Split(':')[0], Port = int.Parse(big.Split(':')[1]), Password = Password }, scaled);
+        scaled.Attach(client);
+        await client.ConnectAsync(ct);
+        scaled.Refresh();
+        Assert.Equal((3840, 2160), (client.Width, client.Height));
+        Assert.Equal((1124, 632), (scaled.Width, scaled.Height));
+        var run = client.RunAsync(ct);
+        await WaitAsync(() => SmallColours(scaled) > 1, "das verkleinerte Bild");
+        wanted = (4500, 8400);
+        Assert.True(scaled.Refresh());
+        Assert.Equal((3840, 2160), (scaled.Width, scaled.Height));
+        Assert.Same(client.Framebuffer, scaled.Framebuffer);
+        client.Disconnect();
+        await run;
+    }
+
+    private static int SmallColours(ScaledSource source)
+    {
+        lock (source.FrameLock)
+        {
+            var (pixels, _, _) = source.Picture;
+            var seen = new HashSet<int>();
+            for (var i = 0; i < pixels.Length; i += 4 * 7) seen.Add(pixels[i] | pixels[i + 1] << 8 | pixels[i + 2] << 16);
+            return seen.Count;
+        }
     }
 }

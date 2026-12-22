@@ -50,6 +50,8 @@ public sealed class ScaledSource : IScreenSource, Rdp.IRdpHandler
 
     public byte[] Framebuffer => Active?.Pixels ?? _inner.Framebuffer;
 
+    public (byte[] Pixels, int Width, int Height) Picture => Active is { } scaler ? (scaler.Pixels, scaler.Width, scaler.Height) : _inner.Picture;
+
     public object FrameLock => _inner.FrameLock;
 
     public string? EndReason => _inner.EndReason;

@@ -15,6 +15,9 @@ public interface IScreenSource : IAsyncDisposable
 
     object FrameLock { get; }
 
+    /// <summary>The picture and its size as they belong together, in one read (under <see cref="FrameLock"/>): a source that changes between two pictures (<see cref="ScaledSource"/>) never gives the size of the one with the pixels of the other.</summary>
+    (byte[] Pixels, int Width, int Height) Picture => (Framebuffer, Width, Height);
+
     /// <summary>Warum der ferne Rechner die Sitzung beendet hat, falls er es gesagt hat.</summary>
     string? EndReason { get; }
 
