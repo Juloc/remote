@@ -15,7 +15,7 @@ public static class CopyCodes
 {
     public const string Exists = "files.exists", ExistsKind = "files.exists_kind", IntoItself = "files.into_itself", BadName = "files.bad_name", NotFolder = "files.not_folder", Busy = "files.copy_busy", Gone = "files.copy_gone",
         ReadFailed = "files.read_failed", WriteFailed = "files.write_failed", Length = "files.length", TooBig = "files.copy_too_big", TooManyEntries = "files.too_many_entries", TooDeep = "files.too_deep", Timeout = "files.timeout",
-        UploadTooBig = "files.upload_too_big", LengthNeeded = "files.length_needed";
+        UploadTooBig = "files.upload_too_big", LengthNeeded = "files.length_needed", Off = "session.upload_off";
 }
 
 /// <summary>Copy <paramref name="Path"/> of the connection <paramref name="From"/> into the folder <paramref name="Folder"/> of the connection <paramref name="To"/>.</summary>

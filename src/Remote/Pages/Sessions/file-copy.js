@@ -1,7 +1,7 @@
 /* =====================================================================
  * The browser's side of writing to a computer (docs/DECISIONS.md 40), without any DOM: a copy from computer to computer and an upload into a folder, for the page with the two file lists. The server decides everything; this only speaks to
  * its doors: POST /api/remote/copy, GET /api/remote/copy/{id}, POST /api/remote/copy/{id}/cancel and POST /api/remote/sftp/{id}/upload (the file is the body). Every answer is { ok: true, ... } or
- * { ok: false, code, text, name?, side?, partLeft? }. "stepup.needed" means: walk the person through proveStepUp (term-stepup.js) and ask again. Tests: tests/frontend/session/file-copy.test.mjs.
+ * { ok: false, code, text, name?, side?, partLeft? }. An existing target is refused ("files.exists"): the page asks one short question and only then sends keepBoth or replace. Tests: tests/frontend/session/file-copy.test.mjs.
  * ===================================================================== */
 import { t } from './i18n.js';
 

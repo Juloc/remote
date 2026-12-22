@@ -6,25 +6,22 @@ using Remote.Integrations.Ssh;
 namespace Remote.Sessions;
 
 /// <summary>
-/// Starts a copy from one computer to another (both over SFTP, through this server, nothing stored here). Writing to a computer is the step of the terminal upload: the same step-up (AUTH-15) and the same administrator's switch, checked
-/// here at every start. Both connections are the person's as the file panel opens them: stored login, stored host key, the outbound guard. What can be refused is refused now; the copy itself runs as a job (<see cref="CopyJobs"/>).
+/// Starts a copy from one computer to another (both over SFTP, through this server, nothing stored here). The button is the confirmation (docs/DECISIONS.md 40); the administrator's switch of the terminal upload is checked here at every
+/// start. Both connections are the person's as the file panel opens them: stored login, stored host key, the outbound guard. What can be refused is refused now; the copy itself runs as a job (<see cref="CopyJobs"/>).
 /// An Execute service: it talks to two computers.
 /// </summary>
 [ServiceEndpoint("POST", "/api/remote/copy", MaxBody = 8192)]
-[NoTool("writing to a computer for the AI is not part of this: the person confirms the step themselves (AUTH-15, TOOL-04)")]
+[NoTool("writing to a computer for the AI is not part of this (TOOL-04)")]
 public sealed class StartFileCopy(SftpFiles files, CopyJobs jobs, SessionSettings settings, SshRelay terminals) : Service<StartCopyInput, CopyStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { StepUp = AllowTerminalUpload.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
 
-    // asked before the proof: with the switch known to be off nobody confirms for nothing
-    protected override Error? Validate(StartCopyInput input) => settings.UploadKnownOff ? Off() : input.Check();
-
-    private static Error Off() => Error.Forbidden(AllowTerminalUpload.Off, "Writing to a computer is off.");
+    protected override Error? Validate(StartCopyInput input) => input.Check();
 
     protected override async ValueTask<Result<CopyStarted>> Run(Call<StartCopyInput> c)
     {
         var limits = await settings.CurrentAsync(c.Ct);
-        if (!terminals.UploadEnabled) return Off();
+        if (!terminals.UploadEnabled) return Error.Forbidden(CopyCodes.Off, "Writing to a computer is off.");
         var place = jobs.TryEnter(c.UserId);
         if (place is null) return new Error(ErrorKind.TooMany, CopyCodes.Busy, "Too many copies at once.", RetryAfter: 5);
         SftpLogin? from = null, to = null;
@@ -97,7 +94,7 @@ public sealed class ReadFileCopy(CopyJobs jobs) : Service<CopyRef, CopyState>
         ValueTask.FromResult<Result<CopyState>>(jobs.Find(c.UserId, c.In.Id) is { } job ? job.State : Error.NotFound(CopyCodes.Gone, "This copy is not there any more."));
 }
 
-/// <summary>Stops the person's copy; the part being written is removed. No step-up: stopping writes nothing new.</summary>
+/// <summary>Stops the person's copy; the part being written is removed.</summary>
 [ServiceEndpoint("POST", "/api/remote/copy/{id}/cancel", MaxBody = 256)]
 [NoTool("it acts on a transfer of the person (TOOL-04)")]
 public sealed class CancelFileCopy(CopyJobs jobs) : Service<CopyRef, None>

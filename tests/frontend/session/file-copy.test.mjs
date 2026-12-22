@@ -75,8 +75,8 @@ test('an upload sends the file as the body and tells its progress', async () => 
 test('an upload that is refused, cancelled or too large says so', async () => {
   const { client, made } = withXhr();
   const run = client.upload({ conn: 'c1', folder: '/', file });
-  made[0].finish(403, { error: 'stepup.needed' });
-  assert.equal((await run).code, 'stepup.needed');
+  made[0].finish(403, { error: 'session.upload_off' });
+  assert.equal((await run).code, 'session.upload_off');
   const stop = new AbortController();
   const cancelled = client.upload({ conn: 'c1', folder: '/', file, signal: stop.signal });
   stop.abort();

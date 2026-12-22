@@ -12,7 +12,7 @@ using Remote.Sessions;
 namespace Remote.Tests.Sessions;
 
 /// <summary>
-/// The doors that write to a computer (docs/DECISIONS.md 40) against the app in memory (BASE_TEST_DB), with computers in memory: who may, with which proof, what arrives, what the history keeps, and what happens to a copy that stops.
+/// The doors that write to a computer (docs/DECISIONS.md 40) against the app in memory (BASE_TEST_DB), with computers in memory: who may, what arrives, what the history keeps, and what happens to a copy that stops.
 /// </summary>
 public sealed class FileCopyTests
 {
@@ -29,9 +29,6 @@ public sealed class FileCopyTests
         public required Guid To { get; init; }
 
         public ValueTask DisposeAsync() => kit.DisposeAsync();
-
-        public Task Confirmed(TimeSpan ago) => kit.App.Services.GetRequiredService<DataSources>().Write.ScalarAsync<int?>(
-            "update sessions set confirmed_at = $2 where user_id = $1 returning 1", default, Person, DateTimeOffset.UtcNow - ago);
 
         public async Task<(HttpStatusCode Status, JsonElement Body)> Send(HttpMethod method, string url, object? body = null, string? token = null, Action<HttpRequestMessage>? change = null)
         {
@@ -75,7 +72,7 @@ public sealed class FileCopyTests
         return saved.Value.Id;
     }
 
-    private static async Task<World> Start(bool on = true, bool confirmed = true, int? copyMaxMb = null)
+    private static async Task<World> Start(bool on = true, int? copyMaxMb = null)
     {
         var computers = new FakeComputers();
         var kit = await AppKit.StartAsync(configure: b => b.Services.AddSingleton<ISftpConnector>(computers));
@@ -92,7 +89,6 @@ public sealed class FileCopyTests
         Assert.Equal(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(save)).StatusCode);
         var world = new World(kit, computers) { Person = person.Id, Token = person.Token, From = await Connection(kit, person.Id, A), To = await Connection(kit, person.Id, B) };
         world.DiskB.Folder("/home/t/in");
-        if (confirmed) await world.Confirmed(TimeSpan.Zero);
         return world;
     }
 
@@ -252,17 +248,13 @@ public sealed class FileCopyTests
         Assert.Equal("session.password_needed", Code((await w.Copy("f", "in", from: asks)).Body));
     }
 
-    [Theory]
-    [InlineData(false, 0, "session.upload_off")]
-    [InlineData(true, null, "stepup.needed")]
-    [InlineData(true, 6, "stepup.needed")]
-    public async Task Without_the_switch_or_a_fresh_confirmation_nothing_is_written(bool on, int? confirmedMinutesAgo, string code)
+    [Fact]
+    public async Task With_the_switch_off_nothing_is_written()
     {
-        await using var w = await Start(on: on, confirmed: false);
-        if (confirmedMinutesAgo is { } minutes) await w.Confirmed(TimeSpan.FromMinutes(minutes));
+        await using var w = await Start(on: false);
         w.DiskA.File("/home/t/f", 1);
         foreach (var r in new[] { await w.Copy("f", "in"), await w.Upload("in", "u", [1]) })
-            Assert.Equal((HttpStatusCode.Forbidden, code), (r.Status, Code(r.Body)));
+            Assert.Equal((HttpStatusCode.Forbidden, CopyCodes.Off), (r.Status, Code(r.Body)));
         Assert.Empty(w.DiskB.Under("/home/t/in"));
     }
 

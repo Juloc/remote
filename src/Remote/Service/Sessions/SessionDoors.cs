@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Web;
@@ -92,11 +91,12 @@ public static class SessionDoors
         if (target is null) { await HttpErrors.WriteAsync(ctx, NoTicket); return; }
         await scope.Sql.ReleaseAsync();
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-        // the step-up of an upload (AUTH-15): at every file the relay asks base whether the person confirmed it is them lately. The caller of this socket was read when it opened, so the answer comes from base's own read of the session (ReadStepUp), never from a copy.
-        var stepUp = ctx.RequestServices.GetRequiredService<ReadStepUp>();
+        // the administrator's switch holds at every file, not only when the terminal was opened
+        var relay = ctx.RequestServices.GetRequiredService<SshRelay>();
+        var settings = ctx.RequestServices.GetRequiredService<SessionSettings>();
         var audit = ctx.RequestServices.GetRequiredService<TransferAudit>();
-        await ctx.RequestServices.GetRequiredService<SshRelay>().RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted,
-            uploadProof: async ct => await scope.Run(stepUp, new None(), ct) is { Ok: true, Value.Fresh: true }, transferLog: audit.For(caller.Name, scope.Client.Address));
+        await relay.RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted,
+            uploadAllowed: async ct => { await settings.CurrentAsync(ct); return relay.UploadEnabled; }, transferLog: audit.For(caller.Name, scope.Client.Address));
     }
 
     /// <summary>
@@ -203,20 +203,15 @@ public static class SessionDoors
     }
 
     /// <summary>
-    /// A file from the browser into a folder of a connection, without an open terminal: the body of the request is the file (<c>?path=</c> the folder, <c>name=</c>, <c>conflict=</c>). The step of the terminal upload: the administrator's switch, the
-    /// step-up (AUTH-15, five minutes) and the size limit, all checked before the body is read. Written as the copy writes (<see cref="SftpWriter"/>): a part first, renamed when whole. One audit line, without a name or a path.
+    /// A file from the browser into a folder of a connection, without an open terminal: the body of the request is the file (<c>?path=</c> the folder, <c>name=</c>, <c>conflict=</c>). The administrator's switch of the terminal upload and the size
+    /// limit are checked before the body is read; the button is the confirmation (docs/DECISIONS.md 40). Written as the copy writes (<see cref="SftpWriter"/>): a part first, renamed when whole. One audit line, without a name or a path.
     /// </summary>
     private static async Task UploadAsync(HttpContext ctx, Guid id)
     {
         if (await EnterAsync(ctx, socket: false, writes: true) is not var (scope, caller)) return;
         var services = ctx.RequestServices;
         await services.GetRequiredService<SessionSettings>().CurrentAsync(ctx.RequestAborted);
-        if (!services.GetRequiredService<SshRelay>().UploadEnabled) { await HttpErrors.WriteAsync(ctx, Error.Forbidden(AllowTerminalUpload.Off, "Writing to a computer is off.")); return; }
-        if (await scope.Run(services.GetRequiredService<ReadStepUp>(), new None(), ctx.RequestAborted) is not { Ok: true, Value.Fresh: true })
-        {
-            await HttpErrors.WriteAsync(ctx, StepUpRule.Needed(AllowTerminalUpload.Purpose));
-            return;
-        }
+        if (!services.GetRequiredService<SshRelay>().UploadEnabled) { await HttpErrors.WriteAsync(ctx, Error.Forbidden(CopyCodes.Off, "Writing to a computer is off.")); return; }
         var query = ctx.Request.Query;
         var name = query["name"].ToString();
         var conflict = query["conflict"].ToString() is { Length: > 0 } given ? given : CopyConflicts.Ask;

@@ -28,9 +28,6 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshR
     private DateTimeOffset _readAt;
     private string? _driveText;
 
-    /// <summary>True when a read that is still fresh says writing to a server is off: a service may say so before it asks anybody to confirm. False says nothing; the check that counts reads <see cref="CurrentAsync"/>.</summary>
-    public bool UploadKnownOff => _current is not null && time.GetUtcNow() - _readAt < Fresh && !terminals.UploadEnabled;
-
     public async ValueTask<SessionLimits> CurrentAsync(CancellationToken ct)
     {
         if (_current is { } known && time.GetUtcNow() - _readAt < Fresh) return known;
