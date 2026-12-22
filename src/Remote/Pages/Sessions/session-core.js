@@ -62,7 +62,7 @@ export function loginForm(frame, { kind, user = '', domain = '', error = '', wit
   form.addEventListener('submit', (e) => { e.preventDefault(); const out = { password: p.value, username: u ? u.value.trim() : undefined, domain: d ? d.value.trim() : undefined }; p.value = ''; onSubmit(out); });
   cancel.addEventListener('click', () => { p.value = ''; onCancel(); });
   frame.overlay.replaceChildren(form); frame.overlay.hidden = false; frame.overlay.classList.remove('busy');
-  (kind === 'vnc' || (u && !u.value) ? (u || p) : p).focus();
+  (u && !u.value ? u : p).focus();
 }
 
 /** The warning about a changed fingerprint (host key or certificate): both values, and the choice to trust the new one for this connection. onTrust(fingerprint). */

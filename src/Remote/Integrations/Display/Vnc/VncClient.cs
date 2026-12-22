@@ -60,7 +60,7 @@ public sealed partial class VncClient : IScreenSource
     // The version of the protocol the two settled on, "3.8" and so on.
     public string ProtocolVersion { get; private set; } = "";
 
-    // The security type that was used (1 none, 2 VNC password, 19 VeNCrypt) and for VeNCrypt the sub-type.
+    // The security type that was used (1 none, 2 VNC password, 19 VeNCrypt, 30 Mac) and for VeNCrypt the sub-type.
     public int SecurityType { get; private set; }
 
     public int SecuritySubType { get; private set; }

@@ -35,7 +35,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public const int MaxKeepSeconds = 3600;
 
     // Statuscodes der Fehlermeldungen (die Seite uebersetzt sie in Texte, siehe statusText in app.js)
-    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770;
+    public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770, ErrorUserNameMissing = 771, ErrorUserNameRejected = 772;
 
     // Das Ziel hat die Sitzung selbst beendet (ohne Grund, oder weil eine andere Verbindung sie genommen hat, etwa ein zweites Geraet direkt an xrdp):
     // der Browser holt sie nicht von selbst zurueck, sonst nehmen sich zwei Geraete die Sitzung immer wieder gegenseitig weg.
@@ -713,7 +713,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             log.LogWarning("Verbindung zu einer Adresse des Servers selbst oder seiner eigenen Netze verweigert: nichts gesendet ({Code})", e.Refusal);
             last = e.Refusal == "outbound.own_network" ? ScreenProtocol.Error(ErrorOwnNetwork, RemoteOutbound.OwnNetworkText) : ScreenProtocol.Error(ErrorNotAllowed, RemoteOutbound.NotAllowedText);
         }
-        catch (RdpException e) { last = ScreenProtocol.Error(e.IsCredentialsMissing ? ErrorCredentialsMissing : e.IsLogonFailure ? ErrorLogonFailed : ErrorConnectFailed, e.Message); }
+        catch (RdpException e) { last = ScreenProtocol.Error(e.IsCredentialsMissing ? (e.IsUserNameSignIn ? ErrorUserNameMissing : ErrorCredentialsMissing) : e.IsLogonFailure ? (e.IsUserNameSignIn ? ErrorUserNameRejected : ErrorLogonFailed) : ErrorConnectFailed, e.Message); }
         catch (Exception e) when (e is SocketException or IOException or TimeoutException)
         {
             last = ScreenProtocol.Error(e is TimeoutException ? ErrorTimeout : ErrorUnreachable,

@@ -19,6 +19,9 @@ public sealed class RdpException : Exception
     // none were given: the caller can ask for them and try again. Also IsLogonFailure.
     public bool IsCredentialsMissing { get; init; }
 
+    // Set (VNC) when the sign-in that failed or is missing takes a user name besides the password: the caller asks for both.
+    public bool IsUserNameSignIn { get; init; }
+
     // Set when the connection was stopped because the server's certificate is not the one that was trusted (the fingerprint it showed).
     public string? CertificateFingerprint { get; init; }
 

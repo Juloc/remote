@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -68,6 +69,65 @@ internal sealed class FakeVncServer : IDisposable
     public string? PlainPassword { get; private set; }
 
     public bool PasswordAccepted { get; private set; }
+
+    // The Mac sign-in (type 30): the user name that is let in (with Password), and what arrived.
+    public string User { get; init; } = "anna";
+
+    public string? AppleUser { get; private set; }
+
+    public string? ApplePassword { get; private set; }
+
+    // RFC 2409, the second Oakley group (1024 bit), generator 2.
+    public static readonly byte[] OakleyPrime = Convert.FromHexString(
+        "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD" +
+        "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED" +
+        "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF");
+
+    public static byte[] Padded(BigInteger value, int size)
+    {
+        var bytes = value.ToByteArray(isUnsigned: true, isBigEndian: true);
+        var result = new byte[size];
+        bytes.CopyTo(result, size - bytes.Length);
+        return result;
+    }
+
+    // The server's side of the Mac sign-in, worked out on its own: its key pair, the shared secret, MD5, AES.
+    public static (string User, string Password) OpenAppleAnswer(byte[] answer, BigInteger serverSecret)
+    {
+        var prime = new BigInteger(OakleyPrime, isUnsigned: true, isBigEndian: true);
+        var theirs = new BigInteger(answer.AsSpan(128), isUnsigned: true, isBigEndian: true);
+        using var aes = Aes.Create();
+        aes.Key = MD5.HashData(Padded(BigInteger.ModPow(theirs, serverSecret, prime), 128));
+        var block = aes.DecryptEcb(answer.AsSpan(0, 128), PaddingMode.None);
+        return (Field(block.AsSpan(0, 64)), Field(block.AsSpan(64, 64)));
+
+        static string Field(ReadOnlySpan<byte> field) => Encoding.UTF8.GetString(field[..field.IndexOf((byte)0)]);
+    }
+
+    private bool AppleAuth(Stream stream, int minor)
+    {
+        var prime = new BigInteger(OakleyPrime, isUnsigned: true, isBigEndian: true);
+        var secret = new BigInteger(RandomNumberGenerator.GetBytes(128), isUnsigned: true, isBigEndian: true);
+        stream.Write([0, 2, 0, 128]);
+        stream.Write(OakleyPrime);
+        stream.Write(Padded(BigInteger.ModPow(2, secret, prime), 128));
+        (AppleUser, ApplePassword) = OpenAppleAnswer(Read(stream, 256), secret);
+        var accepted = AppleUser == User && ApplePassword == Password;
+        PasswordAccepted = accepted;
+        if (accepted)
+        {
+            stream.Write(new byte[4]);
+            return true;
+        }
+
+        stream.Write([0, 0, 0, 1]);
+        if (minor >= 8)
+        {
+            WriteText(stream, "Authentication failed");
+        }
+
+        return false;
+    }
 
     public FakeVncServer()
     {
@@ -238,6 +298,13 @@ internal sealed class FakeVncServer : IDisposable
                     break;
                 case 2:
                     if (!VncAuth(stream, minor))
+                    {
+                        return;
+                    }
+
+                    break;
+                case 30:
+                    if (!AppleAuth(stream, minor))
                     {
                         return;
                     }

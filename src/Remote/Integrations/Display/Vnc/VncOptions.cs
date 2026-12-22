@@ -9,7 +9,7 @@ public sealed class VncOptions
     // The classic VNC password: only its first eight characters count (that is what the protocol does, not Remote).
     public string Password { get; init; } = "";
 
-    // Only for the VeNCrypt "Plain" sign-in (user name and password over TLS); the classic password needs no user.
+    // For the sign-ins with a user: the Mac's (type 30) and VeNCrypt "Plain" (over TLS); the classic password needs no user.
     public string UserName { get; init; } = "";
 
     // Trust on first use for the certificate of a TLS connection (VeNCrypt with X.509): called in the TLS handshake with

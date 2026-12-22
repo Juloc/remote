@@ -107,7 +107,11 @@ internal static class ConnectionForm
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
 
         // the login: typed here once, kept encrypted, never shown again
-        var login = new List<IComponent> { new FormControl("user", "rs.f.user", state, maxLength: ConnectionRules.MaxUser, start: c?.User ?? "").Hints("off") };
+        // the user field says what a Mac wants: on a change the field's own hint (VNC only), on a new one a line that shows while VNC is chosen
+        var userField = new FormControl("user", "rs.f.user", state, maxLength: ConnectionRules.MaxUser, start: c?.User ?? "").Hints("off");
+        if (!isNew && kind == ConnectionKinds.Vnc) userField.Hint(MacHint);
+        var login = new List<IComponent> { userField };
+        if (isNew) login.Add(KindGroup(ConnectionKinds.Vnc, isNew, new MacUserHint()));
         login.Add(new FormControl("password", "rs.f.password", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password").Hint(c?.HasPassword == true ? "rs.f.secret_kept" : "rs.f.password_hint"));
         login.Add(new FormCheck("askEachTime", "rs.f.ask", state, c?.AskEachTime ?? false));
         if (c is { HasSecret: true }) login.Add(new FormCheck("forgetSecret", "rs.f.forget", state));
@@ -158,4 +162,14 @@ internal static class ConnectionForm
 
     /// <summary>A group of the fields of one kind. On the page of a new connection it carries the kind, so the script can show it only while that kind is chosen; without script it is always there (its heading names the kind).</summary>
     private static IComponent KindGroup(string kind, bool isNew, IComponent card) => isNew ? new El(Tag.Div, card).Set(Attr.Data("kind"), kind).Class("kind-group") : card;
+
+    internal const string MacHint = "rs.f.user_mac_hint";
+
+    private sealed class MacUserHint : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.P); h.Class("field-hint"u8); h.T(MacHint); h.Close(Tag.P);
+        }
+    }
 }

@@ -6,10 +6,10 @@ using Remote.Integrations.Display.Rdp;
 
 namespace Remote.Integrations.Display.Vnc;
 
-// The way in: version, security (none, password, VeNCrypt over TLS with a certificate), ClientInit and ServerInit.
+// The way in: version, security (none, password, the Mac sign-in, VeNCrypt over TLS with a certificate), ClientInit and ServerInit.
 public sealed partial class VncClient
 {
-    internal const int SecurityNone = 1, SecurityVnc = 2, SecurityVeNCrypt = 19;
+    internal const int SecurityNone = 1, SecurityVnc = 2, SecurityVeNCrypt = 19, SecurityApple = 30;
     internal const int VeNCryptX509None = 260, VeNCryptX509Vnc = 261, VeNCryptX509Plain = 262;
 
     private const int MaxSide = 8192;
@@ -71,9 +71,10 @@ public sealed partial class VncClient
 
         var types = ReadSecurityTypes(reader, minor);
         var hasPassword = _options.Password.Length > 0;
-        var type = ChooseSecurity(types, hasPassword, avoidVeNCrypt);
+        var hasUser = _options.UserName.Length > 0;
+        var type = ChooseSecurity(types, hasPassword, avoidVeNCrypt, hasUser);
         // VeNCrypt that turns out to have no certificate may be left for the password method, if the server offered it (the first attempt only)
-        _canFallBack = hasPassword && !avoidVeNCrypt && minor >= 7 && types.Contains((byte)SecurityVnc);
+        _canFallBack = hasPassword && !avoidVeNCrypt && minor >= 7 && (types.Contains((byte)SecurityVnc) || (hasUser && types.Contains((byte)SecurityApple)));
         if (minor >= 7)
         {
             stream.WriteByte((byte)type);
@@ -146,27 +147,35 @@ public sealed partial class VncClient
     }
 
     // The most wanted of what the server offers: with a password VeNCrypt (TLS) first, then the classic sign-in, then none (decision 27); without one none first.
+    // With a user name and a password the Mac sign-in (30) comes before the classic password, which knows no user (decision 37); without a user name it is never taken.
     // After a VeNCrypt that offered no certificate (VncFallbackException) the retry of that connect attempt skips VeNCrypt (avoidVeNCrypt).
-    // A server that offers only what this client cannot do (RSA-AES, Apple's sign-in, ...) gets a message that names the types.
-    internal static int ChooseSecurity(ReadOnlySpan<byte> offered, bool hasPassword, bool avoidVeNCrypt = false)
+    // A server that offers only what this client cannot do (RSA-AES, ...) gets a message that names the types.
+    internal static int ChooseSecurity(ReadOnlySpan<byte> offered, bool hasPassword, bool avoidVeNCrypt = false, bool hasUser = false)
     {
-        var order = hasPassword
-            ? (avoidVeNCrypt ? new[] { SecurityVnc, SecurityNone } : new[] { SecurityVeNCrypt, SecurityVnc, SecurityNone })
-            : new[] { SecurityNone, SecurityVeNCrypt };
+        int[] order = !hasPassword ? [SecurityNone, SecurityVeNCrypt]
+            : hasUser ? [SecurityVeNCrypt, SecurityApple, SecurityVnc, SecurityNone]
+            : [SecurityVeNCrypt, SecurityVnc, SecurityNone];
         foreach (var wanted in order)
         {
-            if (offered.Contains((byte)wanted))
+            if (offered.Contains((byte)wanted) && !(avoidVeNCrypt && wanted == SecurityVeNCrypt))
             {
                 return wanted;
             }
         }
 
-        if (!hasPassword && offered.Contains((byte)SecurityVnc))
+        // a password is missing for a sign-in that could be done: the Mac's when there is a user name or nothing else is offered
+        var apple = offered.Contains((byte)SecurityApple);
+        if (!hasPassword && offered.Contains((byte)SecurityVnc) && !(hasUser && apple))
         {
             throw new RdpException("The VNC server asks for a password.", true) { IsCredentialsMissing = true };
         }
 
-        throw new RdpException("The VNC server offers only sign-in types Remote does not support (type " + string.Join(", ", offered.ToArray()) + "). Supported: no sign-in, VNC password, VeNCrypt with a certificate.");
+        if (apple)
+        {
+            throw new RdpException("This VNC server (a Mac, for example) signs in with a user name and a password. Enter both.", true) { IsCredentialsMissing = true, IsUserNameSignIn = true };
+        }
+
+        throw new RdpException("The VNC server offers only sign-in types Remote does not support (type " + string.Join(", ", offered.ToArray()) + "). Supported: no sign-in, VNC password, Mac user name and password, VeNCrypt with a certificate.");
     }
 
     private void Authenticate(int type, int minor, CancellationToken cancellationToken)
@@ -185,6 +194,10 @@ public sealed partial class VncClient
                 AnswerChallenge();
                 ReadSecurityResult(minor);
                 return;
+            case SecurityApple:
+                AppleLogin();
+                ReadSecurityResult(minor);
+                return;
             case SecurityVeNCrypt:
                 VeNCrypt(minor, cancellationToken);
                 return;
@@ -201,6 +214,18 @@ public sealed partial class VncClient
         _stream.Flush();
     }
 
+    // The Mac sign-in (AppleSignIn): generator, key length, prime and the server's public key come, the encrypted credentials and our key go back.
+    private void AppleLogin()
+    {
+        var generator = _reader!.U16();
+        var size = _reader.U16();
+        AppleSignIn.CheckKeyLength(size);
+        var prime = _reader.Bytes(size);
+        var serverKey = _reader.Bytes(size);
+        _stream!.Write(AppleSignIn.Answer(generator, prime, serverKey, _options.UserName, _options.Password));
+        _stream.Flush();
+    }
+
     private void ReadSecurityResult(int minor)
     {
         var result = _reader!.U32();
@@ -210,7 +235,9 @@ public sealed partial class VncClient
         }
 
         var reason = minor >= 8 ? _reader.Text() : "";
-        throw new RdpException(reason.Length > 0 ? "The VNC server did not accept the sign-in: " + reason : result == 2 ? "The VNC server turned the sign-in away (too many failed tries)." : "The VNC server did not accept the password.", true);
+        var named = SecurityType == SecurityApple || (SecuritySubType == VeNCryptX509Plain && _options.UserName.Length > 0);
+        var refused = named ? "The VNC server did not accept the user name and password." : "The VNC server did not accept the password.";
+        throw new RdpException(reason.Length > 0 ? "The VNC server did not accept the sign-in: " + reason : result == 2 ? "The VNC server turned the sign-in away (too many failed tries)." : refused, true) { IsUserNameSignIn = named };
     }
 
     // VeNCrypt 0.2: both sides name a sub-type; with a certificate the connection is wrapped in TLS before anything secret goes over it.

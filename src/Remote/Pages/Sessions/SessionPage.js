@@ -35,7 +35,7 @@ import { createIncoming } from './clip-incoming.js';
 import { pngFromBytes, saveBlob, startDownload, writeImage } from './clip-device.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
-import { loginStep, isLoginError } from './login.js';
+import { loginStep, isLoginError, asksUser } from './login.js';
 import { attachTouch } from './touch-session.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createSender } from './remote-send.js';
@@ -557,7 +557,7 @@ function RemoteSession(rootEl) {
     const step = code ? loginStep(code, loginTries, spec.kind) : { ask: true, text: '' };
     if (!step.ask) { fatal = true; return frame.message(step.text, [{ label: t('app.reconnect'), run: () => { loginTries = 0; start(); }, primary: true }, back()]); }
     if (code) loginTries++;
-    loginForm(frame, { kind: spec.kind, user: login.username ?? spec.user, domain: login.domain ?? spec.domain, error: step.text, withUser: spec.kind !== 'vnc',
+    loginForm(frame, { kind: spec.kind, user: login.username ?? spec.user, domain: login.domain ?? spec.domain, error: step.text, withUser: asksUser(code, spec.kind),
       onSubmit: (v) => { login = { password: v.password, username: v.username, domain: v.domain }; start(); }, onCancel: () => end() });
   }
   /** The session goes to its own window: this page lets go but keeps it on the server, the window takes it (kept-take.js); when the window is closed ("pin back") this page takes it again. */
