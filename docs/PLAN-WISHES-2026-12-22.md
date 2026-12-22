@@ -31,4 +31,6 @@ Built in the engine: `RdpOptions.Monitors` for a connect, `ScreenStream.SetMonit
 
 - **In JulOS:** the Remote icon opens the normal Remote app. Besides it there are shortcuts that open a terminal or a desktop on one certain server at once. They look a little different from the app and are easy to tell apart: with several terminals open one always sees which belongs to which server.
 - **On its own:** the start page switches between a list and tiles; the open machines are tabs, at the top or on the left, as set.
-- **Open:** how a machine is marked (proposal: a colour and a short label per machine, a sign for terminal or desktop, the same in the shortcut, the title bar, the tab and the tile), and whether a shortcut has an icon of its own in the taskbar beside the one Remote icon. First a clickable draft, then code.
+- **In the taskbar (chosen on the clickable draft `plan-remote-ansicht`):** first the Remote icon, which opens the app, then one icon per pinned or open server. This replaces "one Remote icon only".
+- **The mark of a machine, as drawn there:** a colour and a short label, a sign for terminal or desktop, the same in the shortcut, the taskbar, the title bar, the tab and the tile. He raised nothing against it, but was not asked about it by itself.
+- **Not drawn yet:** where the windows of a remote computer (its programs) stand in the taskbar beside the server icons. On a phone there are no tabs, one changes over the name.
