@@ -16,3 +16,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** a clipboard test failed on the busy Linux machine: it waited until the next request was sent, then expected the "refused" event, which the channel raises only after sending.
 - **Why:** the wait condition covered only one of the two effects of the timer; on an idle machine the second one always came first by luck.
 - **What prevents it now:** a test that waits for a background thread waits for every effect it then checks, not just one of them.
+
+## 2026-12-22: a worktree stood on history that GitHub no longer has
+- **What happened:** the first push of a new branch was stopped by the leak check for hits in old commits; the worktree had been cut from a local `main` whose history GitHub had since cleaned.
+- **Why:** the worktree started from the local branch, not from `origin`, and nobody fetched first.
+- **What prevents it now:** before the first commit in a new worktree, `git fetch` and start from `origin/dev`; a leak hit in a commit that is not yours means the base is stale, so rebase your own commits onto `origin/dev`.
