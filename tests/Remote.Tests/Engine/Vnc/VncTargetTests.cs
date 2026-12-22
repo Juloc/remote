@@ -145,7 +145,7 @@ public sealed class VncTargetTests
     private static async Task<string> ProbeAsync(string host, string file)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        return await http.GetStringAsync($"http://{host}:8080/{file}");
+        return await http.GetStringAsync($"http://{Environment.GetEnvironmentVariable("REMOTE_TEST_VNC_PROBE") ?? host + ":8080"}/{file}");
     }
 
     // Wartet, bis das Fuehlerfenster etwas Bestimmtes protokolliert hat; bei Zeitueberschreitung steht sein Protokoll in der Meldung

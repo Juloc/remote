@@ -17,6 +17,7 @@ for name in plain tls big; do
   for _ in $(seq 60); do (exec 3<>"/dev/tcp/${a%:*}/${a##*:}" && head -c 3 <&3 | grep -q RFB) 2>/dev/null && break; sleep 0.5; done
 done
 export REMOTE_TEST_VNC_HOST="$(address plain)" REMOTE_TEST_VNC_TLS_HOST="$(address tls)" REMOTE_TEST_VNC_BIG_HOST="$(address big)" REMOTE_TEST_VNC_PASSWORD="$password" REMOTE_TEST_VNC_CLIP="$clip"
+export REMOTE_TEST_VNC_PROBE="$(docker port "$id-plain" 8080/tcp | head -n1)"
 dotnet build tests/Remote.Tests -v q --nologo
 [ $# -gt 0 ] || set -- -class Remote.Tests.Engine.VncTests.VncTargetTests
 tests/Remote.Tests/bin/Debug/net10.0/Remote.Tests -noColor "$@"
