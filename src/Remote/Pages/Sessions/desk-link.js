@@ -24,7 +24,7 @@ export function createDeskLink(o, win = window) {
   };
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
-    const tools = barTools({ t: o.t, name: o.name, state, windows: count, sound: o.kind === 'rdp' });
+    const tools = barTools({ t: o.t, name: o.name, state, windows: count, sound: o.kind === 'rdp', files: o.kind === 'ssh', vault: !!o.vault });
     const s = JSON.stringify(tools);
     if (s === barSig) return;
     barSig = s; d.bar(tools);

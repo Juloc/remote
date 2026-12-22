@@ -188,7 +188,7 @@ function RemoteSession(rootEl) {
   let ui = buildBands();
   /* the JulOS desk (desk-link.js, DECISIONS 32): the machine's programs go to the desk's taskbar, the bar into the title bar, and the desk's asks come back bound to this session and its windows */
   const desk = createDeskLink({
-    conn: spec.id, name: spec.name, t, kind: spec.kind, ui: () => ui,
+    conn: spec.id, name: spec.name, t, kind: spec.kind, vault: hasVault, ui: () => ui,
     act: (action, id) => { if (action === 'launch') { taskbar.launch(id); return; } const w = { id: Number(id) }; if (action === 'activate') taskbar.activate(w); else if (action === 'minimise') taskbar.minimise(w); else if (action === 'close') taskbar.close(w); },
   });
   /**

@@ -85,8 +85,8 @@ export function acceptAsk(ask, current) {
 
 /**
  * The tools of the bar as the desk draws them in the title bar (base.desk.bar): plain data, fixed icon names, text only. The order is the owner's reference: the session pill (dot, name, arrow),
- * then "Fenster N" (only with an agent), "Tasten", "Ansicht", the clipboard, the sound (only RDP) and more.
- * @param a { t, name, state: 'ok'|'warn'|'off', windows: number|null (null: no agent), sound: boolean, kind }
+ * then "Fenster N" (only with an agent), "Tasten", "Ansicht", the clipboard, the files (a terminal), the vault (when there is one), the sound (only RDP) and more.
+ * @param a { t, name, state: 'ok'|'warn'|'off', windows: number|null (null: no agent), sound: boolean, files?: boolean, vault?: boolean }
  */
 export function barTools(a) {
   const t = a.t;
@@ -96,6 +96,8 @@ export function barTools(a) {
     { id: 'keys', icon: 'keyboard', text: t('rs.js.keys'), label: t('rs.js.keys') },
     { id: 'view', icon: 'monitor', text: t('rs.js.view'), label: t('rs.js.view'), chevron: true },
     { id: 'clip', icon: 'clipboard', label: t('rs.js.clipboard') },
+    ...(a.files ? [{ id: 'files', icon: 'folder', label: t('rs.js.files') }] : []),
+    ...(a.vault ? [{ id: 'vault', icon: 'key', label: t('rs.js.vault') }] : []),
     ...(a.sound ? [{ id: 'sound', icon: 'volume', label: t('rs.js.sound') }] : []),
     { id: 'more', icon: 'more', label: t('rs.js.more') },
   ];
