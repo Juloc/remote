@@ -6,7 +6,7 @@ namespace Remote.Integrations.Display.Vnc;
 // blue in the lowest byte: the same BGRX as the framebuffer), so a pixel is four bytes and a "compressed pixel" of ZRLE three.
 internal static class VncDecoders
 {
-    public const int Raw = 0, CopyRect = 1, Rre = 2, Hextile = 5, Zlib = 6, Zrle = 16;
+    public const int Raw = 0, CopyRect = 1, Rre = 2, Hextile = 5, Zlib = 6, Tight = 7, Zrle = 16;
 
     public static void DecodeRaw(RfbReader reader, RfbCanvas canvas, int x, int y, int w, int h)
     {
@@ -218,7 +218,7 @@ internal static class VncDecoders
     }
 
     // Reads exactly the bytes from the decompressed data of a rectangle; running out means the data is damaged.
-    private sealed class Pieces(Stream source)
+    internal sealed class Pieces(Stream source)
     {
         private readonly byte[] _buffer = new byte[16 * 1024];
         private int _position;
@@ -265,6 +265,28 @@ internal static class VncDecoders
                 _buffer.AsSpan(_position, take).CopyTo(destination);
                 _position += take;
                 destination = destination[take..];
+            }
+        }
+
+        // Called when the rectangle has all its bytes: more in its piece of the stream is refused. This also takes in what is left of
+        // the piece (the end of the server's flush), which the next rectangle's data goes on from.
+        public void End()
+        {
+            if (_position != _length || More())
+            {
+                throw new VncProtocolException("compressed data longer than its rectangle");
+            }
+        }
+
+        private bool More()
+        {
+            try
+            {
+                return source.Read(_buffer, 0, 1) > 0;
+            }
+            catch (InvalidDataException)
+            {
+                throw new VncProtocolException("compressed data that is damaged");
             }
         }
     }

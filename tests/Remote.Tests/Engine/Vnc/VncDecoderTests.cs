@@ -160,19 +160,25 @@ public sealed class VncDecoderTests
     // ---- zlib ----
 
     // A compressor that lives as long as the connection of a test, cut by a sync flush after each rectangle: what a server does.
-    private sealed class Compressor : IDisposable
+    internal sealed class Compressor : IDisposable
     {
         private readonly MemoryStream _out = new();
         private readonly ZLibStream _zlib;
 
-        public Compressor() => _zlib = new ZLibStream(_out, CompressionLevel.Optimal, leaveOpen: true);
+        public Compressor(CompressionLevel level = CompressionLevel.Optimal) => _zlib = new ZLibStream(_out, level, leaveOpen: true);
 
-        public byte[] Rect(byte[] plain)
+        // The next piece of the stream, without a length
+        public byte[] Piece(byte[] plain)
         {
             _out.SetLength(0);
             _zlib.Write(plain);
             _zlib.Flush();
-            var data = _out.ToArray();
+            return _out.ToArray();
+        }
+
+        public byte[] Rect(byte[] plain)
+        {
+            var data = Piece(plain);
             return [(byte)(data.Length >> 24), (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length, .. data];
         }
 

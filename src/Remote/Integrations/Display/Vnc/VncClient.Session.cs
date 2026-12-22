@@ -103,6 +103,10 @@ public sealed partial class VncClient
                     VncDecoders.DecodeZlib(reader, _back, _zlib, x, y, w, h);
                     Commit(x, y, w, h);
                     break;
+                case VncDecoders.Tight:
+                    _tight.Decode(reader, _back, x, y, w, h);
+                    Commit(x, y, w, h);
+                    break;
                 case VncDecoders.Zrle:
                     VncDecoders.DecodeZrle(reader, _back, _zrle, x, y, w, h);
                     Commit(x, y, w, h);

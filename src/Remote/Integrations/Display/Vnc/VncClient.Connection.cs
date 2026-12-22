@@ -404,11 +404,16 @@ public sealed partial class VncClient
     internal const int EncodingCursor = -239, EncodingDesktopSize = -223, EncodingExtendedDesktopSize = -308, EncodingLastRect = -224;
     internal const int EncodingExtendedClipboard = unchecked((int)0xC0A1E5CE);
 
-    // What is asked for, most wanted first. Tight is not among them (it needs JPEG and four zlib streams for little gain on a fast link).
+    // Pseudo-encoding "compression level": -256 is level 0, -247 level 9. A middle level: less data without much work on the server.
+    internal const int EncodingCompressionLevel = -256 + 5;
+
+    // What is asked for, most wanted first. Tight comes first: a server picks by this order, TigerVNC, TightVNC and their kin encode it best and
+    // it needs less data than ZRLE (a palette or one colour for each part of the picture); a server without Tight goes on to ZRLE. No JPEG
+    // quality level (-32 to -23) is announced, so no server sends JPEG inside Tight.
     internal static readonly int[] DefaultEncodings =
     [
-        VncDecoders.Zrle, VncDecoders.Hextile, VncDecoders.Zlib, VncDecoders.Rre, VncDecoders.CopyRect, VncDecoders.Raw,
-        EncodingCursor, EncodingExtendedDesktopSize, EncodingDesktopSize, EncodingLastRect, EncodingExtendedClipboard,
+        VncDecoders.Tight, VncDecoders.Zrle, VncDecoders.Hextile, VncDecoders.Zlib, VncDecoders.Rre, VncDecoders.CopyRect, VncDecoders.Raw,
+        EncodingCursor, EncodingExtendedDesktopSize, EncodingDesktopSize, EncodingLastRect, EncodingExtendedClipboard, EncodingCompressionLevel,
     ];
 
     private void RequestUpdate(bool incremental)
