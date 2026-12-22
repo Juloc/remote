@@ -1,5 +1,5 @@
 /* =====================================================================
- * The file panel of an SSH connection (docs/PARITY-0.37.md, "Browse and download files"): a sheet that lists a folder of the computer (over SFTP, read-only), goes up and down, and downloads a file or a folder as a ZIP.
+ * The file list of an SSH connection (docs/PARITY-0.37.md, "Browse and download files"), in the side panel (side-panel.js): it lists a folder of the computer (over SFTP, read-only), goes up and down, and downloads a file or a folder as a ZIP.
  * The server does the work (GET /api/remote/sftp/{id}, SessionDoors.cs): this file only draws the list and builds the links. Texts only as textContent (SEC-05); a link is a plain address of this server, the browser downloads it itself.
  * ===================================================================== */
 import { t, fmtDate } from './i18n.js';
@@ -19,8 +19,8 @@ export function fmtSize(n) {
 /** The address of one operation of the door (the path goes in the query, encoded). */
 export const filesUrl = (connId, op, path) => `/api/remote/sftp/${encodeURIComponent(connId)}?op=${op}&path=${encodeURIComponent(path || '')}`;
 
-/** sheet: a createSheet() result; connId: the connection; say: a note. Returns { toggle(), open() }. */
-export function createFilesPanel({ sheet, connId, say }) {
+/** sheet: a handle of side-panel.js; connId: the connection. Returns { show() }: lists the folder again. */
+export function createFilesPanel({ sheet, connId }) {
   let current = '', busy = 0;
   const body = el('div', 'fp');
   const head = el('div', 'fp-head'), list = el('div', 'fp-list');
@@ -57,8 +57,5 @@ export function createFilesPanel({ sheet, connId, say }) {
       }
     }
   }
-  return {
-    open() { sheet.open(); load(current); },
-    toggle() { if (sheet.isOpen()) sheet.close(); else { sheet.open(); load(current); } },
-  };
+  return { show: () => load(current) };
 }

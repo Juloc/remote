@@ -1,11 +1,11 @@
 /* =====================================================================
- * The vault in a session page (Vaultwarden, decision 8 and 11): the button "Tresor" in the toolbar and the popover of 360 px anchored to it. Locked: e-mail (remembered per device), master password, the code of
+ * The vault in a session page (Vaultwarden, decision 8 and 11), shown in the side panel the page gives (side-panel.js, decision 38; the button "Tresor" is the page's). Locked: e-mail (remembered per device), master password, the code of
  * a login in two steps, then PIN and fingerprint. Unlocked: the items that fit this connection first (match.js), search, all entries with chips, the detail of an item, the menu of an item (right click and "...")
  * and the toast after typing. The main action types the password into the session without dead keys (vault-type.js) and copies the current 2FA code, as the Bitwarden app does.
  * Everything a person reads is set with textContent, every text comes from #vt-texts (vault-i18n.js): SEC-05, I18N-01. The session page gives the target (is it connected, how to type into it) and what to do to
  * remember an item for the connection; this module knows nothing of RDP, VNC or SSH.
- * On a phone (a narrow screen or a finger, vault-phone-logic.js) the popover is replaced by the row of pills of vault-phone.js and by bottom sheets (the same views: unlock with a PIN pad, search, detail).
- * Editing (step 5, decision 13): the pencil of the detail and "Bearbeiten" of the menu open the form in the same popover or sheet; what is saved and how is vault-edit.js and VaultSession.saveEdit.
+ * On a phone (a narrow screen or a finger, vault-phone-logic.js) the panel is a sheet from below with touch sizes and a PIN pad, and the row of pills of vault-phone.js comes up when a password is asked for.
+ * Editing (step 5, decision 13): the pencil of the detail and "Bearbeiten" of the menu open the form in the same panel; what is saved and how is vault-edit.js and VaultSession.saveEdit.
  * ===================================================================== */
 import { VaultSession } from './vault-session.js';
 import { vt, vtError } from './vault-i18n.js';
@@ -25,34 +25,23 @@ const SLOW_TICK_MS = 20000;
 const spaced = (code) => (code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code);
 
 /**
- * @param {{root: HTMLElement, button: HTMLElement, config: {origin: string, host: string, port: number, kind: string, user: string, itemId: string, name: string},
+ * @param {{root: HTMLElement, host: {body: HTMLElement, open: () => boolean, close: () => boolean, isOpen: () => boolean, hasFocus: () => boolean, hooks: (h: object) => void, setBadge: (n: number) => void}, config: {origin: string, host: string, port: number, kind: string, user: string, itemId: string, name: string},
  *   target: {connected: () => boolean, type: (text: string) => Promise<boolean>, focus: () => void}, remember: (id: string|null) => Promise<boolean>, session?: VaultSession,
  *   stage?: HTMLElement, stripMode?: 'always'|'prompt'}} o
  *   stage: the picture or the terminal (the row of pills sits on its lower edge); stripMode: the row is there from the start ('always', a picture) or only when asked for ('prompt', a terminal).
  */
-export function mountVault({ root, button, config, target, remember, session, stage, stripMode = 'always' }) {
+export function mountVault({ root, host, config, target, remember, session, stage, stripMode = 'always' }) {
   const s = session ?? new VaultSession({ baseUrl: config.origin, person: root.dataset.vaultPerson || '' })   // the page names the signed-in person: the vault is bound to them;
   const server = (() => { try { return new URL(config.origin).host; } catch { return ''; } })();
-  const state = { open: false, view: 'locked', item: null, edit: null, query: '', filter: 'all', mode: 'master', step: 'login', error: '', busy: false, ready: false, remembered: config.itemId || '', shown: new Set() };
-  let pop = null, menu = null, catcher = null, menuCatcher = null, pinBuf = '', strip = null, toastEl = null, toastTimer = 0, tickTimer = 0, detailTick = null, toastTick = null;
-  const badge = el('span', 'vt-badge');
-  badge.hidden = true;
-  button.classList.add('vt-button');
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-expanded', 'false');
-  button.prepend(icon('key'));
-  button.append(badge);
-
+  const state = { open: false, view: 'locked', item: null, edit: null, query: '', filter: 'all', mode: 'master', step: 'login', error: '', busy: false, ready: false, fromStrip: false, remembered: config.itemId || '', shown: new Set() };
+  let pop = null, menu = null, menuCatcher = null, pinBuf = '', strip = null, toastEl = null, toastTimer = 0, tickTimer = 0, detailTick = null, toastTick = null;
   const target$ = () => ({ host: config.host, port: Number(config.port) || undefined, protocol: config.kind, user: config.user });
   const matches = () => (s.unlocked ? s.matches(target$(), state.remembered) : []);
 
-  // ---------- the button ----------
+  // ---------- the button of the page ----------
+  /** How many entries fit this connection stands on the button "Tresor"; the row of pills follows. */
   function paintButton() {
-    const n = matches().length;
-    badge.hidden = !s.unlocked || n === 0;
-    badge.textContent = String(n);
-    button.classList.toggle('open', state.open);
-    button.setAttribute('aria-expanded', String(phone() ? !!strip?.shown() || state.open : state.open));
+    host.setBadge(s.unlocked ? matches().length : 0);
     strip?.refresh();
   }
 
@@ -65,95 +54,69 @@ export function mountVault({ root, button, config, target, remember, session, st
       strip = mountStrip({
         root, stage, session: s, host: config.host, mode: stripMode,
         hits: () => (s.unlocked ? matches() : []),
-        actions: { tap: (item) => (item.type === 'note' ? showDetail(item) : typePassword(item)), menu: (item, rect) => openMenu(item, rect.left, rect.bottom, rect), unlock: () => open('locked'), search: () => open('all') },
+        actions: { tap: (item) => (item.type === 'note' ? showDetail(item) : typePassword(item)), menu: (item, rect) => openMenu(item, rect.left, rect.bottom, rect), unlock: () => open('locked', { fromStrip: true }), search: () => open('all') },
       });
       paintButton();
     } else if (!phone() && strip) {
       strip.suspend(true); strip.element.remove(); strip = null;
-      if (state.open) { close(false, true); }
       paintButton();
     }
   }
-  mq?.addEventListener?.('change', syncStrip);
+  /** The layout changed: what is open stays, with the entry being edited, in the sizes of the other layout. */
+  mq?.addEventListener?.('change', () => {
+    syncStrip();
+    if (!pop) return;
+    pop.className = popClass();
+    strip?.suspend(true);
+    render(false);
+  });
+  const popClass = () => 'vt-pop' + (phone() ? ' vt-sheet' : '');
 
   // ---------- open and close ----------
-  /** `view`: where to begin ('locked', 'all' or 'detail'); none: the popover's suggestions, or the unlock form. */
-  function open(view) {
+  /** `view`: where to begin ('locked', 'all' or 'detail'); none: the suggestions, or the unlock form. `focus`: the keyboard goes to the vault (not when the panel came back by itself). */
+  function open(view, { focus = true, fromStrip = false } = {}) {
     if (state.open) return;
     state.open = true;
+    if (!host.open()) { state.open = false; return; }
+    state.fromStrip = fromStrip;
     state.query = ''; state.filter = 'all'; state.error = ''; pinBuf = '';
     if (view !== 'detail' && view !== 'edit') state.item = null;
     if (view !== 'edit') state.edit = null;
     state.view = view ?? (s.unlocked ? 'list' : 'locked');
     if (!s.unlocked) state.view = 'locked';
     state.mode = !s.unlocked && s.pinAvailable() ? 'pin' : 'master';
-    pop = el('div', 'vt-pop' + (phone() ? ' vt-sheet' : '')); pop.tabIndex = -1; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', vt('popover'));
+    pop = el('div', popClass()); pop.tabIndex = -1;
     pop.addEventListener('pointerdown', () => { if (s.unlocked) s.touch(); });
     pop.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       if (menu) closeMenu();
       else if (state.view === 'edit') { if (!editDirty()) cancelEdit(); }          // a form with changes is left by "Abbrechen" only
       else close(true);
     });
-    if (phone()) {
-      catcher = el('div', 'vt-catch');
-      catcher.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); close(false); });
-      root.append(catcher);
-      strip?.suspend(true);
-    }
-    root.append(pop);
-    place();
-    render(true);
-    if (!phone()) document.addEventListener('pointerdown', outside, true);
+    strip?.suspend(true);
+    host.body.replaceChildren(pop);
+    render(focus);
     restartTick();
     paintButton();
   }
-  /** `force`: also a form with changes (the screen turned into a computer's). Otherwise a click beside the form or the button does not throw the changes away. */
+  /** `force`: also a form with changes. Otherwise closing the panel or showing another one does not throw the changes away. */
   function close(focus, force) {
     if (!state.open) return;
     if (!force && state.view === 'edit' && editDirty()) return;
     state.open = false;
     state.edit = null;
     closeMenu(); stopDetailTick();
-    pop?.remove(); pop = null;
-    catcher?.remove(); catcher = null; pinBuf = '';
+    pop?.remove(); pop = null; pinBuf = '';
     strip?.suspend(false);
-    document.removeEventListener('pointerdown', outside, true);
     state.shown.clear();
     restartTick();
     paintButton();
+    host.close();
     if (focus) target.focus();
   }
-  const toggle = () => (state.open ? close(true) : open());
-  button.addEventListener('click', () => {
-    if (!phone()) return toggle();
-    if (state.open) return close(false);
-    syncStrip();
-    strip?.toggle(); paintButton();
-  });
-  const outside = (e) => { if (pop && !pop.contains(e.target) && !button.contains(e.target) && !menu?.contains(e.target) && !toastEl?.contains(e.target)) close(false); };
-
-  /** Under the button, its right edge at the button's right edge; never outside the page. */
-  function place() {
-    if (!pop) return;
-    if (pop.classList.contains('vt-sheet')) return placeSheet();
-    const r = root.getBoundingClientRect(), b = button.getBoundingClientRect();
-    const top = Math.max(0, b.bottom - r.top) + 4;
-    pop.style.top = top + 'px';
-    pop.style.right = Math.max(8, Math.round(r.right - b.right)) + 'px';
-    pop.style.maxHeight = Math.max(240, root.clientHeight - top - 8) + 'px';
-  }
-  /** The sheet of the phone: on the lower edge of the visible part, so on the soft keyboard when it is open; as high as 70 % of what is visible, the rest scrolls inside. */
-  function placeSheet() {
-    const vv = globalThis.visualViewport;
-    const layout = document.documentElement.clientHeight;
-    pop.style.bottom = Math.max(0, Math.round(layout - ((vv?.offsetTop ?? 0) + (vv?.height ?? layout)))) + 'px';
-    pop.style.maxHeight = Math.round((vv?.height ?? layout) * (state.view === 'edit' ? 0.85 : 0.7)) + 'px';
-  }
-  addEventListener('resize', place);
-  globalThis.visualViewport?.addEventListener('resize', place);
-  if (typeof ResizeObserver === 'function') new ResizeObserver(place).observe(root);
+  /** Something went into the session: a sheet of the phone goes away, the panel beside the picture stays and the keyboard goes to the machine. */
+  const typedDone = () => { if (phone()) close(true); else target.focus(); };
 
   // ---------- one second: the seconds of the lock, the code of the detail ----------
   function restartTick() {
@@ -180,36 +143,26 @@ export function mountVault({ root, button, config, target, remember, session, st
     if (!pop) return;
     stopDetailTick();
     pop.onkeydown = null;
+    const had = pop.contains(document.activeElement);        // a list drawn again by itself never takes the keyboard from the machine
     const keep = pop.querySelector('input:focus, textarea:focus')?.name;
     const scrolled = pop.querySelector('.vt-edit')?.scrollTop ?? 0;
     const views = state.view === 'locked' ? (phone() && state.step === 'login' && state.mode === 'pin' ? pinView() : lockedView()) : state.view === 'detail' ? detailView() : state.view === 'edit' ? editView() : listView(state.view === 'all');
-    pop.replaceChildren(...(phone() ? [grabber(), ...views] : views));
+    pop.replaceChildren(...views);
     paintButton();
-    place();
     const body = pop.querySelector('.vt-edit');
     if (body && scrolled) body.scrollTop = scrolled;
     const want = (keep && pop.querySelector(`[name="${keep}"]`)) || (focusFirst ? pop.querySelector('input:not([type=checkbox]), button.vt-primary') : null);
-    if (want) want.focus({ preventScroll: true }); else if (!pop.contains(document.activeElement)) pop.focus({ preventScroll: true });
+    if (want && (focusFirst || had)) want.focus({ preventScroll: true }); else if ((focusFirst || had) && !pop.contains(document.activeElement)) pop.focus({ preventScroll: true });
   }
   const rerender = () => render(false);
 
-  /** The handle at the top of a sheet: a pull down closes it. */
-  function grabber() {
-    const g = el('div', 'vt-grab'); g.append(el('span'));
-    let y0 = null;
-    g.addEventListener('pointerdown', (e) => { y0 = e.clientY; g.setPointerCapture?.(e.pointerId); });
-    g.addEventListener('pointermove', (e) => { if (y0 !== null && e.clientY - y0 > 48) { y0 = null; close(false); } });
-    for (const ev of ['pointerup', 'pointercancel']) g.addEventListener(ev, () => { y0 = null; });
-    g.addEventListener('click', () => close(false));
-    return g;
-  }
-
-  /** What follows a successful unlock: a sheet of the phone goes away (the pills are there), the popover shows the entries. */
+  /** What follows a successful unlock: asked for by the row of pills, the sheet goes away (the pills are there); else the entries show. */
   function unlockedNow() {
     state.step = 'login'; state.error = ''; pinBuf = '';
-    if (phone()) { close(false); paintButton(); return; }
+    if (phone() && state.fromStrip) { close(false); paintButton(); return; }
+    const held = host.hasFocus();
     state.view = 'list'; rerender();
-    pop?.querySelector('.vt-search input')?.focus();
+    if (held && !phone()) pop?.querySelector('.vt-search input')?.focus();
   }
 
   // --- locked, on the phone with a PIN: the pad ---
@@ -733,7 +686,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     if (!(await guard())) return;
     const u = item.login?.username;
     if (!u) return flash(vt('no_user'));
-    if (await typeInto(u)) { close(true); flash(vt('done_user')); }
+    if (await typeInto(u)) { typedDone(); flash(vt('done_user')); }
   }
   /** The main action: the password into the session, then the current 2FA code to the clipboard with a toast (as the Bitwarden app). */
   async function typePassword(item) {
@@ -741,7 +694,7 @@ export function mountVault({ root, button, config, target, remember, session, st
     const pw = item.login?.password;
     if (!pw) return flash(vt('no_password'));
     if (!(await typeInto(pw))) return;
-    close(true);
+    typedDone();
     if (stripMode === 'prompt') strip?.hide();            // the question is answered; the row goes away until the next one
     let t = null;
     try { t = await s.totp(item); } catch (e) { flash(vt('done_typed') + '. ' + vtError(e), 'danger'); return; }
@@ -801,6 +754,11 @@ export function mountVault({ root, button, config, target, remember, session, st
     if (kind === 'items' && state.open && state.view !== 'locked' && state.view !== 'detail' && state.view !== 'edit') rerender();
     paintButton();
   });
+  host.hooks({
+    onOpen: ({ restore } = {}) => open(undefined, { focus: !restore && !(phone() && s.unlocked) }),      // on a phone the list opens without the soft keyboard
+    onClose: () => close(false, true),
+    canClose: () => { if (!(state.open && state.view === 'edit' && editDirty())) return true; pop?.querySelector('.vt-edit-foot button')?.focus(); return false; },
+  });
   s.init().then((ok) => {
     state.ready = true;
     if (!ok && s.lastError) state.error = vtError(s.lastError);
@@ -810,6 +768,7 @@ export function mountVault({ root, button, config, target, remember, session, st
   }).catch(() => { state.ready = true; });
   restartTick();
   syncStrip();
+  if (host.isOpen()) open(undefined, { focus: false });          // the panel was opened before this script was there
   addEventListener('pagehide', () => { try { s.cancelPending(); } catch { /* egal */ } clip.clear(); });
   addEventListener('focus', () => { clip.retry(); });
   addEventListener('storage', (e) => s.storageChanged(e));      // another tab locked (or cleared the session or the PIN): lock here too

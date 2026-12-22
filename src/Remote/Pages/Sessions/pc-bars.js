@@ -45,7 +45,7 @@ const menuItem = (it, close) => {
  * @param {object} frame  buildSessionFrame()
  * @param {object} a      { t, kind ('rdp'|'vnc'|'ssh'), machine, info, name, vault, reconnect, fullscreen, back, end, openUrl? (terminal), rows (KeyRows: the hold keys, the combinations, the editor),
  *                          view: { zoom: {percent(), fixed(), step, set, fit}, rows(): setting rows, perf: {on, toggle}, font: {smaller, larger, reset, search} }, sound: { rows() }, windows: { state(), refresh(), setMode, loadApps, launch, activate },
- *                          clip: {toggle}, taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
+ *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
  */
 export function buildComputerBars(frame, a) {
   const t = a.t, pop = createPopups(frame.bandSignal);
@@ -205,15 +205,27 @@ export function buildComputerBars(frame, a) {
     },
   });
 
-  const clBtn = ibtn('clip', t('rs.js.clipboard'), (b) => { b.dataset.sheetToggle = '1'; b.setAttribute('aria-expanded', 'false'); });
-  clBtn.addEventListener('click', () => { pop.close(); a.clip.toggle(clBtn); });
+  // the side panel (side-panel.js): the clipboard, the files of a terminal and the vault, with icon and word (the icon only on a narrow window)
+  const panelBtn = (id, name, label) => {
+    const b = el('button', 'btn mbtn pbtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label);
+    b.append(icon(name), el('span', 'mlabel', label)); noFocus(b);
+    b.addEventListener('click', () => pop.close());
+    a.panel.bind(id, b);
+    return b;
+  };
+  const panelBtns = {
+    clip: panelBtn('clip', 'clip', t('rs.js.clipboard')),
+    ...(a.kind === 'ssh' ? { files: panelBtn('files', 'folder', t('rs.js.files')) } : {}),
+    ...(a.vault ? { vault: panelBtn('vault', 'key', t('rs.js.vault')) } : {}),
+  };
   const sound = menus.includes('sound') ? dropdown({ label: t('rs.js.sound'), lead: 'volume', iconOnly: true, cls: 'right', build: () => soundItems({ t, rows: a.sound.rows() }) }) : null;
 
   // more: what the connection menu held (reconnect, another session, own window, the checks, the vault, back), the saved actions, and "End session"
+  let inTitle = false;       // the bar stands in the desk's title bar: the desk has no button for the vault yet, so "more" keeps its row there
   const more = dropdown({
     label: t('rs.js.more'), lead: 'more', iconOnly: true, cls: 'right',
     build: () => {
-      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault, inDesk: !!a.inDesk, own: !!a.own }).map((k) => [k, true]));
+      const has = Object.fromEntries(connectionMenuKeys({ kind: a.kind, vault: !!a.vault && inTitle, inDesk: !!a.inDesk, own: !!a.own }).map((k) => [k, true]));
       return [
         has.reconnect && { label: t('rs.js.reconnect'), icon: 'refresh', run: a.reconnect },
         has.extra && { label: t('rs.js.extra'), icon: 'plus', run: a.extra },
@@ -233,11 +245,10 @@ export function buildComputerBars(frame, a) {
   });
 
   const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
-  const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  frame.top.append(ricon, conn.wrap, msgwrap, perfBox, ...(windows ? [windows.wrap] : []), keys.wrap, view.wrap, clBtn, ...(sound ? [sound.wrap] : []), more.wrap, vaultAnchor);
+  frame.top.append(ricon, conn.wrap, msgwrap, perfBox, ...(windows ? [windows.wrap] : []), keys.wrap, view.wrap, ...Object.values(panelBtns), ...(sound ? [sound.wrap] : []), more.wrap);
   paintPerf();
   /** The tools of the bar by id, for the desk's title bar (desk-link.js): the button a press of the desk's tool stands for. */
-  const tools = { session: conn, windows, keys, view, clip: { btn: clBtn, wrap: clBtn }, sound, more };
+  const tools = { session: conn, windows, keys, view, ...Object.fromEntries(Object.entries(panelBtns).map(([id, btn]) => [id, { btn, wrap: btn }])), sound, more };
 
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
@@ -282,11 +293,9 @@ export function buildComputerBars(frame, a) {
     anchorWrap.append(m); pop.show(m, anchorBtn);
   }
   return {
-    pop, vaultAnchor, renderWindows, showList,
+    pop, renderWindows, showList,
     /** Nothing to refresh by the second: the menus read their values when they open. */
     refresh() {},
-    setClipOpen(on) { clBtn.setAttribute('aria-expanded', String(!!on)); },
-    clipAnchor: clBtn,
     tools,
     /** The desk shows the machine's programs in its taskbar: our own taskbar goes (and comes back when the desk no longer does). */
     setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; else sig = '\u0000'; },
@@ -294,6 +303,7 @@ export function buildComputerBars(frame, a) {
      * The bar stands in the desk's title bar (on) or here (off). While it is there, the row here keeps only its menus: a press of the desk's tool <id> at <x> px (from the frame's left) opens that menu at the top of the frame, under the tool.
      */
     setInTitle(on) {
+      inTitle = !!on;
       frame.top.classList.toggle('rs-intitle', !!on); ricon.hidden = !!on || !!a.inDesk; pop.close();
       if (!on) for (const x of Object.values(tools)) if (x && x.menu) x.menu.style.left = '';      // back in the frame: the menus open under their own buttons again
       if (frame.syncBand) frame.syncBand();

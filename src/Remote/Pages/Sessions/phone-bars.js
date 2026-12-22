@@ -12,7 +12,7 @@ import { phoneSheetKeys } from './session-parts.js';
 export const LONG_PRESS_MS = 480;
 
 /**
- * @param {object} a  { t, kind, info, rows (KeyRows), settings: { rows() } (setting rows with an id: sound, volume, performance, resolution, frameRate, touchMode, touchSettings (kind 'action'), keyboardFollows), font?, openUrl?, vault, reconnect, fullscreen, end, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
+ * @param {object} a  { t, kind, info, rows (KeyRows), settings: { rows() } (setting rows with an id: sound, volume, performance, resolution, frameRate, touchMode, touchSettings (kind 'action'), keyboardFollows), font?, openUrl?, vault, panel (side-panel.js), quick: {paste(), keyboard()}, reconnect, fullscreen, end, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
  */
 export function buildPhoneBars(frame, a) {
   const t = a.t;
@@ -43,11 +43,22 @@ export function buildPhoneBars(frame, a) {
   const paintInfo = () => { infoRow.hidden = !(a.perf && a.perf.on()); };
   paintInfo();
   const chips = el('div', 'phchips'); chips.hidden = true;
-  const vaultAnchor = el('button', 'vault-anchor'); vaultAnchor.type = 'button'; vaultAnchor.tabIndex = -1; vaultAnchor.setAttribute('aria-hidden', 'true');
-  frame.top.append(bar, infoRow, vaultAnchor);
+  frame.top.append(bar, infoRow);
 
-  // bottom: the grid and the row
-  frame.bot.append(a.rows.gridRoot, a.rows.barRoot);
+  // bottom: the grid, the key row and the five buttons under it (docs/DECISIONS.md 38)
+  const quick = el('div', 'quick'); quick.setAttribute('role', 'toolbar');
+  const qbtn = (name, label, run) => {
+    const b = el('button', 'btn qbtn'); b.type = 'button'; b.append(icon(name), el('span', '', label));
+    b.addEventListener('pointerdown', (e) => e.preventDefault());          // the soft keyboard stays as it is
+    if (run) b.addEventListener('click', run);
+    quick.append(b); return b;
+  };
+  qbtn('down', t('rs.js.paste'), () => { a.panel.close(); a.quick.paste(); });
+  a.panel.bind('clip', qbtn('clip', t('rs.js.q_clip')));
+  if (a.kind === 'ssh') a.panel.bind('files', qbtn('folder', t('rs.js.files')));
+  if (a.vault) a.panel.bind('vault', qbtn('key', t('rs.js.vault')));
+  qbtn('keyboard', t('rs.js.q_keyboard'), () => { a.panel.close(); a.quick.keyboard(); });
+  frame.bot.append(a.rows.gridRoot, a.rows.barRoot, quick);
 
   // ⋮ sheet: five lines
   const menu = mk({ title: t('rs.js.menu') });
@@ -203,7 +214,7 @@ export function buildPhoneBars(frame, a) {
 
   return {
     menu,
-    vaultAnchor, renderWindows, showWindows,
+    renderWindows, showWindows,
     setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },
     /** The performance display was switched (the ⋮ sheet): the info line under the bar follows. */
     paintInfo: () => { paintInfo(); frame.syncBand(); },
