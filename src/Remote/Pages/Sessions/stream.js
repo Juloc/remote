@@ -206,7 +206,7 @@ export class StreamClient {
     this.resumed = !!opts.resumed;
     this.link = new LinkHealth(); this.linkTimer = 0; this.pingId = 0;   // Lebenszeichen der Leitung (link-health.js)
     this.onstatechange = null; this.onerror = null; this.onclipboard = null;
-    this.onsession = null; this.onresumefailed = null;                            // Sitzungserhalt: Token des Servers, Token abgelehnt (siehe resume.js)
+    this.onsession = null; this.onresumefailed = null; this.onpicture = null;                            // Sitzungserhalt: Token des Servers, Token abgelehnt (siehe resume.js)
     this.onclipimage = null; this.onclipfiles = null; this.onclipresult = null; this.onclipnote = null;   // Bilder, Dateien und Meldungen der VM (siehe docs/CLIPBOARD.md)
     this.nextTransfer = 1; this.transfers = new Map();
     this.onfilestate = null;                       // Stand eines Downloads aus der VM: { batch, state: 'ready' | 'running' | 'done' | 'failed', done, total, text }
@@ -557,6 +557,7 @@ export class StreamClient {
         if (!g.drawnOnce && g.onfirstframe) g.onfirstframe();
         g.drawnOnce = true;
         frame.close();
+        if (!this.drawn && this.onpicture) this.onpicture();       // the first picture of this connection (the display may still hold one of the connection before)
         this.drawn = true;
         this.output = sequence; this.activityAt = performance.now();
         this.perf.drawn(this.activityAt, sequence);

@@ -504,6 +504,7 @@ function RemoteSession(rootEl) {
       mouse.onmousedown = (s) => { frame.stage.focus(); send(s); }; mouse.onmouseup = send; mouse.onmousemove = send;
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
+    c.onpicture = () => { if (client === c) resume.confirm(); };          // the machine is really there: from now on a broken line takes this session back (resume.js)
     c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
     c.onclipboard = (text) => { clipText = text; clip.refresh(); incoming.textArrived(); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (!r.ok) incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
     c.onclipnote = (n) => { if (client === c) clipDiag.serverNote(n); };
@@ -527,6 +528,8 @@ function RemoteSession(rootEl) {
     if (client !== c) return;
     const code = err && err.code;
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
+    // everything else is an end with a reason (signed out there, taken by another device, a refused sign-in): the try planned by the close before it must not start a new session by itself
+    clearTimeout(retryTimer); resume.reset(); reconnecting = false; frame.msg.release('reconnect');
     if (code === 800 || code === 801) login = spentLogin.restore(login);         // "Trust" makes a new ticket: the person does not type the password again
     else spentLogin.clear();
     if (code === 800) { fatal = true; return certWarning(err); }
