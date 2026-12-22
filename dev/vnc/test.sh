@@ -20,4 +20,5 @@ export REMOTE_TEST_VNC_HOST="$(address plain)" REMOTE_TEST_VNC_TLS_HOST="$(addre
 export REMOTE_TEST_VNC_PROBE="$(docker port "$id-plain" 8080/tcp | head -n1)"
 dotnet build tests/Remote.Tests -v q --nologo
 [ $# -gt 0 ] || set -- -class Remote.Tests.Engine.VncTests.VncTargetTests
-tests/Remote.Tests/bin/Debug/net10.0/Remote.Tests -noColor "$@"
+# A test that waits for ever must not hold the machine: after this time the run ends and names the tests still running (-longRunning).
+timeout "${VNC_TEST_SECONDS:-300}" tests/Remote.Tests/bin/Debug/net10.0/Remote.Tests -noColor -diagnostics -longRunning 30 "$@"
