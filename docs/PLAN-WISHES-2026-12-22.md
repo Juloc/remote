@@ -9,11 +9,11 @@ Remote works on its own (decision 33, built). Then these, all wanted. One slice 
 | 3 | The own keys the same on every device | the key rows (`rs.keyrows.v2`) kept per person on the server, phone and computer apart as today; replaces decision 6 for the rows, not for the touch settings | built (decision 35) |
 | 4 | Faster VNC | the Tight encoding | built, with a fix for streams that broke |
 | 5 | Fastest response | the level exists (short buffers, two pictures under way) and asks RDP for 16-bit colour at the next connect (decision 36) | built |
-| 6 | Several monitors | RDP: the monitors in the client data and Display Control, one picture over all; the page opens one window per monitor (Window Management API where the browser has it) | engine built (decision 36), the page waits for the owner |
-| 7 | Sign in to a Mac | VNC security type 30 (Apple): Diffie-Hellman, MD5, AES. The key exchange would be written here with .NET's `BigInteger`: rule C-13 forbids own cryptography, so it needs the owner's yes first | waits for the owner |
+| 6 | Several monitors | RDP: the monitors in the client data and Display Control, one picture over all; the page opens one window per monitor (Window Management API where the browser has it) | engine built (decision 36); the page: BOTH, a window per monitor on a computer and switching between monitors in one window and on a phone (the owner, 22 Dec); he sees a draft first |
+| 7 | Sign in to a Mac | VNC security type 30 (Apple): Diffie-Hellman with .NET's `BigInteger`, MD5 and AES of .NET. The owner allowed the exception to C-13 for this one sign-in (22 Dec), with tests; the picture stays unencrypted on the line, and the form says so | next |
 | 8 | The login of a machine from JulOS | needs a door in JulOS (the login of a host for its owner's Remote) | waits for JulOS |
 | 9 | The connection as a graph | the chart of base is being redone and no app draws its own (owner, 22 Dec): asked of base | waits for base |
-| 10 | An agent of our own, also to help the family | an app on the machine that shows its real screen, without RDP and without an open port; help for a person who says yes on their own screen each time. A project of its own: a plan with its scope comes after 1 to 6 | plan later |
+| 10 | An agent of our own, also to help the family | an app on the machine that shows its real screen, without RDP and without an open port; help for a person who says yes on their own screen each time. A project of its own: a plan with its scope comes after 1 to 6 | the owner's answers of 22 Dec: help first (a yes each time), then the own computers (installed); Windows first, then Android and iPhone (watching only), Mac last of all |
 
 ## Several monitors: what the page needs
 
