@@ -33,26 +33,27 @@ export function keepFromStage(overlay) {
 }
 
 /**
- * Builds the page: root gets [top, stage, bot, sheets]; the bars are filled by the caller. Returns the parts and the overlay helpers the login form and the certificate question use (frame.overlay).
+ * Builds the page: root gets [top, main (the stage, and the side panel beside it), perf, bot, sheets]; the bars are filled by the caller. Returns the parts and the overlay helpers the login form and the certificate question use (frame.overlay).
  */
 export function buildSessionFrame(root, { phone }) {
   const top = el('header', 'rs-top'), bot = el('footer', 'rs-bot');
   const stage = el('div', 'rs-stage'); stage.tabIndex = 0;
   const view = el('div', 'rs-view'), overlay = el('div', 'rs-overlay'); overlay.hidden = true; overlay.setAttribute('role', 'status');
   const sheets = el('div', 'rs-sheets'), perf = el('div', 'rs-perf'); perf.hidden = true;       // the performance line (statusbar.js), a thin row under the picture
-  root.replaceChildren(top, stage, perf, bot, sheets);
+  const main = el('div', 'rs-main'); main.append(stage);
+  root.replaceChildren(top, main, perf, bot, sheets);
   stage.append(view, overlay);
   keepFromStage(overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const msg = createMsgLine();
   let bands = new AbortController();      // what the bands of one layout listen to on the document (aborted by reset, so a layout switch leaves no handler behind)
   const api = {
-    top, bot, stage, view, overlay, sheets, perf, msg, phone,
+    top, bot, main, stage, view, overlay, sheets, perf, msg, phone,
     /** The signal of the bands built now: pass it as `signal` to a listener on the document that belongs to them; reset aborts it. */
     get bandSignal() { return bands.signal; },
     /**
      * Empties the two bands for the other layout (a width change, a rotation): the stage with the picture or the terminal stays as it is, so the connection goes on.
-     * The sheets the bands made are removed; a sheet made with { persist: true } (the clipboard) stays. The caller builds the new bands afterwards.
+     * The sheets the bands made are removed; a sheet made with { persist: true } (the checks of sound and clipboard) stays. The caller builds the new bands afterwards.
      */
     reset(nextPhone) {
       bands.abort(); bands = new AbortController();
@@ -85,7 +86,7 @@ export function createSheet(frame, { title = '', cls = '', onClose = () => {}, p
   d.append(body); frame.sheets.append(d);
   const isOpen = () => d.hasAttribute('open');
   const close = () => { if (!isOpen()) return; d.removeAttribute('open'); onClose(); };
-  const signal = persist ? undefined : frame.bandSignal;       // the clipboard sheet lives as long as the page; the sheets of the bands end with them
+  const signal = persist ? undefined : frame.bandSignal;       // a persisting sheet lives as long as the page; the sheets of the bands end with them
   document.addEventListener('pointerdown', (e) => { if (isOpen() && !d.contains(e.target) && !(e.target.closest && e.target.closest('[data-sheet-toggle]'))) close(); }, { capture: true, signal });
   document.addEventListener('keydown', (e) => { if (isOpen() && e.key === 'Escape') { e.preventDefault(); close(); } }, { signal });
   const sheet = { node: d, body, isOpen, close, persist, open() { for (const x of frame.sheetList) if (x !== sheet) x.close(); d.setAttribute('open', ''); frame.syncBand(); }, setBody(...nodes) { body.replaceChildren(...nodes); } };

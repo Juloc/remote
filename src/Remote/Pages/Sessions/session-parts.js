@@ -32,7 +32,7 @@ export function bandMenus({ kind, machine = false }) {
   return ['connection', 'keys', 'combos', 'view', ...(picture && machine ? ['windows'] : []), ...(kind === 'rdp' ? ['sound'] : []), 'clip'];
 }
 
-/** The rows of the connection menu of a computer, in order. */
+/** The rows of the connection menu of a computer, in order. The vault has its own button in the bar; its row is here only where that button cannot be seen (the desk's title bar). */
 export function connectionMenuKeys({ kind, vault = false, inDesk = false, own = false }) {
   // in a desk window the way back to the list is the desk's (the window closes, decision 21), so the row goes
   return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra', own ? 'pinback' : 'popout', 'diagAudio', 'diagClip']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];

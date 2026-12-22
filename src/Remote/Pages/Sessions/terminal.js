@@ -271,7 +271,7 @@ export class TerminalView {
         this.lastCols = 0;                                              // die Groesse nach dem Verbinden einmal sicher melden
         this._setState('connected', { hostKey: info.hostKey, fingerprint: info.fingerprint, program: info.program, keep: info.keep, notices });
         this._sendResize(true);
-        if (this.active) this.focus();
+        if (this.active && !this._panelHeld()) this.focus();
         break;
       }
       case FROM.end: {
@@ -479,6 +479,8 @@ export class TerminalView {
 
   /** Tastatur an das Terminal (mit externer Bildschirmtastatur: nichts, die Seite verwaltet ihr Eingabefeld). */
   focus() { if (!this.opts.externalKeyboard) this.focusInput(); }
+  /** A field of the side panel has the keyboard: what happens by itself does not take it (side-panel.js). */
+  _panelHeld() { return !!document.activeElement?.closest?.('.rs-panel'); }
   /** Das Eingabefeld von xterm bekommt den Fokus (echte Tastatur, Einfuegen). */
   focusInput() {
     try { this.term?.focus(); } catch { /* egal */ }
@@ -554,7 +556,7 @@ export class TerminalView {
       const paths = await this.opts.onFiles(files, { dir: this.cwd || '' });
       const line = paths && quotePaths(paths);
       if (line) this.paste(line);
-    } finally { this.filesBusy = false; this.focus(); }
+    } finally { this.filesBusy = false; if (!this._panelHeld()) this.focus(); }
   }
   _wireFiles() {
     const host = this.host;

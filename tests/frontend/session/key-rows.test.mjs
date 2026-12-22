@@ -18,7 +18,7 @@ const grid = (rows) => rows.find((r) => r.id === 'keys').items.map((x) => x.valu
 
 test('an untouched old layout becomes the new default', () => {
   const m = migrateRows(oldLayout());
-  assert.deepEqual(bar(m), ['esc', 'ctrl', 'tab', 'zoomout', 'zoomin', 'clip', 'menu', 'rows', 'keyboard']);
+  assert.deepEqual(bar(m), ['esc', 'ctrl', 'tab', 'zoomout', 'zoomin', 'menu', 'rows']);
   assert.deepEqual(m.map((r) => r.id), ['keys', 'bar']);
   assert.deepEqual(grid(m), grid(DEFAULT_ROWS));
 });
@@ -35,9 +35,9 @@ test('load: migrates once and keeps it under the new key', () => {
   const s = store({ 'rs.keyrows.v1': JSON.stringify(oldLayout({ keys: [k('Snip', 'text', 'hi')] })) });
   const first = loadRows(s);
   assert.ok(grid(first).includes('hi')); assert.ok(s.m.has('rs.keyrows.v2'));
-  // the person deletes the clipboard key from the bar: a later load does not add it again
-  const bar2 = first.find((r) => r.fixed); bar2.items = bar2.items.filter((x) => x.value !== 'clip'); saveRows(first, s);
-  assert.ok(!bar(loadRows(s)).includes('clip'));
+  // the person deletes the zoom key from the bar: a later load does not add it again
+  const bar2 = first.find((r) => r.fixed); bar2.items = bar2.items.filter((x) => x.value !== 'zoomin'); saveRows(first, s);
+  assert.ok(!bar(loadRows(s)).includes('zoomin'));
 });
 test('load: nothing saved or broken gives the default', () => {
   assert.deepEqual(loadRows(store()), DEFAULT_ROWS);

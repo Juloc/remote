@@ -8,7 +8,7 @@ import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
 import { sessionList } from './session-peers.js';
 import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
-import { buildSessionFrame, createSheet } from './session-frame.js';
+import { buildSessionFrame } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, keepsItsSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
@@ -27,6 +27,7 @@ import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
+import { createSidePanel } from './side-panel.js';
 import { Resume } from './resume.js';
 import { normalizeQuality, QUALITIES } from './perf.js';
 import { fmtNumber } from './i18n.js';
@@ -153,7 +154,7 @@ function RemoteSession(rootEl) {
     actions: {
       keyboard: () => { kbInput.focus(); },
       pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
-      clip: () => toggleClip(),
+      clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
       zoomin: () => zoom.step('in'), zoomout: () => zoom.step('out'),
@@ -163,6 +164,12 @@ function RemoteSession(rootEl) {
 
   syncKeys(rows);
 
+  /* the side panel: the clipboard and the vault (side-panel.js) */
+  const panel = createSidePanel({ root: rootEl, frame, phone: () => phone, onLeave: () => frame.stage.focus() });
+  const clipPane = panel.add('clip', { title: t('rs.js.clipboard') });
+  const vaultPane = hasVault ? panel.add('vault', { title: t('rs.js.vault') }) : null;
+  const quick = { paste: () => rows.o.actions.pastetext(), keyboard: () => rows.o.actions.keyboard() };
+
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); } });
   const taskbar = agentBar.taskbar;
@@ -171,9 +178,9 @@ function RemoteSession(rootEl) {
   const sessions = sessionList({ name: spec.name, inDesk });
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })
+    ? buildPhoneBars(frame, { ...common, panel, quick, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })
     : buildComputerBars(frame, {
-      ...common, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
+      ...common, panel, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar,
       view: { zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
       sound: { rows: () => settingRows() },
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
@@ -186,7 +193,7 @@ function RemoteSession(rootEl) {
   });
   /**
    * The phone test changed (the window made wider or narrower, the device turned): the bands are built again for the other layout on the same stage, so the picture and the
-   * connection stay. Open sheets and menus close; the vault's button moves to the new top band; the taskbar or the chips are drawn from what the window bar knows.
+   * connection stay. Open sheets and menus close, the side panel stays; the taskbar or the chips are drawn from what the window bar knows.
    */
   function relayout(next) {
     phone = next;
@@ -194,9 +201,8 @@ function RemoteSession(rootEl) {
     rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
     info.setPhone(phone);
     frame.reset(phone);
-    const anchor = hasVault ? ui.vaultAnchor : null;
     ui = buildBands();
-    if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
+    panel.layout();
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
     if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
         desk.relayout(); agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
@@ -211,10 +217,9 @@ function RemoteSession(rootEl) {
   }
   const stopWindowBar = () => { agentBar.stop(); desk.lost(); };
 
-  /* the clipboard sheet (both) */
-  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  /* the clipboard (both) */
   const clip = buildClipSheet({
-    t, sheet: clipSheet, say: (text) => note(text),
+    t, sheet: clipPane, say: (text) => note(text),
     machineText: () => clipText, copyToDevice: async (text) => (await copyToDevice(text)).ok, incoming,
     sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); return r; },
     typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
@@ -223,29 +228,24 @@ function RemoteSession(rootEl) {
   /** The key "paste image": the picture of the device's clipboard goes to the machine; where the page may not read it, the sheet opens with its field, and a picture pasted there goes. */
   async function pasteImageKey() {
     if ((await sender.pasteImage()) !== 'fallback') return;
-    if (!clipSheet.isOpen()) toggleClip();
+    panel.open('clip');
     setTimeout(() => { const f = clip.field(); if (f) f.focus(); }, 60);
   }
-  function toggleClip() {
-    if (clipSheet.isOpen()) return clipSheet.close();
-    clip.open();
-    if (!phone && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
-  }
+  clipPane.hooks({ onOpen: () => clip.build() });
 
-  /* the vault (Vaultwarden): the anchor sits in the top band; "password from the vault" in the menu opens it, typing a password into this session without dead keys */
-  async function mountTheVault(button) {
+  /* the vault (Vaultwarden): it shows in the side panel, typing a password into this session without dead keys */
+  async function mountTheVault() {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
-    const v = mountVault({
-      root: rootEl, button, stage: frame.stage, stripMode: 'prompt',
+    return mountVault({
+      root: rootEl, host: vaultPane, stage: frame.stage, stripMode: 'prompt',
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: spec.kind, user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!client && client.connected, type: async (text) => !!client && client.connected && (await client.typeText(text)), focus: () => frame.stage.focus() },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
-    openVault = () => button.click();
-    return v;
   }
-  if (hasVault) mountTheVault(ui.vaultAnchor);
+  if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
+  panel.restore();
 
   /* the info: the dot and the connection text every second (the machine's load comes from the sysinfo poll) */
   function updateInfo() {
@@ -513,7 +513,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());

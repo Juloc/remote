@@ -1,5 +1,5 @@
 /* =====================================================================
- * The clipboard sheet (both, docs/PLAN-SESSION-UI.md "Clipboard"): the last text the machine copied with "copy to this device"; a field with "send to the machine" (into its clipboard) and "type it" (typed by key);
+ * The clipboard, in the side panel (side-panel.js; both, docs/PLAN-SESSION-UI.md "Clipboard"): the last text the machine copied with "copy to this device"; a field with "send to the machine" (into its clipboard) and "type it" (typed by key);
  * "send photo" and "send file"; for a picture (PC and phone) and for files the machine copied: a preview, "save", "copy to this device", the rows of the files with "save" (clip-incoming.js). It replaces the clipboard chip that lay over the picture. Every action does what it says or says why not.
  * ===================================================================== */
 import { el } from './session-core.js';
@@ -11,7 +11,7 @@ import { tp } from './i18n.js';
 const stamp = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 /**
- * @param {{t: Function, sheet: object, machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, pickFolder?: () => void, pasteImage?: () => void, sendFiles?: (files: FileList) => void, autoPaste?: { on: () => boolean, set: (on: boolean) => void }, labels?: { last: string, none: string }, say: (text:string) => void,
+ * @param {{t: Function, sheet: object (a handle of side-panel.js), machineText: () => string, copyToDevice: (text:string) => Promise<boolean>, sendText: (text:string) => string, typeText: (text:string) => Promise<boolean>, pickPhoto: (() => void) | null, pickFiles: () => void, pickFolder?: () => void, pasteImage?: () => void, sendFiles?: (files: FileList) => void, autoPaste?: { on: () => boolean, set: (on: boolean) => void }, labels?: { last: string, none: string }, say: (text:string) => void,
  *   incoming?: ReturnType<import('./clip-incoming.js').createIncoming>}} a  incoming: what the machine copied besides text (a picture, files); a terminal has none
  * sendText returns 'sent' | 'empty' | 'toolong' | 'offline' (the engine's answer).
  */
@@ -59,9 +59,6 @@ export function buildClipSheet(a) {
     }
   }
   function build() {
-    const head = el('div', 'sheet-head'); head.append(el('h2', 'sheet-title', t('rs.js.clipboard')));
-    const x = el('button', 'btn ghost icon-only'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.close')); x.append(icon('x')); x.addEventListener('click', () => a.sheet.close()); head.append(x);
-
     const g1 = el('div', 'sg'); g1.append(el('p', 'plabel', t(labels.last)));
     box = el('div', 'clipbox'); copyBtn = btn('copy', t('rs.js.clip_copy_here'));
     copyBtn.addEventListener('click', async () => { const text = a.machineText(); if (!text) return; a.say((await a.copyToDevice(text)) ? t('rs.js.clip_copied') : t('rs.js.clip_copy_failed')); });
@@ -71,14 +68,14 @@ export function buildClipSheet(a) {
     const g2 = el('div', 'sg'); g2.append(el('p', 'plabel', t('rs.js.clip_to_machine')));
     const fw = el('div', 'field'), lab = el('label', 'sr-only', t('rs.js.clip_field')); field = el('textarea', 'textarea'); field.id = 'rs-clip-field'; lab.htmlFor = field.id; field.placeholder = t('rs.js.clip_field'); field.spellcheck = false;
     // a picture pasted into the field (long press, Ctrl+V) goes to the machine: the way where the page may not read the clipboard itself (no HTTPS, no permission)
-    field.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && a.sendFiles) { e.preventDefault(); a.sheet.close(); a.sendFiles(files); } });
+    field.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && a.sendFiles) { e.preventDefault(); a.sheet.done(); a.sendFiles(files); } });
     fw.append(lab, field);
     const acts = el('div', 'cacts');
     const send = btn('upload', t('rs.js.clip_send'), 'go'), type = btn('keyboard', t('rs.js.clip_type'));
     send.addEventListener('click', () => { const r = a.sendText(field.value); a.say(t('rs.js.clip_' + r)); });
     type.addEventListener('click', async () => {
       if (!field.value) return a.say(t('rs.js.clip_empty'));
-      a.sheet.close();                                                       // the keys must reach the machine's window, not this sheet
+      a.sheet.done();                                                       // the keys must reach the machine's window, not this sheet
       const ok = await a.typeText(field.value);
       a.say(ok ? t('rs.js.clip_typed') : t('rs.js.clip_offline'));
     });
@@ -87,21 +84,21 @@ export function buildClipSheet(a) {
     const g3 = el('div', 'sg'); g3.append(el('p', 'plabel', t('rs.js.clip_send_what')));
     const acts3 = el('div', 'cacts');
     const file = btn('folder', t('rs.js.l_file_send'));
-    file.addEventListener('click', () => { a.sheet.close(); a.pickFiles(); });
+    file.addEventListener('click', () => { a.sheet.done(); a.pickFiles(); });
     if (a.pickPhoto) {
       const photo = btn('upload', t('rs.js.l_photo_send'));
-      photo.addEventListener('click', () => { a.sheet.close(); a.pickPhoto(); });
+      photo.addEventListener('click', () => { a.sheet.done(); a.pickPhoto(); });
       acts3.append(photo);
     }
     if (a.pasteImage) {
       const paste = btn('copy', t('rs.js.l_image_paste'));
-      paste.addEventListener('click', () => { a.sheet.close(); a.pasteImage(); });
+      paste.addEventListener('click', () => { a.sheet.done(); a.pasteImage(); });
       acts3.append(paste);
     }
     acts3.append(file);
     if (a.pickFolder) {
       const folder = btn('folder', t('rs.js.l_folder_send'));
-      folder.addEventListener('click', () => { a.sheet.close(); a.pickFolder(); });
+      folder.addEventListener('click', () => { a.sheet.done(); a.pickFolder(); });
       acts3.append(folder);
     }
     g3.append(acts3);
@@ -113,9 +110,8 @@ export function buildClipSheet(a) {
     }
 
     const body = el('div'); body.append(g1, inBox, g2, g3);
-    a.sheet.node.replaceChildren(head, Object.assign(a.sheet.body, {}));
     a.sheet.setBody(body);
     paint();
   }
-  return { open() { build(); a.sheet.open(); }, refresh: paint, field: () => field };
+  return { build, refresh: paint, field: () => field };
 }

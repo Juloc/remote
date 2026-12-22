@@ -8,7 +8,7 @@ import { t, fmtNumber } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el } from './session-core.js';
-import { buildSessionFrame, createSheet } from './session-frame.js';
+import { buildSessionFrame } from './session-frame.js';
 import { TerminalView } from './terminal.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { createUploader } from './term-upload.js';
@@ -18,6 +18,7 @@ import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { buildClipSheet } from './clip-sheet.js';
+import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { followLayout } from './layout-follow.js';
@@ -63,7 +64,7 @@ function TerminalSession(rootEl) {
     actions: {
       keyboard: () => { if (view) view.focusInput(); },
       pastetext: async () => { if (!view || !view.ready) return; const text = await readDeviceText({ onHint: note }); if (text) view.paste(text); view.focus(); },
-      clip: () => toggleClip(),
+      clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu && ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
       zoomin: () => zoom(1), zoomout: () => zoom(-1),
@@ -72,6 +73,13 @@ function TerminalSession(rootEl) {
   });
   rows.onToggle = () => frame.syncBand();
   syncKeys(rows);
+
+  /* the side panel: the clipboard, the files and the vault (side-panel.js) */
+  const panel = createSidePanel({ root: rootEl, frame, phone: () => phone, onLeave: () => { if (view) view.focus(); } });
+  const clipPane = panel.add('clip', { title: t('rs.js.clipboard') });
+  const filesPane = panel.add('files', { title: t('rs.js.files') });
+  const vaultPane = hasVault ? panel.add('vault', { title: t('rs.js.vault') }) : null;
+  const quick = { paste: () => edit.paste(), keyboard: () => { if (view) view.focusInput(); } };
 
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
   /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */
@@ -94,42 +102,38 @@ function TerminalSession(rootEl) {
   const inDesk = inDeskWindow(readDeskPage());
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => { location.href = '/connections'; } };      // what the bar at the top shows on both layouts
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, ...top, rows })
-    : buildComputerBars(frame, { ...common, ...top, inDesk, rows, clip: { toggle: () => toggleClip() }, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
+    ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows })
+    : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
-  /* the clipboard sheet: the selection of the terminal, text to the terminal, a file */
-  const clipSheet = createSheet(frame, { title: t('rs.js.clipboard'), cls: 'sheet-clip', persist: true, onClose: () => { if (ui.setClipOpen) ui.setClipOpen(false); } });
+  /* the clipboard: the selection of the terminal, text to the terminal, a file */
   const clip = buildClipSheet({
-    t, sheet: clipSheet, say: note,
+    t, sheet: clipPane, say: note,
     labels: { last: 'rs.js.clip_selected', none: 'rs.js.clip_selected_none' },
     machineText: () => (view ? view.getSelection() : ''), copyToDevice,
     sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; view.paste(text); return 'sent'; },
     typeText: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; },
     pickPhoto: null, pickFiles: () => { if (view) view.pickFiles(); },
   });
-  function toggleClip() {
-    if (clipSheet.isOpen()) return clipSheet.close();
-    clip.open();
-    if (!phone && ui.clipAnchor) { const r = ui.clipAnchor.getBoundingClientRect(); clipSheet.node.style.left = Math.max(4, Math.min(r.left, innerWidth - 410)) + 'px'; ui.setClipOpen(true); }
-  }
+  clipPane.hooks({ onOpen: () => clip.build() });
+  // the panel stays open while text is selected: what it shows as selected follows
+  for (const type of ['pointerup', 'keyup']) frame.stage.addEventListener(type, () => { if (clipPane.isOpen()) setTimeout(clip.refresh, 0); });
 
-  /** The vault (Vaultwarden): the anchor sits in the top band and "Password from the vault" in the menu opens it; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
-  async function mountTheVault(button) {
+  /** The vault (Vaultwarden): it shows in the side panel; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
+  async function mountTheVault() {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
     const { typedText } = await import('./vault-type.js');      // the shell takes bytes as they come: only text that is typed whole and without control characters goes in
     ({ looksLikePasswordPrompt: looksLikePrompt } = await import('./vault-phone-logic.js'));
     vault = mountVault({
-      root: rootEl, button, stage: frame.stage, stripMode: 'prompt',
+      root: rootEl, host: vaultPane, stage: frame.stage, stripMode: 'prompt',
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; const typed = typedText(text); if (typed === null) throw Object.assign(new Error('type_invalid'), { code: 'vault.type_invalid' }); view.sendText(typed); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
     });
-    openVault = () => button.click();
   }
-  if (hasVault) mountTheVault(ui.vaultAnchor);
+  if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
 
   /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's row of pills comes up on a phone. Only the answer yes or no is kept; the text is never stored or logged. */
   function watchPrompt() {
@@ -158,9 +162,8 @@ function TerminalSession(rootEl) {
     rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
     info.setPhone(phone);
     frame.reset(phone);
-    const anchor = hasVault ? ui.vaultAnchor : null;
     ui = buildBands();
-    if (anchor) { ui.vaultAnchor.replaceWith(anchor); ui.vaultAnchor = anchor; }
+    panel.layout();
     ui.renderWindows([], { available: false });
     render();
     agentBar.redraw(); updateInfo(); frame.syncBand();
@@ -169,10 +172,11 @@ function TerminalSession(rootEl) {
 
   const uploader = createUploader({ get view() { return view; }, say: note });
 
-  /* the file panel: browse the computer over SFTP and download (a sheet like the clipboard's) */
-  const filesSheet = createSheet(frame, { title: t('rs.js.files_open'), cls: 'sheet-files', persist: true });
-  const filesPanel = createFilesPanel({ sheet: filesSheet, connId: spec.id, say: note });
-  layoutApi.files = () => filesPanel.toggle();
+  /* the files: browse the computer over SFTP and download */
+  const filesPanel = createFilesPanel({ sheet: filesPane, connId: spec.id });
+  filesPane.hooks({ onOpen: () => filesPanel.show() });
+  layoutApi.files = () => panel.toggle('files');
+  panel.restore();
 
   /* ---------- tabs and panes (docs/PARITY-0.37.md, term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
@@ -320,7 +324,7 @@ function TerminalSession(rootEl) {
       p.everConnected = true; p.reconnecting = false;
       p.keep = !!i && i.keep === 'tmux'; p.reattach.reset(); p.retryText = '';
       frame.msg.release(key); frame.hideMessage(); paneHide(p);
-      if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); p.view.focus(); }
+      if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); if (!panel.hasFocus()) p.view.focus(); }
       agentBar.start(); return;
     }
     if (state === 'connecting') { p.reconnecting = p.everConnected; frame.msg.hold(key, p.retryText || t('rs.js.connecting')); return; }
