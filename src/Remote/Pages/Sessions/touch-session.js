@@ -6,7 +6,7 @@
 import { t } from './i18n.js';
 import { mouseState } from './mouse.js';
 import { padStep } from './touch-pointer.js';
-import { TouchGestures, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
+import { TouchGestures, TOUCH_DEFAULTS, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
 import { viewTransform } from './fit.js';
 import { pinchK, zoomPercent } from './sizegate.js';
 import { TouchUi, bindSurface } from './touch-ui.js';
@@ -15,8 +15,19 @@ import { openTouchSettings } from './touch-settings.js';
 const STORE = 'rs.touch.v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The touch settings of this device. Until 22 Dec two fingers did not zoom, and any changed setting stored that old default with it: a device that still says "off" from then gets the zoom once
+ * ("z" marks a store written since), and a person who switches it off after that keeps it off.
+ */
 export function loadTouch(storage = localStorage) {
-  try { return normalizeTouch(JSON.parse(storage.getItem(STORE))); } catch { return normalizeTouch(null); }
+  try {
+    const o = JSON.parse(storage.getItem(STORE));
+    return normalizeTouch(o && !o.z && o.pinch === 'off' ? { ...o, pinch: TOUCH_DEFAULTS.pinch } : o);
+  } catch { return normalizeTouch(null); }
+}
+
+export function saveTouch(cfg, storage = localStorage) {
+  try { storage.setItem(STORE, JSON.stringify({ ...cfg, z: 1 })); } catch { /* kept for this page only */ }
 }
 
 /**
@@ -46,7 +57,7 @@ export function attachTouch(o) {
   function resetView() { view = { ...VIEW_ONE }; applyView(); }
   function setConfig(patch) {
     cfg = normalizeTouch({ ...cfg, ...patch });
-    try { storage.setItem(STORE, JSON.stringify(cfg)); } catch { /* kept for this page only */ }
+    saveTouch(cfg, storage);
     g.setConfig(cfg); wheel.step = scrollStep(cfg.scrollSpeed);
     if (cfg.mode !== 'tablet' || cfg.pinch !== 'view') resetView();
   }

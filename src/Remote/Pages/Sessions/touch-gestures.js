@@ -20,7 +20,7 @@
 export const HOLD_MIN = 300, HOLD_MAX = 1000;
 export const TOUCH_DEFAULTS = Object.freeze({
   mode: 'tablet',            // 'tablet' | 'direct' (Maus) | 'pad' (Touchpad)
-  pinch: 'off',              // zwei Finger spreizen: 'off' (nichts; gezoomt wird mit den Tasten der Leiste, zwei Finger scrollen nur) | 'view' (Tablet: Bild im Browser vergroessern) | 'size' (Aufloesung der VM)
+  pinch: 'view',             // zwei Finger spreizen: 'view' (Tablet: Bild im Browser vergroessern; der Standard seit dem 22. Dez., Wunsch des Besitzers) | 'off' (nichts; gezoomt wird mit den Tasten der Leiste) | 'size' (Aufloesung der VM)
   holdMs: 500,               // Haltedauer fuer den Rechtsklick (300 bis 1000)
   rightClick: 'both',        // 'hold' | 'two' | 'both'
   scrollDir: 'natural',      // 'natural' (Finger nach oben = Inhalt nach oben) | 'classic' (Finger nach oben = Bildlauf nach oben)
