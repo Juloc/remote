@@ -202,10 +202,10 @@ public sealed class VncClientTests
     [Fact]
     public async Task A_server_that_offers_only_unsupported_types_is_named_in_the_error()
     {
-        using var server = new FakeVncServer { Types = [30, 129] };
+        using var server = new FakeVncServer { Types = [5, 129] };
         await using var client = new VncClient(Options(server), new Recorder());
         var error = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(CancellationToken.None));
-        Assert.Contains("30, 129", error.Message);
+        Assert.Contains("5, 129", error.Message);
         Assert.Contains("not support", error.Message);
     }
 
