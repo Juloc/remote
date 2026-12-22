@@ -12,7 +12,7 @@
 export const ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 export const MAX_WINDOWS = 64;
 export const MAX_TEXT = 120;
-export const ACTIONS = ['activate', 'minimise', 'close'];
+export const ACTIONS = ['activate', 'minimise', 'close', 'launch'];
 
 const cut = (s) => { const c = Array.from(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim()); return c.length > MAX_TEXT ? c.slice(0, MAX_TEXT).join('').trim() : c.join(''); };
 
@@ -51,19 +51,34 @@ export function deskWindows(groups) {
   return { windows, front };
 }
 
+/**
+ * The programs the desk may ask to start (from "Programs · <machine>" or a pinned program's key): the desk's program id -> the agent's own id. Only programs the agent named
+ * (a running program it knows, or one of its program list) can be started; a window class alone cannot.
+ */
+export function launchable(groups, apps) {
+  const out = new Map();
+  for (const g of Array.isArray(groups) ? groups : []) if (g && typeof g.appId === 'string' && g.appId) out.set(programId(g.key), g.appId);
+  for (const a of Array.isArray(apps) ? apps : []) if (a && typeof a.id === 'string' && a.id) out.set(programId(a.id), a.id);
+  return out;
+}
+
 /** A signature of what the desk was told, so the same list is not sent again every 2 s. */
 export function feedSignature(session, name, list) {
   return JSON.stringify([session, name, list.windows, list.front]);
 }
 
 /**
- * What the desk asks, or null (drop it): { action, id } when the ask is for the current session and a window of the list the desk was told last.
+ * What the desk asks, or null (drop it): { action, id } when the ask is for the current session and a window of the list the desk was told last; { action: 'launch', app } for a program the agent named.
  * @param ask      { action, session, id } as the desk sent it
- * @param current  { session: the current session id or '' while not connected, windows: the ids of the list told last }
+ * @param current  { session: the current session id or '' while not connected, windows: the ids of the list told last, apps: launchable() of the last answer }
  */
 export function acceptAsk(ask, current) {
   if (!ask || typeof ask !== 'object' || !current || !current.session) return null;
   if (!ACTIONS.includes(ask.action) || ask.session !== current.session) return null;
+  if (ask.action === 'launch') {
+    const app = typeof ask.app === 'string' && ID_RE.test(ask.app) && current.apps ? current.apps.get(ask.app) : undefined;
+    return app ? { action: 'launch', app } : null;
+  }
   if (typeof ask.id !== 'string' || !ID_RE.test(ask.id) || !current.windows.includes(ask.id)) return null;
   return { action: ask.action, id: ask.id };
 }
@@ -77,11 +92,11 @@ export function barTools(a) {
   const t = a.t;
   return [
     { id: 'session', pill: true, dot: ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off', text: cut(a.name || ''), label: cut(t('rs.js.sessions') + ': ' + (a.name || '')), chevron: true },
-    ...(Number.isInteger(a.windows) ? [{ id: 'windows', icon: 'Grid', text: t('rs.js.m_windows'), count: Math.max(0, Math.min(999, a.windows)), label: t('rs.js.m_windows') }] : []),
-    { id: 'keys', icon: 'Keyboard', text: t('rs.js.keys'), label: t('rs.js.keys') },
-    { id: 'view', icon: 'Monitor', text: t('rs.js.view'), label: t('rs.js.view'), chevron: true },
-    { id: 'clip', icon: 'Clipboard', label: t('rs.js.clipboard') },
-    ...(a.sound ? [{ id: 'sound', icon: 'Volume', label: t('rs.js.sound') }] : []),
-    { id: 'more', icon: 'More', label: t('rs.js.more') },
+    ...(Number.isInteger(a.windows) ? [{ id: 'windows', icon: 'grid', text: t('rs.js.m_windows'), count: Math.max(0, Math.min(999, a.windows)), label: t('rs.js.m_windows') }] : []),
+    { id: 'keys', icon: 'keyboard', text: t('rs.js.keys'), label: t('rs.js.keys') },
+    { id: 'view', icon: 'monitor', text: t('rs.js.view'), label: t('rs.js.view'), chevron: true },
+    { id: 'clip', icon: 'clipboard', label: t('rs.js.clipboard') },
+    ...(a.sound ? [{ id: 'sound', icon: 'volume', label: t('rs.js.sound') }] : []),
+    { id: 'more', icon: 'more', label: t('rs.js.more') },
   ];
 }

@@ -16,14 +16,14 @@ function fakeDesk({ can = ['session', 'bar'] } = {}) {
       forget: (id) => { told.delete(id); log.push(['forget', id]); },
       front: (id, w) => log.push(['front', id, w]),
       bar: (tools) => log.push(['bar', tools.map((x) => x.id + (x.count !== undefined ? x.count : '')).join(',')]),
-      ask: (m) => on.remote && on.remote(m), tool: (m) => on.tool && on.tool(m),
+      ask: (m) => on.remote && on.remote(m), tool: (m) => on.tool && on.tool(m), blur: () => on.blur && on.blur(),
     };
     return win;
   };
   return { told, log, frame };
 }
 const st = (ids, active) => ({ available: true, mode: 'desktop', apps: [], windows: ids.map((id) => ({ id, title: 'w' + id, class: 'app' + id, active: id === active, minimized: false })) });
-const ui = () => { const u = { fed: null, title: null, opened: [], setDeskFed: (on) => { u.fed = on; }, setInTitle: (on) => { u.title = on; }, openTool: (id, x) => u.opened.push([id, x]) }; return u; };
+const ui = () => { const u = { fed: null, title: null, opened: [], closed: 0, pop: { close: () => { u.closed++; } }, setDeskFed: (on) => { u.fed = on; }, setInTitle: (on) => { u.title = on; }, openTool: (id, x) => u.opened.push([id, x]) }; return u; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test('the hello decides: an old desk (no answer) gets nothing, the page keeps its own bars', async () => {
@@ -102,6 +102,8 @@ test('the bar: tools for the title bar, the count follows the machine, a tool pr
   win.baseDesk.tool({ id: 'view', x: 512 });
   win.baseDesk.tool({ id: 'view', x: 'no' });
   assert.deepEqual(u.opened, [['view', 512]]);
+  win.baseDesk.blur();
+  assert.equal(u.closed, 1, 'another window in front: the menu closes');
 });
 
 test('a desk that takes only the session keeps the bar in the frame', async () => {

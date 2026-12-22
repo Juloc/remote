@@ -175,7 +175,7 @@ function RemoteSession(rootEl) {
   /* the JulOS desk (desk-link.js, DECISIONS 32): the machine's programs go to the desk's taskbar, the bar into the title bar, and the desk's asks come back bound to this session and its windows */
   const desk = createDeskLink({
     conn: spec.id, name: spec.name, t, kind: spec.kind, ui: () => ui,
-    act: (action, id) => { const w = { id: Number(id) }; if (action === 'activate') taskbar.activate(w); else if (action === 'minimise') taskbar.minimise(w); else if (action === 'close') taskbar.close(w); },
+    act: (action, id) => { if (action === 'launch') { taskbar.launch(id); return; } const w = { id: Number(id) }; if (action === 'activate') taskbar.activate(w); else if (action === 'minimise') taskbar.minimise(w); else if (action === 'close') taskbar.close(w); },
   });
   /**
    * The phone test changed (the window made wider or narrower, the device turned): the bands are built again for the other layout on the same stage, so the picture and the

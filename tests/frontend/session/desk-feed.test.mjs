@@ -1,7 +1,7 @@
 // What a session tells the JulOS desk and what it takes back (no browser): node --test tests/frontend.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deskWindows, acceptAsk, sessionId, windowId, programId, feedSignature, MAX_WINDOWS } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
+import { deskWindows, acceptAsk, sessionId, windowId, programId, feedSignature, launchable, MAX_WINDOWS } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
 
 const groups = [
   { key: 'class:xfce4-terminal', name: 'Terminal', windows: [{ id: 101, title: 'Terminal', active: true, minimized: false }] },
@@ -61,4 +61,14 @@ test('the same list gives the same signature', () => {
   const a = deskWindows(groups), b = deskWindows(structuredClone(groups));
   assert.equal(feedSignature('s', 'n', a), feedSignature('s', 'n', b));
   assert.notEqual(feedSignature('s', 'n', a), feedSignature('s.2', 'n', a));
+});
+
+test('launch: only a program the agent named, for the current session', () => {
+  const apps = launchable([{ key: 'thunar.desktop', appId: 'thunar.desktop', windows: [] }, { key: 'class:xterm', windows: [] }], [{ id: 'Mousepad.desktop', name: 'Mousepad' }]);
+  const current = { session: 'c.2', windows: [], apps };
+  assert.deepEqual(acceptAsk({ action: 'launch', session: 'c.2', app: 'thunar.desktop' }, current), { action: 'launch', app: 'thunar.desktop' });
+  assert.deepEqual(acceptAsk({ action: 'launch', session: 'c.2', app: 'mousepad.desktop' }, current), { action: 'launch', app: 'Mousepad.desktop' }, 'the agent gets its own id back');
+  assert.equal(acceptAsk({ action: 'launch', session: 'c.2', app: 'class:xterm' }, current), null, 'a window class alone cannot be started');
+  assert.equal(acceptAsk({ action: 'launch', session: 'c.1', app: 'thunar.desktop' }, current), null, 'an old session');
+  assert.equal(acceptAsk({ action: 'launch', session: 'c.2', app: '../x' }, current), null);
 });
