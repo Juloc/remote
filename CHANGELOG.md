@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Changed: "Fastest response" now also asks an RDP computer for fewer colours (16 bit). The colours change with the next connection, not in a running or kept session.
 - Changed: your own keys (the key rows on a phone, your combinations and actions) are the same on all your devices. Touch settings stay per device.
 - Changed: VNC sessions can use the Tight encoding, which many VNC servers prefer; a slow line carries less data.
 - Changed: a remote screen that is much larger than what you see and cannot change its own size (a Mac, many VNC servers, a fixed resolution) is made smaller on the server: faster and readable on a phone; zooming in brings the detail back. A screen too large for the video encoder now opens instead of failing.

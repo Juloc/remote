@@ -4,10 +4,10 @@ namespace Remote.Sessions;
 
 /// <summary>
 /// What the page of a session sends to open it (<c>POST /api/remote/ticket</c>): the connection by id, the size of the window, a login typed now (a connection that asks each time, or a retry after a refusal), and what the
-/// person confirmed after a warning (<see cref="AcceptHostKey"/>, <see cref="AcceptCert"/>: exactly the fingerprint the warning showed). Nothing here says where the connection goes or how to log in: that is read from the vault on the server.
+/// person confirmed after a warning (<see cref="AcceptHostKey"/>, <see cref="AcceptCert"/>: exactly the fingerprint the warning showed), and the speed level this device chose (<see cref="Quality"/>, only its effect on the connect). Nothing here says where the connection goes or how to log in: that is read from the vault on the server.
 /// </summary>
 public sealed record TicketBody(Guid Connection, string? Password = null, string? Username = null, string? Domain = null, int? Width = null, int? Height = null, int? Cols = null, int? Rows = null,
-    string? Sid = null, string? AcceptHostKey = null, string? AcceptCert = null, int? Tab = null)
+    string? Sid = null, string? AcceptHostKey = null, string? AcceptCert = null, int? Tab = null, string? Quality = null)
 {
     public Error? Check()
     {
@@ -18,6 +18,7 @@ public sealed record TicketBody(Guid Connection, string? Password = null, string
         if (!ValidLoginPart(Domain)) v.Fail("domain", Validator.NotValid);
         if (AcceptHostKey is { } a && !Connections.ConnectionRules.Fingerprint().IsMatch(a)) v.Fail("acceptHostKey", Validator.NotValid);
         if (AcceptCert is { } b && !Connections.ConnectionRules.Fingerprint().IsMatch(b)) v.Fail("acceptCert", Validator.NotValid);
+        if (Quality is not null && !Integrations.Display.StreamQualityPolicy.Ids.Contains(Quality)) v.Fail("quality", Validator.NotValid);
         return v.Error;
     }
 

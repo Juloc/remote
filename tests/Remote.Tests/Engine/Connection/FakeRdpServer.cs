@@ -165,6 +165,17 @@ internal sealed class FakeRdpServer : IDisposable
     /// <summary>A data message of the given type (0x28 is the Font Map).</summary>
     public static byte[] Data(byte type) => ShareControl(7, [0x01, 0x02, 0x03, 0x04, 0x00, 0x01, 0x04, 0x00, type, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
+    /// <summary>A data message of the given type with its content.</summary>
+    public static byte[] Data(byte type, ReadOnlySpan<byte> content) => ShareControl(7, [0x01, 0x02, 0x03, 0x04, 0x00, 0x01, (byte)(content.Length + 4), (byte)((content.Length + 4) >> 8), type, 0x00, 0x00, 0x00, .. content]);
+
+    /// <summary>A Demand Active with the bitmap capability set only: the server's bits a pixel and desktop size.</summary>
+    public static byte[] DemandActive(int bitsPerPixel, int width, int height) => ShareControl(1,
+    [
+        0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x20, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x02, 0x00, 0x1C, 0x00, (byte)bitsPerPixel, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8),
+        0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+    ]);
+
     // The MCS connect response with a conference answer that carries no encryption and no channels, built the way Windows servers build theirs.
     private static byte[] ConnectResponse()
     {

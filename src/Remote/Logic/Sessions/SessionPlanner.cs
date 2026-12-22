@@ -67,6 +67,8 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
         {
             Host = host, Port = c.Port, UserName = user, Password = password, Width = w & ~1, Height = h,
             Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.Layout), CertificateCheck = certificate.Check, CertificateWasKnown = () => certificate.WasKnown, Network = limits.Network, Sound = c.Sound, PreferSpeed = c.Performance,
+            // fewer colours can only be asked for while connecting; a kept session keeps what it was opened with
+            ColorDepth = body.Quality == StreamQualityPolicy.FastestId ? 16 : 32,
         };
         // a drive only when the connection asks for it and the installation has a folder for it (the setting names the root; the session gets only the person's own subfolder of it, decision 25)
         var drive = c.DriveShare ? limits.Drive.For(userId.ToString("D"), c.DriveWrite) : null;

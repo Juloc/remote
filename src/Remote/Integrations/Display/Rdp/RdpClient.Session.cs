@@ -10,7 +10,7 @@ public sealed partial class RdpClient
 {
     // The largest picture update, put together from fragments, this client accepts. Announced to the server.
     private const int MaxFragmented = 8 * 1024 * 1024;
-    private const long MaxPixels = 40_000_000;
+    internal const long MaxPixels = 40_000_000;
     private const int PointerCacheSize = 32;
 
     private readonly uint[] _palette = new uint[256];
@@ -185,8 +185,7 @@ public sealed partial class RdpClient
         reader.Skip(sourceLength);
         var count = reader.U16();
         reader.U16();
-        var width = _options.Width;
-        var height = _options.Height;
+        var (width, height) = AskedSize;
         for (var i = 0; i < count && reader.Remaining >= 4; i++)
         {
             var type = reader.U16();
@@ -252,11 +251,16 @@ public sealed partial class RdpClient
         }
     }
 
-    // What this client can take. Deliberately little: bitmaps in full colour, pointers, virtual channels, and the
+    // What this client can take. Deliberately little: bitmaps, pointers, virtual channels, and the
     // few drawing orders with their bitmap caches that the order decoder draws completely (servers like xrdp paint
     // with orders only) - no glyphs, brushes or offscreen caches, no codecs, so the rest comes as plain compressed
     // bitmaps.
-    private void ConfirmActive()
+    // The bits a pixel the Confirm Active names: 32 as ever; with fewer colours asked for, what the server settled on in its Demand Active.
+    internal static int PreferredDepth(int asked, int server) => asked != 16 ? 32 : server is 8 or 15 or 16 or 24 or 32 ? server : 16;
+
+    private void ConfirmActive() => SendControl(0x13, ConfirmActiveBody(Width, Height, PreferredDepth(_options.ColorDepth, ColorDepth)));
+
+    internal byte[] ConfirmActiveBody(int width, int height, int bitsPerPixel)
     {
         var sets = new WireWriter(512);
         var count = 0;
@@ -272,10 +276,10 @@ public sealed partial class RdpClient
         Begin(0x0001, 24);
         sets.U16(1).U16(3).U16(0x0200).U16(0).U16(0).U16(0x0415).U16(0).U16(0).U16(0).U8(0).U8(0);
 
-        // Bitmap: 32 bits a pixel, this desktop size, resizing allowed, compression on; the alpha plane may
+        // Bitmap: these bits a pixel, this desktop size, resizing allowed, compression on; the alpha plane may
         // be left out.
         Begin(0x0002, 28);
-        sets.U16(32).U16(1).U16(1).U16(1).U16(Width).U16(Height).U16(0).U16(1).U16(1).U8(0).U8(0x08).U16(1).U16(0);
+        sets.U16(bitsPerPixel).U16(1).U16(1).U16(1).U16(width).U16(height).U16(0).U16(1).U16(1).U8(0).U8(0x08).U16(1).U16(0);
 
         // Order: the primary orders the decoder draws completely, by their negotiation index (DstBlt, PatBlt with
         // OpaqueRect, ScrBlt, MemBlt, Mem3Blt, MultiOpaqueRect); orders by negotiation, zero bounds deltas, colour
@@ -347,7 +351,7 @@ public sealed partial class RdpClient
         body.U32(_shareId).U16(0x03EA).U16(Source.Length + 1).U16(sets.Length + 4);
         body.Bytes(System.Text.Encoding.ASCII.GetBytes(Source)).U8(0);
         body.U16(count).U16(0).Bytes(sets.Span);
-        SendControl(0x13, body.Span);
+        return body.ToArray();
     }
 
     // The messages that finish the exchange: synchronise, take control, and the font list that makes the
@@ -416,6 +420,18 @@ public sealed partial class RdpClient
 
                 _active = true;
                 OpenChannels();
+                break;
+            case 0x37:
+                // Monitor Layout PDU: which monitors the desktop has. Only kept; the picture's size comes from the capabilities.
+                if (MonitorLayout.ReadServerLayout(reader.Rest()) is { } monitors)
+                {
+                    ServerMonitors = monitors;
+                }
+                else
+                {
+                    _log?.Invoke("the server's monitor layout cannot be read; it is left out");
+                }
+
                 break;
             case 0x2F:
                 var code = reader.U32();

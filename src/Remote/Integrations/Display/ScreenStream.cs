@@ -158,6 +158,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private int _viewWidth, _viewHeight;
     private ScaledSource? _scaled;
 
+    // More than one monitor (under _gate): the desktop's size is the layout's, not that of the browser's window.
+    private bool _severalMonitors;
+
     private readonly CertificateTrust? _trust;
     private readonly SharedDrive? _drive;
 
@@ -192,8 +195,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     {
         _trust = trust;
         _drive = drive;
-        _gfxWanted = options is not null && (graphicsPipeline ?? GfxSettings.Enabled) && !GfxSettings.IsAvoided(options.Host, options.Port);
+        _gfxWanted = options is not null && options.ColorDepth != 16 && options.Monitors.Count <= 1 && (graphicsPipeline ?? GfxSettings.Enabled) && !GfxSettings.IsAvoided(options.Host, options.Port);
         _options = options;
+        _severalMonitors = options?.Monitors.Count > 1;
         _vncOptions = vnc;
         _maxKilobitsPerSecond = maxKilobitsPerSecond;
         _kilobits = maxKilobitsPerSecond;
@@ -524,6 +528,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         {
             _pendingSize = null;
             _askedWidth = _askedHeight = 0;
+            _severalMonitors = _options?.Monitors.Count > 1;      // the new connection asks for what the options say
             _forceKey = true;
         }
 
@@ -912,13 +917,50 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         Wake();
     }
 
+    /// <summary>
+    /// Asks the server for these monitors (Display Control); with more than one, the desktop no longer follows the size of the browser's window.
+    /// False when this session cannot: not RDP, the server has no Display Control (yet) or takes less, or its own pictures are passed on
+    /// (RDPGFX, which a session with several monitors is opened without).
+    /// </summary>
+    public bool SetMonitors(MonitorLayout layout)
+    {
+        var display = _display;
+        var several = layout.Monitors.Count > 1;
+        if (display is null || (several && Volatile.Read(ref _passthrough)) || !display.SetLayout(layout.Monitors))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            _severalMonitors = several;
+        }
+
+        return true;
+    }
+
+    /// <summary>For tests: the Display Control channel of the session, without a server.</summary>
+    internal void AttachDisplay(DisplayControlChannel display) => _display = display;
+
+    /// <summary>For tests: whether the desktop follows a layout of several monitors.</summary>
+    internal bool HasSeveralMonitors
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _severalMonitors;
+            }
+        }
+    }
+
     /// <summary>What <see cref="ScaledSource"/> scales towards for a desktop of this size; null while the desktop may still take the asked size.</summary>
     private (int Width, int Height)? ScaleTarget(int width, int height)
     {
         var follows = _vnc is { } vnc ? vnc.CanResize : _display is { IsReady: true };
         lock (_gate)
         {
-            if (follows && _wantWidth > 0 && (width != _wantWidth || height != _wantHeight) && Environment.TickCount64 - _wantedAt < FollowGraceMs)
+            if (follows && !_severalMonitors && _wantWidth > 0 && (width != _wantWidth || height != _wantHeight) && Environment.TickCount64 - _wantedAt < FollowGraceMs)
             {
                 return null;
             }
@@ -1648,7 +1690,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                     wantWidth = _wantWidth;
                     wantHeight = _wantHeight;
                     now = Environment.TickCount64;
-                    if (display is null || !display.IsReady || wantWidth <= 0 || _settled || (rdp.Width == wantWidth && rdp.Height == wantHeight))
+                    if (display is null || !display.IsReady || _severalMonitors || wantWidth <= 0 || _settled || (rdp.Width == wantWidth && rdp.Height == wantHeight))
                     {
                         continue;
                     }
