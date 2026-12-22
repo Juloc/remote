@@ -26,3 +26,9 @@ Built in the engine: `RdpOptions.Monitors` for a connect, `ScreenStream.SetMonit
 - B: one window in full screen over all screens: browsers do not allow it. C: one window with tabs "monitor 1, 2" that shows one part at a time: works on phones too, shows one at once.
 - Input: each window adds its monitor's place (minus the rectangle's left and top) and the scale to the pointer, and passes keys to the first window; pressed keys are released when a window loses focus.
 - A window that closes: after a short grace (a reload) the layout is sent without it and its programs move; closing the first ends all views, the session is kept as today.
+
+## How Remote looks from outside (the owner, 22 Dec in the evening; not built)
+
+- **In JulOS:** the Remote icon opens the normal Remote app. Besides it there are shortcuts that open a terminal or a desktop on one certain server at once. They look a little different from the app and are easy to tell apart: with several terminals open one always sees which belongs to which server.
+- **On its own:** the start page switches between a list and tiles; the open machines are tabs, at the top or on the left, as set.
+- **Open:** how a machine is marked (proposal: a colour and a short label per machine, a sign for terminal or desktop, the same in the shortcut, the title bar, the tab and the tile), and whether a shortcut has an icon of its own in the taskbar beside the one Remote icon. First a clickable draft, then code.
