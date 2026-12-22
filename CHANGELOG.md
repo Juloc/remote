@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added (server side, the page follows): copy files and folders from one SSH computer to another and upload a file into a folder, with the same confirmation and administrator switch as the terminal upload.
 - Added: VNC to a Mac (its built-in Screen Sharing) signs in with the name and password of the Mac user. The line is not encrypted: use it at home or over a VPN.
 - Fixed: the fields and buttons of the sign-in, the certificate question and "Reconnect" answer to a tap and a click; the picture below took them.
 - Fixed: when the line breaks (another app in front on the phone, a change from Wi-Fi to mobile), the session comes back by itself, without signing in again.

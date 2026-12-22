@@ -7,8 +7,8 @@ namespace Remote.Integrations.Ssh;
 public sealed record SftpEntry(string Name, bool IsDirectory, bool IsLink, long Size, DateTimeOffset Modified);
 
 /// <summary>
-/// A login on the target for the file panel (SFTP): list a folder, look at one entry, read a file. The calls block (the library does), so the caller runs them on a thread of its own. An interface so the logic is tested without a network.
-/// Nothing is written on the target and nothing is kept on this server.
+/// A login on the target for the file panel and the copy (SFTP): list a folder, look at one entry, read a file, and the few writes a copy needs (a NEW file, a folder, a rename, the delete of a file the copy made). The calls block (the library does), so the caller runs them on a thread of its own. An interface so the logic is tested without a network.
+/// Nothing is kept on this server.
 /// </summary>
 public interface ISftpSource : IDisposable
 {
@@ -18,6 +18,15 @@ public interface ISftpSource : IDisposable
     IReadOnlyList<SftpEntry> List(string directory, int max);
     SftpEntry? Stat(string path);
     Stream OpenRead(string path);
+    /// <summary>Writes <paramref name="data"/> into a file that is not there yet; fails when it is (never truncates).</summary>
+    void WriteNew(string path, Stream data);
+    void MakeDirectory(string path);
+    /// <summary>Renames; fails when something already stands at <paramref name="to"/>.</summary>
+    void Rename(string from, string to);
+    /// <summary>Puts <paramref name="from"/> in the place of the file <paramref name="to"/> in one step; false when the computer cannot do that.</summary>
+    bool TryReplace(string from, string to);
+    /// <summary>Deletes one file (only ever one this copy made, or the one it replaced).</summary>
+    void DeleteFile(string path);
 }
 
 /// <summary>Opens an <see cref="ISftpSource"/> with the login of a connection; only the host key that is stored for it is trusted (<see cref="SftpHostKey"/>). Throws <see cref="SshException"/>.</summary>
@@ -84,6 +93,20 @@ public sealed class SshNetSftpConnector : ISftpConnector
         }
 
         public Stream OpenRead(string path) => client.OpenRead(path);
+
+        public void WriteNew(string path, Stream data) => client.UploadFile(data, path, canOverride: false);       // exclusive create on the target
+
+        public void MakeDirectory(string path) => client.CreateDirectory(path);
+
+        public void Rename(string from, string to) => client.RenameFile(from, to);
+
+        public bool TryReplace(string from, string to)
+        {
+            try { client.RenameFile(from, to, isPosix: true); return true; }       // posix-rename@openssh.com
+            catch (NotSupportedException) { return false; }
+        }
+
+        public void DeleteFile(string path) => client.DeleteFile(path);
 
         private static SftpEntry Of(ISftpFile f) => new(f.Name, f.IsDirectory, f.IsSymbolicLink, f.IsDirectory ? 0 : f.Length, new DateTimeOffset(DateTime.SpecifyKind(f.LastWriteTimeUtc, DateTimeKind.Utc)));
 

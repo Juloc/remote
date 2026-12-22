@@ -31,6 +31,11 @@ public static class SessionSettingRules
     /// <summary>The code a wrong list stands under at its field (<c>form.error.own_networks</c>); the wrong entries are named beside it by the page.</summary>
     public const string WrongOwnNetworks = "own_networks";
 
+    /// <summary>How much one copy from server to server may move in all, in MB.</summary>
+    public const string CopyMaxMb = "remote.copy_max_mb";
+
+    public const int DefaultCopyMaxMb = 10 * 1024, LargestCopyMaxMb = 1024 * 1024;
+
     public const int DefaultKeepSeconds = 300, DefaultMaxSessions = 8;
 
     public static IReadOnlyList<SettingRule> All { get; } =
@@ -40,6 +45,7 @@ public static class SessionSettingRules
         SettingRule.Bool(RdpGfx, SettingScope.Instance),
         SettingRule.Text(DriveRoot, SettingScope.Instance, 200),
         SettingRule.Bool(TerminalUpload, SettingScope.Instance),
+        SettingRule.Int(CopyMaxMb, SettingScope.Instance, 1, LargestCopyMaxMb),
         OwnNetworksRule(),
     ];
 
@@ -69,6 +75,7 @@ public static class SessionSettingRules
         SettingField.Switch(RdpGfx, "rs.set.gfx", false, "rs.set.gfx_hint"),
         SettingField.Text(DriveRoot, "rs.set.drive", 200, "", "rs.set.drive_hint"),
         SettingField.Switch(TerminalUpload, "rs.set.upload", false, "rs.set.upload_hint"),
+        SettingField.Number(CopyMaxMb, "rs.set.copy_max", 1, LargestCopyMaxMb, DefaultCopyMaxMb, "rs.set.copy_max_hint"),
     ];
 
     /// <summary>The network card: what a connection may reach although the server itself sits there.</summary>

@@ -11,22 +11,24 @@ using Remote.Integrations.Ssh;
 namespace Remote.Sessions;
 
 /// <summary>
-/// The three doors of a session that are neither a page nor a service with a JSON answer: the two WebSockets (the picture and the terminal) and the download from the clipboard of the remote machine. Each is on the one list of raw doors
+/// The doors of a session that are neither a page nor a service with a JSON answer: the two WebSockets (the picture and the terminal) and the download from the clipboard of the remote machine. Each is on the one list of raw doors
 /// (<c>BaseAppOptions.RawDoors</c>, SEC-03) with the proof it answers by: the session cookie, an Origin of this host (a WebSocket) or a same-origin fetch (a download), the permission <c>remote.use</c>, and for a socket the one-time ticket that
 /// was made for this person and exactly this session of the app (<see cref="Tickets{T}.Take"/>). A ticket is spent by the first try, right or wrong. Moved from JulOS (<c>RemoteEndpoints</c>), the quick connect and the audit are left out.
 /// </summary>
 public static class SessionDoors
 {
     public const string ScreenPath = "/api/remote/screen", SshPath = "/api/remote/ssh", ClipPath = "/api/remote/clip", SftpPath = "/api/remote/sftp";
+    public const string UploadPattern = SftpPath + "/{id}/upload";
     public const string ClipPattern = ClipPath + "/{ticket}", SftpPattern = SftpPath + "/{id}"; // a plain route value (base RawDoors allows no constraint); the Guid binding refuses anything else with 400
 
-    /// <summary>What the app declares in its definition: the same three, with their proof.</summary>
+    /// <summary>What the app declares in its definition: the same doors, with their proof.</summary>
     public static IReadOnlyList<RawDoor> Raw { get; } =
     [
         new("GET", ScreenPath, DoorProof.Session),
         new("GET", SshPath, DoorProof.Session),
         new("GET", ClipPattern, DoorProof.Session),
         new("GET", SftpPattern, DoorProof.Session),
+        new("POST", UploadPattern, DoorProof.Session),
     ];
 
     public static void Map(IEndpointRouteBuilder app)
@@ -35,18 +37,20 @@ public static class SessionDoors
         app.MapGet(SshPath, SshAsync).ExcludeFromDescription();
         app.MapGet(ClipPattern, ClipAsync).ExcludeFromDescription();
         app.MapGet(SftpPattern, SftpAsync).ExcludeFromDescription();
+        app.MapPost(UploadPattern, UploadAsync).ExcludeFromDescription();
     }
 
     private static readonly Error Refused = Error.Forbidden("request.refused", "Request refused.");
     private static readonly Error NoTicket = Error.Forbidden("session.ticket", "The ticket is not valid or has run out.");
 
     /// <summary>The checks every door has in common, before anything is read: the headers (a browser's own, <paramref name="socket"/> doors also the Origin), the session and the permission. Null: the answer is written.</summary>
-    private static async Task<(RequestScope Scope, Caller Caller)?> EnterAsync(HttpContext ctx, bool socket)
+    private static async Task<(RequestScope Scope, Caller Caller)?> EnterAsync(HttpContext ctx, bool socket, bool writes = false)
     {
         SecurityHeaders.Apply(ctx);
         ctx.Response.Headers.CacheControl = "no-store";
         var request = ctx.Request;
-        if (!RequestChecks.FetchSiteOk(request) || (socket && !RequestChecks.SameOrigin(request))) { await HttpErrors.WriteAsync(ctx, Refused); return null; }
+        // a writing door is a script's post (SEC-04): the header a foreign page cannot send without a preflight, and an Origin of this host
+        if (!RequestChecks.FetchSiteOk(request) || ((socket || writes) && !RequestChecks.SameOrigin(request)) || (writes && request.Headers[RequestChecks.Header] != "1")) { await HttpErrors.WriteAsync(ctx, Refused); return null; }
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
         scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
@@ -195,6 +199,80 @@ public static class SessionDoors
             if (counter.Files > 0 || counter.Bytes > 0)
                 await ctx.RequestServices.GetRequiredService<Base.Accounts.AuditStore>().AddAsync(caller.Name, "files.download", ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx).Ip,
                     $"direction=down connection={id:D} count={counter.Files} bytes={counter.Bytes} result={(finished ? "done" : "cut")}", CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// A file from the browser into a folder of a connection, without an open terminal: the body of the request is the file (<c>?path=</c> the folder, <c>name=</c>, <c>conflict=</c>). The step of the terminal upload: the administrator's switch, the
+    /// step-up (AUTH-15, five minutes) and the size limit, all checked before the body is read. Written as the copy writes (<see cref="SftpWriter"/>): a part first, renamed when whole. One audit line, without a name or a path.
+    /// </summary>
+    private static async Task UploadAsync(HttpContext ctx, Guid id)
+    {
+        if (await EnterAsync(ctx, socket: false, writes: true) is not var (scope, caller)) return;
+        var services = ctx.RequestServices;
+        await services.GetRequiredService<SessionSettings>().CurrentAsync(ctx.RequestAborted);
+        if (!services.GetRequiredService<SshRelay>().UploadEnabled) { await HttpErrors.WriteAsync(ctx, Error.Forbidden(AllowTerminalUpload.Off, "Writing to a computer is off.")); return; }
+        if (await scope.Run(services.GetRequiredService<ReadStepUp>(), new None(), ctx.RequestAborted) is not { Ok: true, Value.Fresh: true })
+        {
+            await HttpErrors.WriteAsync(ctx, StepUpRule.Needed(AllowTerminalUpload.Purpose));
+            return;
+        }
+        var query = ctx.Request.Query;
+        var name = query["name"].ToString();
+        var conflict = query["conflict"].ToString() is { Length: > 0 } given ? given : CopyConflicts.Ask;
+        if (!CopyConflicts.Valid(conflict)) { await HttpErrors.WriteAsync(ctx, Error.Invalid("invalid", "Unknown conflict rule.")); return; }
+        if (!CopyNames.Valid(name)) { await HttpErrors.WriteAsync(ctx, Error.Invalid(CopyCodes.BadName, "This name cannot be written.")); return; }
+        if (ctx.Request.ContentLength is not { } length) { await HttpErrors.WriteAsync(ctx, Error.Invalid(CopyCodes.LengthNeeded, "The length of the file is needed.")); return; }
+        if (length > SshUploadRules.MaxBytes) { await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.TooLarge, CopyCodes.UploadTooBig, "The file is too large.")); return; }
+        if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = SshUploadRules.MaxBytes;
+
+        using var place = services.GetRequiredService<CopyJobs>().TryEnter(caller.UserId);
+        if (place is null) { await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.TooMany, CopyCodes.Busy, "Too many copies at once.", RetryAfter: 5)); return; }
+        await scope.Sql.ReleaseAsync();
+        var files = services.GetRequiredService<SftpFiles>();
+        var opened = await files.OpenAsync(caller.UserId, id, ctx.RequestAborted);
+        if (!opened.Ok) { await HttpErrors.WriteAsync(ctx, opened.Error!); return; }
+        using var login = opened.Value;
+        var folder = SftpPaths.Resolve(query["path"].ToString(), login.Source.Home);
+        if (folder is null) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "This path is not allowed.")); return; }
+
+        using var cap = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+        cap.CancelAfter(SftpFiles.ZipMaxTime);
+        var ct = cap.Token;
+        var writer = new SftpWriter(login.Source, async again => await files.OpenAsync(caller.UserId, id, again) is { Ok: true } o ? o.Value.Source : null);
+        long bytes = 0;
+        var result = "failed";
+        var writing = false;
+        try
+        {
+            if (await Task.Run(() => login.Source.Stat(folder), ct) is not { IsDirectory: true }) { await HttpErrors.WriteAsync(ctx, Error.NotFound(CopyCodes.NotFolder, "The target folder is not there.")); return; }
+            // a name that is taken is refused before the body is read
+            var existing = await writer.EntriesAsync(folder, ct);
+            if (existing.TryGetValue(name, out var there) && (conflict == CopyConflicts.Ask || (conflict == CopyConflicts.Replace && there.IsDirectory)))
+                throw new CopyFailed(conflict == CopyConflicts.Ask ? CopyCodes.Exists : CopyCodes.ExistsKind, name);
+            writing = true;
+            var written = await writer.PlaceAsync(folder, name, ctx.Request.Body, length, conflict, n => bytes += n, ct);
+            result = "ok";
+            await ctx.Response.WriteAsJsonAsync(new { name = written, bytes }, ct);
+        }
+        catch (Exception e) when (e is CopyFailed or OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException or Renci.SshNet.Common.SshException)
+        {
+            if (result == "ok") return;                                                          // written, only the answer was lost
+            if (ctx.RequestAborted.IsCancellationRequested) { result = "cancelled"; return; }    // the browser is gone: nobody to tell
+            var failed = e as CopyFailed;
+            var code = failed?.Code ?? (cap.IsCancellationRequested ? CopyCodes.Timeout : CopyCodes.WriteFailed);
+            if (code == CopyCodes.Exists) result = "exists";
+            var fields = new Dictionary<string, string>();
+            if (failed?.Name is { } about) fields["name"] = about;
+            if (writer.PartLeft is { } left) fields["partLeft"] = left;
+            var kind = code is CopyCodes.Exists or CopyCodes.ExistsKind ? ErrorKind.Conflict : ErrorKind.BadGateway;
+            await HttpErrors.WriteAsync(ctx, new Error(kind, code, "The upload is not possible.", fields.Count > 0 ? fields : null));
+        }
+        finally
+        {
+            if (writing)
+                await services.GetRequiredService<TransferAudit>().WriteAsync(caller.Name, scope.Client.Address,
+                    new TransferRecord(TransferDirection.Up, login.ConnectionId, result == "ok" ? 1 : 0, bytes, result, "sftp"), CancellationToken.None);
         }
     }
 

@@ -94,6 +94,11 @@ public sealed class SftpFilesTests
         public IReadOnlyList<SftpEntry> List(string directory, int max) => [.. items.Where(i => i.Dir == directory).Select(i => i.Entry).Take(max)];
         public SftpEntry? Stat(string path) => items.Where(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Select(i => i.Entry).FirstOrDefault();
         public Stream OpenRead(string path) => path.EndsWith("/secret") ? throw new UnauthorizedAccessException() : new MemoryStream(items.First(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Data ?? []);
+        public void WriteNew(string path, Stream data) => throw new NotSupportedException();
+        public void MakeDirectory(string path) => throw new NotSupportedException();
+        public void Rename(string from, string to) => throw new NotSupportedException();
+        public bool TryReplace(string from, string to) => throw new NotSupportedException();
+        public void DeleteFile(string path) => throw new NotSupportedException();
         public void Dispose() { }
     }
 
