@@ -1,0 +1,41 @@
+// The open sessions of this browser (no browser): node --test tests/frontend.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { peerEntry, createPeers } from '../../../src/Remote/Pages/Sessions/session-peers.js';
+import { barTools } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
+
+const id = '0b9e7c2a-1111-4222-8333-444455556666';
+
+test('a peer counts only with the exact shape and an address of a session page of this app', () => {
+  assert.deepEqual(peerEntry({ t: 'hi', key: 'abcdefgh-1', name: ' Büro-PC ', href: `/session/${id}` }), { key: 'abcdefgh-1', name: 'Büro-PC', href: `/session/${id}` });
+  assert.equal(peerEntry({ t: 'hi', key: 'abcdefgh-1', name: 'x', href: 'https://example.com/session/' + id }), null);
+  assert.equal(peerEntry({ t: 'hi', key: 'abcdefgh-1', name: 'x', href: 'javascript:alert(1)' }), null);
+  assert.equal(peerEntry({ t: 'hi', key: 'short', name: 'x', href: `/session/${id}` }), null);
+  assert.equal(peerEntry({ t: 'other', key: 'abcdefgh-1', name: 'x', href: `/session/${id}` }), null);
+  assert.equal(peerEntry({ t: 'hi', key: 'abcdefgh-1', name: 7, href: `/session/${id}` }), null);
+  assert.equal(Array.from(peerEntry({ t: 'here', key: 'abcdefgh-1', name: 'n'.repeat(200), href: `/session/${id}` }).name).length, 80);
+});
+
+test('two pages of one browser see each other; a page that goes is gone', async () => {
+  const chans = [];
+  class Fake { constructor() { this.onmessage = null; chans.push(this); } postMessage(d) { for (const c of chans) if (c !== this && c.onmessage && !c.closed) queueMicrotask(() => c.onmessage({ data: structuredClone(d) })); } close() { this.closed = true; } }
+  globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {};
+  const a = createPeers({ name: 'A', href: `/session/${id}` }, Fake);
+  const b = createPeers({ name: 'B', href: `/session/${id}/terminal` }, Fake);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(a.list().map((x) => [x.name, x.self]), [['A', true], ['B', false]]);
+  assert.deepEqual(b.list().map((x) => [x.name, x.self]), [['B', true], ['A', false]]);
+  b.close();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(a.list().map((x) => x.name), ['A']);
+  a.close();
+});
+
+test('the bar tools in the order of the reference; no windows tool without an agent, no sound without RDP', () => {
+  const t = (k) => k;
+  const ids = (x) => x.map((y) => y.id);
+  assert.deepEqual(ids(barTools({ t, name: 'Büro-PC', state: 'ok', windows: 3, sound: true })), ['session', 'windows', 'keys', 'view', 'clip', 'sound', 'more']);
+  assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', windows: null, sound: false })), ['session', 'keys', 'view', 'clip', 'more']);
+  const s = barTools({ t, name: 'Büro-PC', state: 'bogus', windows: 1200, sound: false });
+  assert.equal(s[0].dot, 'off'); assert.equal(s[0].text, 'Büro-PC'); assert.equal(s[1].count, 999);
+});

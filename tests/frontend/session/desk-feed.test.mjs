@@ -1,0 +1,64 @@
+// What a session tells the JulOS desk and what it takes back (no browser): node --test tests/frontend.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deskWindows, acceptAsk, sessionId, windowId, programId, feedSignature, MAX_WINDOWS } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
+
+const groups = [
+  { key: 'class:xfce4-terminal', name: 'Terminal', windows: [{ id: 101, title: 'Terminal', active: true, minimized: false }] },
+  { key: 'thunar.desktop', name: 'Files', windows: [{ id: 102, title: '', active: false, minimized: false }, { id: 103, title: 'Notes', active: false, minimized: true }] },
+];
+
+test('the windows of the machine as the desk takes them, the front one named', () => {
+  const r = deskWindows(groups);
+  assert.deepEqual(r.windows, [
+    { id: '101', app: 'class:xfce4-terminal', title: 'Terminal', min: false },
+    { id: '102', app: 'thunar.desktop', title: 'Files', min: false },
+    { id: '103', app: 'thunar.desktop', title: 'Notes', min: true },
+  ]);
+  assert.equal(r.front, '101');
+});
+
+test('foreign ids and titles: no window without a whole-number id, control signs and long titles cut', () => {
+  const r = deskWindows([{ key: 'Evil App/../x', name: 'x', windows: [{ id: '../../x' }, { id: -1 }, { id: 1.5 }, { id: 7, title: 'a\u0000b\u2028' + 'z'.repeat(300) }, { id: 7, title: 'twice' }] }, null, { windows: 'no' }]);
+  assert.equal(r.windows.length, 1);
+  assert.equal(r.windows[0].id, '7');
+  assert.equal(r.windows[0].app, 'evil-app-..-x');
+  assert.ok(r.windows[0].title.startsWith('a b'));
+  assert.equal(Array.from(r.windows[0].title).length <= 120, true);
+  assert.equal(windowId('7'), null); assert.equal(programId(''), 'app');
+});
+
+test('at most MAX_WINDOWS windows', () => {
+  const many = [{ key: 'k', name: 'n', windows: Array.from({ length: 100 }, (_, i) => ({ id: i })) }];
+  assert.equal(deskWindows(many).windows.length, MAX_WINDOWS);
+});
+
+test('a minimised active window is not the front one', () => {
+  assert.equal(deskWindows([{ key: 'k', name: 'n', windows: [{ id: 1, active: true, minimized: true }] }]).front, '');
+});
+
+test('session ids change on every connect', () => {
+  const c = '0b9e7c2a-1111-4222-8333-444455556666';
+  assert.equal(sessionId(c, 1), c + '.1');
+  assert.notEqual(sessionId(c, 1), sessionId(c, 2));
+  assert.equal(sessionId('a b', 1), null);
+});
+
+test('an ask counts only for the current session and a window of the last list', () => {
+  const current = { session: 'c.2', windows: ['101', '102'] };
+  assert.deepEqual(acceptAsk({ action: 'activate', session: 'c.2', id: '101' }, current), { action: 'activate', id: '101' });
+  assert.deepEqual(acceptAsk({ action: 'minimise', session: 'c.2', id: '102' }, current), { action: 'minimise', id: '102' });
+  assert.equal(acceptAsk({ action: 'activate', session: 'c.1', id: '101' }, current), null, 'a menu from before the reconnect');
+  assert.equal(acceptAsk({ action: 'activate', session: 'other.2', id: '101' }, current), null, 'another session (fast switching)');
+  assert.equal(acceptAsk({ action: 'close', session: 'c.2', id: '103' }, current), null, 'a window that closed');
+  assert.equal(acceptAsk({ action: 'launch', session: 'c.2', id: '101' }, current), null, 'no other action');
+  assert.equal(acceptAsk({ action: 'close', session: 'c.2', id: 101 }, current), null, 'the id is text');
+  assert.equal(acceptAsk({ action: 'activate', session: 'c.2', id: '101' }, { session: '', windows: ['101'] }), null, 'the link is down');
+  assert.equal(acceptAsk(null, current), null);
+});
+
+test('the same list gives the same signature', () => {
+  const a = deskWindows(groups), b = deskWindows(structuredClone(groups));
+  assert.equal(feedSignature('s', 'n', a), feedSignature('s', 'n', b));
+  assert.notEqual(feedSignature('s', 'n', a), feedSignature('s.2', 'n', a));
+});

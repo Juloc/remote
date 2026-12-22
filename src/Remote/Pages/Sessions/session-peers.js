@@ -1,0 +1,48 @@
+/* =====================================================================
+ * The open sessions of this browser, for the list under the session pill (the owner's reference of 18 Dec: "Sitzungen", the one in front ticked). Every session page of this app
+ * says who it is on a BroadcastChannel of this origin; nothing leaves the browser and nothing comes from the machine. A page that goes says goodbye; one that is asked answers.
+ * The entries are plain data: { key, name, href } with the name cut, the address a path of this app's own session pages (desk-open.js isSessionHref), else the entry is dropped.
+ * Pure part (peerEntry) tested in tests/frontend/session/session-peers.test.mjs.
+ * ===================================================================== */
+import { isSessionHref } from './desk-open.js';
+
+const KEY_RE = /^[A-Za-z0-9-]{8,64}$/;
+
+/** A message of another page as an entry, or null (anything that is not exactly the shape is dropped). */
+export function peerEntry(m) {
+  if (!m || typeof m !== 'object' || (m.t !== 'hi' && m.t !== 'here')) return null;
+  if (typeof m.key !== 'string' || !KEY_RE.test(m.key) || typeof m.name !== 'string' || typeof m.href !== 'string' || !isSessionHref(m.href)) return null;
+  return { key: m.key, name: Array.from(m.name.trim()).slice(0, 80).join(''), href: m.href };
+}
+
+/**
+ * @param self  { name, href } of this page (href: path and query of this session page)
+ * @returns {{ key, list(): [{ key, name, href, self }], ask(): Promise<void>, close(): void }}
+ */
+export function createPeers(self, Channel = globalThis.BroadcastChannel) {
+  const key = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10);
+  const peers = new Map();
+  const me = () => ({ key, name: self.name, href: self.href });
+  if (typeof Channel !== 'function') return { key, list: () => [{ ...me(), self: true }], ask: async () => {}, close() {} };
+  const ch = new Channel('rs.sessions');
+  const say = (t) => { try { ch.postMessage({ t, ...me() }); } catch { /* closed */ } };
+  ch.onmessage = (e) => {
+    const m = e.data;
+    if (m && m.t === 'bye' && typeof m.key === 'string') { peers.delete(m.key); return; }
+    if (m && m.t === 'who') { say('here'); return; }
+    const p = peerEntry(m);
+    if (!p || p.key === key) return;
+    peers.set(p.key, p);
+    if (m.t === 'hi') say('here');
+  };
+  say('hi');
+  const bye = () => { try { ch.postMessage({ t: 'bye', key }); } catch { /* closed */ } };
+  addEventListener('pagehide', bye);
+  return {
+    key,
+    list: () => [{ ...me(), self: true }, ...[...peers.values()].map((p) => ({ ...p, self: false }))],
+    /** Asks the others again (a page may have gone without a word): the list is fresh after a short moment. */
+    ask() { peers.clear(); try { ch.postMessage({ t: 'who' }); } catch { /* closed */ } return new Promise((r) => setTimeout(r, 150)); },
+    close() { bye(); removeEventListener('pagehide', bye); ch.close(); },
+  };
+}
