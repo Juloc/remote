@@ -24,6 +24,14 @@ export function createMsgLine() {
   };
 }
 
+/** What the mouse (mouse.js) and the gestures (touch-ui.js) of the picture listen to on the stage; they prevent the browser's own answer to it. */
+export const STAGE_INPUT = ['mousedown', 'mouseup', 'mousemove', 'wheel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'contextmenu'];
+
+/** The overlay lies in the stage: a tap on its fields and buttons is for them and never reaches the picture below, else no field takes the focus and on a phone no button answers. */
+export function keepFromStage(overlay) {
+  for (const type of STAGE_INPUT) overlay.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+}
+
 /**
  * Builds the page: root gets [top, stage, bot, sheets]; the bars are filled by the caller. Returns the parts and the overlay helpers the login form and the certificate question use (frame.overlay).
  */
@@ -34,6 +42,7 @@ export function buildSessionFrame(root, { phone }) {
   const sheets = el('div', 'rs-sheets'), perf = el('div', 'rs-perf'); perf.hidden = true;       // the performance line (statusbar.js), a thin row under the picture
   root.replaceChildren(top, stage, perf, bot, sheets);
   stage.append(view, overlay);
+  keepFromStage(overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const msg = createMsgLine();
   let bands = new AbortController();      // what the bands of one layout listen to on the document (aborted by reset, so a layout switch leaves no handler behind)
