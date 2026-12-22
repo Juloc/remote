@@ -6,7 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Added: VNC to a Mac (its built-in Screen Sharing) signs in with the name and password of the Mac user. The line is not encrypted: use it at home or over a VPN.
 - Fixed: the fields and buttons of the sign-in, the certificate question and "Reconnect" answer to a tap and a click; the picture below took them.
-- Fixed: when the line breaks (another app in front on the phone, a change from Wi-Fi to mobile), the session comes back by itself, without signing in again..
+- Fixed: when the line breaks (another app in front on the phone, a change from Wi-Fi to mobile), the session comes back by itself, without signing in again.
 - Improved: after a zoom the part you look at becomes sharp first, and a still picture gets more of the line for it.
 - Fixed: on a phone the zoom buttons enlarge the picture of a machine that keeps its size (a Mac, some VNC servers); they only made it less sharp.
 - Changed: "Fastest response" now also asks an RDP computer for fewer colours (16 bit). The colours change with the next connection, not in a running or kept session.

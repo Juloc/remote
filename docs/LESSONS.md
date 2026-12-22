@@ -26,3 +26,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** the sign-in fields took no focus and on a phone "Connect" and "Reconnect" did nothing: the mouse and the gestures of the picture listen on the stage, and the overlay lies in the stage.
 - **Why:** the overlay was only looked at with the keyboard and with the field that has the focus already; no test and no look tapped a second field.
 - **What prevents it now:** the overlay keeps its input (`keepFromStage`), with a test that compares its list with what the mouse and the gestures listen to; a form is looked at by tapping every field and button once.
+
+## 2026-12-22: a broken line never took the session back
+- **What happened:** after a short break of the line (another app in front on the phone) the page said "connection lost" and asked for the sign-in again, although the server kept the session for 5 minutes; released so in 0.3.0.
+- **Why:** when the session page was moved, the call that marks a session as really there (`resume.confirm()`) was left behind; the logic had its tests, the page that uses it had none, and nobody broke the line of a picture session by hand.
+- **What prevents it now:** `resume-wiring.test.mjs` checks the calls in the page; a move of a page is looked at with a broken line too (end the socket, wait, look), not only with a good one.
