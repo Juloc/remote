@@ -393,10 +393,15 @@ export class TerminalView {
         const before = new Set(this.host.querySelectorAll('canvas'));
         term.loadAddon(gl);
         // Der Renderer rechnet mit devicePixelRatio, seine Flaeche bekommt aber die Groesse, die der Browser misst. Passen beide nicht zusammen, malt er neben die Flaeche: das Terminal bleibt schwarz.
-        setTimeout(() => {
+        // Die Groesse steht erst nach dem ersten Einpassen fest und aendert sich beim Drehen: deshalb mehrmals und nach jeder Aenderung.
+        let done = false;
+        const check = () => {
+          if (done || this.term !== term) return;
           const drawn = [...this.host.querySelectorAll('canvas')].filter((c) => !before.has(c) && !c.classList.contains('xterm-link-layer'));
-          if (this.term === term && drawn.some((c) => glMismatch(c.width, c.clientWidth, devicePixelRatio))) drop();
-        }, 400);
+          if (drawn.some((c) => glMismatch(c.width, c.clientWidth, devicePixelRatio))) { done = true; drop(); }
+        };
+        for (const ms of [400, 1200, 3000]) setTimeout(check, ms);
+        term.onResize(() => setTimeout(check, 400));
       } catch { /* kein WebGL: der normale Renderer zeichnet */ }
     }
     this.host.style.background = theme.background;
