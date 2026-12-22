@@ -574,7 +574,12 @@ export class StreamClient {
   send1(tag) { this.send(Uint8Array.of(tag)); }
 
   /** So many pixels of the whole picture are wanted (window x zoom); a desktop that keeps its size is made smaller for it. */
-  sendView(w, h) { const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.view); b.setUint16(1, w); b.setUint16(3, h); this.send(b.buffer); }
+  /** part: what of the picture is in the window ({l,t,r,b}, 0 to 1); the server makes it sharp first. */
+  sendView(w, h, part) {
+    const b = new DataView(new ArrayBuffer(part ? 13 : 5)); b.setUint8(0, OUT.view); b.setUint16(1, w); b.setUint16(3, h);
+    if (part) [part.l, part.t, part.r, part.b].forEach((v, i) => b.setUint16(5 + 2 * i, Math.round(v * 65535)));
+    this.send(b.buffer);
+  }
 
   sendSize(w, h) { const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.resize); b.setUint16(1, w); b.setUint16(3, h); this.send(b.buffer); }
 

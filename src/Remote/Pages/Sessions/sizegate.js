@@ -62,7 +62,17 @@ export function viewSize({ stage, dpr = 1, k = 1, zoom = 1, pinned = false, vm =
   return { w: Math.min(65535, Math.round(base.w * z)), h: Math.min(65535, Math.round(base.h * z)) };
 }
 
-/** Sends the view when it has stood for a moment and differs from what went last. want() is {w,h}, or null while nothing can be sent. */
+/** Which part of the picture (its box on the screen) lies in the stage, as shares of the picture 0 to 1; null when none does. Both boxes: {left, top, right, bottom}. */
+export function seenPart(picture, stage) {
+  const w = picture.right - picture.left, h = picture.bottom - picture.top;
+  if (!(w > 0 && h > 0)) return null;
+  const share = (v) => Math.min(1, Math.max(0, v));
+  const p = { l: share((stage.left - picture.left) / w), t: share((stage.top - picture.top) / h), r: share((stage.right - picture.left) / w), b: share((stage.bottom - picture.top) / h) };
+  return p.l < p.r && p.t < p.b ? p : null;
+}
+const samePart = (a, b) => a === b || (!!a && !!b && ['l', 't', 'r', 'b'].every((k) => Math.abs(a[k] - b[k]) < 0.02));
+
+/** Sends the view when it has stood for a moment and differs from what went last. want() is {w,h,part}, or null while nothing can be sent. */
 export class ViewReport {
   constructor(want, send, { now = () => Date.now(), set = (f, ms) => setTimeout(f, ms), clear = (t) => clearTimeout(t) } = {}) {
     Object.assign(this, { want, send, now, set, clear });
@@ -80,7 +90,7 @@ export class ViewReport {
   flush() {
     this.due = 0;
     const v = this.want();
-    if (!v || (this.last && Math.abs(v.w - this.last.w) <= 8 && Math.abs(v.h - this.last.h) <= 16)) return;
+    if (!v || (this.last && Math.abs(v.w - this.last.w) <= 8 && Math.abs(v.h - this.last.h) <= 16 && samePart(v.part, this.last.part))) return;
     this.last = v; this.send(v);
   }
 }

@@ -226,4 +226,19 @@ public sealed class RefineTests
         length = ScreenProtocol.WriteRefineClear(target, [1, 2, 3, 4, 5, 6, 7, 8]);
         Assert.Equal([41, 0, 2, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8], target[..length]);
     }
+
+    [Fact]
+    public void What_the_person_sees_is_made_sharp_first()
+    {
+        var refiner = new TileRefiner(320, 320, quietMilliseconds: 0);          // 10 x 10 tiles
+        refiner.Mark(0, 0, 320, 320, 1);
+        refiner.Look(new ViewPart(0.75, 0.8, 1, 1));                             // 3 x 2 tiles in the lower right corner, far from the middle
+
+        Assert.Equal([new TileRect(224, 256, 96, 32), new TileRect(224, 288, 96, 32)], refiner.TakeQuiet(100, maxTiles: 6));
+        Assert.All(refiner.TakeQuiet(100, maxTiles: 10), rect => Assert.True(rect.Y < 256));      // then the rest, from the middle
+
+        refiner.Look(new ViewPart(0, 0, 0.1, 0.1));                             // moved: the new part is next
+        Assert.Equal(new TileRect(0, 0, 32, 32), Assert.Single(refiner.TakeQuiet(100, maxTiles: 1)));
+        while (refiner.DirtyTiles > 0) Assert.NotEmpty(refiner.TakeQuiet(100, maxTiles: 48));     // and nothing is left out
+    }
 }

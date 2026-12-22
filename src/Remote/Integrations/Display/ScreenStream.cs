@@ -83,6 +83,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // Verlustfreie Nachbesserung ruhender Teile (REMOTE_STREAM_REFINE=off schaltet sie ab, zum Vergleichen): hoechstens dieser Teil der Bitrate,
     // und nur, solange der Browser mit den Bildern nachkommt.
     private const double RefineShare = 0.25;
+    // While the video has nothing to send (a still picture, just zoomed) the line is free for it
+    private const double RefineShareStill = 0.75;
+    private const int StillMs = 100;
     private const int RefineTilesPerPass = 48;
     private static readonly bool PacerAllowed = !string.Equals(Environment.GetEnvironmentVariable("REMOTE_STREAM_PACER"), "off", StringComparison.OrdinalIgnoreCase);
     private static readonly bool RefineAllowed = !string.Equals(Environment.GetEnvironmentVariable("REMOTE_STREAM_REFINE"), "off", StringComparison.OrdinalIgnoreCase);
@@ -156,6 +159,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     // How much of the picture the browser wants (message 19, under _gate; 0: it has not said), and the scaling in front of the client (decision 34).
     private int _viewWidth, _viewHeight;
+    private ViewPart _viewPart = ViewPart.All;
     private ScaledSource? _scaled;
 
     // More than one monitor (under _gate): the desktop's size is the layout's, not that of the browser's window.
@@ -905,13 +909,16 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     /// <summary>
     /// So many pixels of the whole picture the browser wants to see: its window, times the zoom a person has on the picture (message 19). Without it
     /// the asked size counts. Only a desktop that does not take the asked size is made smaller for it (<see cref="ScaledSource"/>).
+    /// part: what of the picture is in the window; it is made sharp before the rest.
     /// </summary>
-    public void SetView(int width, int height)
+    public void SetView(int width, int height, ViewPart? part = null)
     {
         lock (_gate)
         {
             _viewWidth = width;
             _viewHeight = height;
+            _viewPart = part ?? ViewPart.All;
+            _refiner?.Look(_viewPart);
         }
 
         Wake();
@@ -1136,6 +1143,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         lock (_gate)
         {
             _viewWidth = _viewHeight = 0;
+            _viewPart = ViewPart.All;
+            _refiner?.Look(_viewPart);
         }
 
         // Was der alte Browser noch haette hoeren sollen, ist veraltet
@@ -1324,7 +1333,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
             if (wait > 0 && RefineAllowed)
             {
-                wait = Math.Min(wait, RefineStep());
+                wait = Math.Min(wait, RefineStep(Environment.TickCount64 - lastEncodedAt > StillMs));
             }
 
             if (wait > 0)
@@ -1429,7 +1438,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     }
 
     // Schickt, was lange genug still war, verlustfrei hinterher. Gibt zurueck, in wie vielen Millisekunden es weitergeht (int.MaxValue: nichts wartet).
-    private int RefineStep()
+    private int RefineStep(bool still)
     {
         var refiner = _refiner;
         var source = _source;
@@ -1439,7 +1448,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         }
 
         var now = Environment.TickCount64;
-        var perSecond = _kilobits * 125.0 * RefineShare;
+        var perSecond = _kilobits * 125.0 * (still ? RefineShareStill : RefineShare);
         _refineCredit = Math.Min(perSecond, _refineCredit + perSecond * Math.Clamp(now - _refineAt, 0, 1000) / 1000.0);
         _refineAt = now;
         if (Volatile.Read(ref _paused) || _window.InFlight > 1)
@@ -1588,9 +1597,10 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         _frame.MarkChanged();
         var refiner = new TileRefiner(evenWidth, evenHeight);
         refiner.Mark(0, 0, evenWidth, evenHeight, Environment.TickCount64);
-        _refiner = refiner;
         lock (_gate)
         {
+            refiner.Look(_viewPart);
+            _refiner = refiner;
             _dirty = true;
             _dirtyLeft = 0;
             _dirtyTop = 0;

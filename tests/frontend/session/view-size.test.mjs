@@ -1,7 +1,7 @@
 // How much of the picture the page asks to see (message 19): window x zoom, and when it is sent. node --test tests/frontend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { seenPart, viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 import { vmSize } from '../../../src/Remote/Pages/Sessions/taskbar-geom.js';
 
 const stage = { w: 390, h: 700 };
@@ -52,4 +52,19 @@ test('view report: nothing while there is nothing to say', () => {
   const r = rig();
   r.set(null); r.report.schedule(); r.pass(300);
   assert.equal(r.sent.length, 0);
+});
+test('view: the part of the picture in the window, and none when it lies outside', () => {
+  const stage = { left: 0, top: 50, right: 400, bottom: 550 };
+  assert.deepEqual(seenPart({ left: 0, top: 50, right: 400, bottom: 275 }, stage), { l: 0, t: 0, r: 1, b: 1 });
+  assert.deepEqual(seenPart({ left: -400, top: 50, right: 1200, bottom: 1050 }, stage), { l: 0.25, t: 0, r: 0.5, b: 0.5 });
+  assert.equal(seenPart({ left: 500, top: 50, right: 900, bottom: 275 }, stage), null);
+  assert.equal(seenPart({ left: 0, top: 0, right: 0, bottom: 0 }, stage), null);
+});
+test('view report: moving the zoomed picture is told, a hair is not', () => {
+  const r = rig(), part = { l: 0, t: 0, r: 0.5, b: 0.5 };
+  r.set({ w: 900, h: 600, part }); r.report.schedule(); r.pass(300);
+  r.set({ w: 900, h: 600, part: { ...part, l: 0.01 } }); r.report.schedule(); r.pass(300);
+  assert.equal(r.sent.length, 1);
+  r.set({ w: 900, h: 600, part: { l: 0.3, t: 0, r: 0.8, b: 0.5 } }); r.report.schedule(); r.pass(300);
+  assert.equal(r.sent.length, 2);
 });

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Remote.Integrations.Display.Refine;
 using Remote.Integrations.Display.Video;
 
 namespace Remote.Integrations.Display;
@@ -41,7 +42,7 @@ namespace Remote.Integrations.Display;
 ///   7 Fenstergroesse breite(2) hoehe(2)
 ///   8 Schluesselbild bitte
 ///   9 Zwischenablage UTF-8-Text ...          (der Browser legt Text ab; der ferne Rechner holt ihn beim Einfuegen)
-///  19 Ansicht      breite(2) hoehe(2)   (so many pixels of the whole picture the browser wants: its window times the zoom on the picture; optional, without it message 7 counts; only a desktop that does not take that size is made smaller for it)
+///  19 Ansicht      breite(2) hoehe(2) [links(2) oben(2) rechts(2) unten(2)]   (the optional part: what of the picture is in the window now, in 65535ths of its sides; it is made sharp first. so many pixels of the whole picture the browser wants: its window times the zoom on the picture; optional, without it message 7 counts; only a desktop that does not take that size is made smaller for it)
 ///  20 Ton ein/aus  an(1)                                  (ohne diese Nachricht kommt kein Ton)
 ///  21 Mikrofon     rate(4) PCM ...                         (Mono, 16 Bit, little endian; wird verworfen, solange der ferne Rechner keinen Ton verlangt)
 /// Die Tonnachrichten haben ihren eigenen Nummernbereich ab 20, damit sie nicht mit anderen Erweiterungen zusammenstossen.
@@ -330,6 +331,19 @@ public static class ScreenProtocol
 
         int width = BinaryPrimitives.ReadUInt16BigEndian(message[1..]), height = BinaryPrimitives.ReadUInt16BigEndian(message[3..]);
         return width == 0 || height == 0 ? null : (Math.Max(200, width), Math.Max(200, height));
+    }
+
+    /// <summary>The optional rest of message 19: the part of the picture in the window; the whole picture when it is missing or makes no sense.</summary>
+    public static ViewPart ParseViewPart(ReadOnlySpan<byte> message)
+    {
+        if (message.Length < 13)
+        {
+            return ViewPart.All;
+        }
+
+        double left = BinaryPrimitives.ReadUInt16BigEndian(message[5..]) / 65535.0, top = BinaryPrimitives.ReadUInt16BigEndian(message[7..]) / 65535.0;
+        double right = BinaryPrimitives.ReadUInt16BigEndian(message[9..]) / 65535.0, bottom = BinaryPrimitives.ReadUInt16BigEndian(message[11..]) / 65535.0;
+        return left < right && top < bottom ? new ViewPart(left, top, right, bottom) : ViewPart.All;
     }
 
     /// <summary>Die Codecs aus der Adresse des WebSockets (codecs=Zahl); fehlt sie oder ist sie Unsinn, gilt nur H.264.</summary>

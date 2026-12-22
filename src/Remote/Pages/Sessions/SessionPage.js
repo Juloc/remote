@@ -11,7 +11,7 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, viewSize, ViewReport, ticketRequest } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
@@ -83,7 +83,7 @@ function RemoteSession(rootEl) {
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   const clipDiag = new ClipDiag();
   let keptAsked = false, clipText = '', reconnecting = false, reconnectedAt = 0;
-  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onZoom: () => shown.schedule() });
+  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onView: () => shown.schedule() });
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
   const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: () => chord('ctrl+v'), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
@@ -117,8 +117,8 @@ function RemoteSession(rootEl) {
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
   // how much of the picture is wanted (window x zoom): the server makes a machine that keeps its size smaller for it (docs/DECISIONS.md, 34)
   const shown = new ViewReport(
-    () => (client && client.connected && !document.hidden ? viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: !!(fixed || parseSize(spec.resolution)), vm: (s) => vmSize(s, cutTb) }) : null),
-    (v) => client.sendView(v.w, v.h));
+    () => (client && client.connected && !document.hidden ? { ...viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: !!(fixed || parseSize(spec.resolution)), vm: (s) => vmSize(s, cutTb) }), part: display ? seenPart(display.getElement().getBoundingClientRect(), frame.stage.getBoundingClientRect()) : null } : null),
+    (v) => client.sendView(v.w, v.h, v.part));
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
   rootEl.classList.add('full-window', 'rs2');

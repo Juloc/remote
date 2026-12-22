@@ -31,11 +31,11 @@ export function saveTouch(cfg, storage = localStorage) {
 }
 
 /**
- * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onZoom?: () => void, storage?: Storage}} o
+ * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onView?: () => void, storage?: Storage}} o
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
-  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, toldZ = 1, pinch = { k0: 0 }, pad = null, dragging = false, chain = Promise.resolve();
+  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, told = { ...VIEW_ONE }, pinch = { k0: 0 }, pad = null, dragging = false, chain = Promise.resolve();
   const wheel = new WheelAccum(scrollStep(cfg.scrollSpeed));
   const g = new TouchGestures(cfg);
   try { g.setOptions({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* the default */ }
@@ -53,7 +53,7 @@ export function attachTouch(o) {
     if (view.z > 1) view = clampView(view, bounds());
     o.view.style.transform = viewTransform(base, view);
     g.setOptions({ zoomed: view.z > 1, viewZoomed: view.z > 1 });
-    if (!zoomFrom && view.z !== toldZ) { toldZ = view.z; if (o.onZoom) o.onZoom(); }       // not while the fingers still move
+    if (!zoomFrom && (view.z !== told.z || view.x !== told.x || view.y !== told.y)) { told = { ...view }; if (o.onView) o.onView(); }       // zoomed or moved; not while two fingers still zoom
   }
   function resetView() { view = { ...VIEW_ONE }; applyView(); }
   function setConfig(patch) {

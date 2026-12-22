@@ -2,6 +2,12 @@ namespace Remote.Integrations.Display.Refine;
 
 internal readonly record struct TileRect(int X, int Y, int Width, int Height);
 
+/// <summary>A part of the picture, as shares of its width and height (0 to 1).</summary>
+public readonly record struct ViewPart(double Left, double Top, double Right, double Bottom)
+{
+    public static readonly ViewPart All = new(0, 0, 1, 1);
+}
+
 /// <summary>
 /// Buchfuehrung fuer die verlustfreie Nachbesserung: Der H.264-Strom ist bei Farbe (4:2:0) und Kanten nie ganz scharf. Steht ein Teil des
 /// Bildschirms still, bekommt der Browser ihn zusaetzlich verlustfrei (PNG) und legt ihn ueber das Video. Hier wird nur gezaehlt, welche
@@ -22,6 +28,7 @@ internal sealed class TileRefiner
     private readonly long[] _changedAt;      // 0: sauber, sonst Zeit der letzten Aenderung (mindestens 1)
     private readonly bool[] _valid;          // der Browser hat eine Nachbesserung fuer diese Kachel
     private int _dirty;
+    private int _seenLeft, _seenTop, _seenRight = int.MaxValue, _seenBottom = int.MaxValue;     // what the person sees, in tiles
     private double _lastColumn, _lastRow;     // Mitte der zuletzt gemeldeten Aenderung, in Kacheln
 
     public TileRefiner(int width, int height, int quietMilliseconds = 120)
@@ -43,6 +50,18 @@ internal sealed class TileRefiner
 
     /// <summary>Wie viele Kacheln noch auf ihre Nachbesserung warten.</summary>
     public int DirtyTiles => Volatile.Read(ref _dirty);
+
+    /// <summary>The part of the picture the person sees (shares of the picture, 0 to 1): its tiles come before all others. The whole picture until told.</summary>
+    public void Look(ViewPart part)
+    {
+        lock (_gate)
+        {
+            _seenLeft = (int)(part.Left * Width) / Tile;
+            _seenTop = (int)(part.Top * Height) / Tile;
+            _seenRight = (int)Math.Ceiling(part.Right * Width / Tile);
+            _seenBottom = (int)Math.Ceiling(part.Bottom * Height / Tile);
+        }
+    }
 
     /// <summary>Dieses Rechteck des Bildschirms hat sich geaendert.</summary>
     public void Mark(int x, int y, int width, int height, long now)
@@ -126,7 +145,7 @@ internal sealed class TileRefiner
 
         lock (_gate)
         {
-            // Zuerst die Zeilen nahe der letzten Aenderung (dort schaut man hin), dann die weiter entfernten; ausgegeben wird je Zeile von links
+            // What the person sees first; in it the rows near the last change, then the ones further away. Given out per row from the left
             var ready = new List<int>();
             for (var i = 0; i < _changedAt.Length; i++)
             {
@@ -138,7 +157,7 @@ internal sealed class TileRefiner
 
             if (ready.Count > maxTiles)
             {
-                ready.Sort((a, b) => Distance(a).CompareTo(Distance(b)));
+                ready.Sort((a, b) => (Hidden(a), Distance(a)).CompareTo((Hidden(b), Distance(b))));
                 ready.RemoveRange(maxTiles, ready.Count - maxTiles);
             }
 
@@ -211,6 +230,8 @@ internal sealed class TileRefiner
 
     // Ganze Zeilen nahe der Aenderung zuerst (so bleiben es wenige, lange Rechtecke), in der Zeile die Kacheln nahe der Aenderung
     private double Distance(int i) => Math.Abs(i / _columns + 0.5 - _lastRow) * 1000 + Math.Abs(i % _columns + 0.5 - _lastColumn);       // Mitte der Kachel (Zeile + 0,5), _lastRow ist die Mitte der Aenderung in Kachelkanten
+
+    private bool Hidden(int i) => i % _columns < _seenLeft || i % _columns >= _seenRight || i / _columns < _seenTop || i / _columns >= _seenBottom;
 
     private bool IsReady(int i, long now) => _changedAt[i] != 0 && now - _changedAt[i] >= QuietMilliseconds;
 
