@@ -363,7 +363,7 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 /* sheets: only while the person has them open; above the bottom band on a phone */
 .rs2 .sheet { z-index: 30; }
 .rs2.rs-phone .sheet { translate: none; width: 100%; inset: auto 0 var(--bb, 60px) 0; max-height: 64dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 1px solid var(--hair); }
-.rs2.rs-pc .sheet { translate: none; inset: 38px auto auto 372px; width: 400px; max-height: 70dvh; border-radius: var(--r-l); }
+.rs2.rs-pc .sheet { translate: none; inset: 44px auto auto 372px; width: 400px; max-height: 70dvh; border-radius: var(--r-l); }
 .rs2 .sheet-body { padding-bottom: var(--s4); }
 .rs2 .sg { margin-top: var(--s2); }
 .rs2 .sg:first-child { margin-top: 0; }
@@ -475,3 +475,6 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .phbar .phpill .icon { width: 12px; height: 12px; opacity: .65; }
 .rs2 .phbar .sdot { width: 8px; height: 8px; }
 .rs2 .phbar .msgwrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+.rs2 .rs-top.rs-intitle .msgwrap { visibility: visible; position: absolute; top: 6px; left: 0; right: 0; pointer-events: none; }      /* a message ("reconnecting") stays readable over the top of the picture */
+.rs2 .rs-top.rs-intitle .msgwrap .btn { pointer-events: auto; }
+.rs2 .rs-top.rs-intitle ~ .rs-stage .sheet, .rs2:has(.rs-intitle).rs-pc .sheet { inset-block-start: 4px; }

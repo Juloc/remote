@@ -293,7 +293,11 @@ export function buildComputerBars(frame, a) {
     /**
      * The bar stands in the desk's title bar (on) or here (off). While it is there, the row here keeps only its menus: a press of the desk's tool <id> at <x> px (from the frame's left) opens that menu at the top of the frame, under the tool.
      */
-    setInTitle(on) { frame.top.classList.toggle('rs-intitle', !!on); ricon.hidden = !!on || !!a.inDesk; pop.close(); frame.syncBand && frame.syncBand(); },
+    setInTitle(on) {
+      frame.top.classList.toggle('rs-intitle', !!on); ricon.hidden = !!on || !!a.inDesk; pop.close();
+      if (!on) for (const x of Object.values(tools)) if (x && x.menu) x.menu.style.left = '';      // back in the frame: the menus open under their own buttons again
+      if (frame.syncBand) frame.syncBand();
+    },
     openTool(id, x) {
       const tool = tools[id];
       if (!tool || !tool.btn || (tool.wrap && tool.wrap.hidden)) return false;
