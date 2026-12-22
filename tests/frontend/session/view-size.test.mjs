@@ -1,7 +1,7 @@
 // How much of the picture the page asks to see (message 19): window x zoom, and when it is sent. node --test tests/frontend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seenPart, viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { keepsItsSize, seenPart, viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 import { vmSize } from '../../../src/Remote/Pages/Sessions/taskbar-geom.js';
 
 const stage = { w: 390, h: 700 };
@@ -67,4 +67,13 @@ test('view report: moving the zoomed picture is told, a hair is not', () => {
   assert.equal(r.sent.length, 1);
   r.set({ w: 900, h: 600, part: { l: 0.3, t: 0, r: 0.8, b: 0.5 } }); r.report.schedule(); r.pass(300);
   assert.equal(r.sent.length, 2);
+});
+test('a machine keeps its size when the picture still differs some seconds after the ask', () => {
+  const asked = { w: 936, h: 1680 };
+  assert.equal(keepsItsSize({ pic: { w: 600, h: 338 }, asked, since: 6000 }), true);
+  assert.equal(keepsItsSize({ pic: { w: 600, h: 338 }, asked, since: 2000 }), false);      // it may still follow
+  assert.equal(keepsItsSize({ pic: { w: 936, h: 1680 }, asked, since: 60000 }), false);
+  assert.equal(keepsItsSize({ pic: { w: 932, h: 1670 }, asked, since: 60000 }), false);    // rounded by the machine
+  assert.equal(keepsItsSize({ pic: { w: 0, h: 0 }, asked, since: 60000 }), false);
+  assert.equal(keepsItsSize({ pic: { w: 600, h: 338 }, asked: null, since: 60000 }), false);
 });

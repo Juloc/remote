@@ -30,6 +30,8 @@ export function saveTouch(cfg, storage = localStorage) {
   try { storage.setItem(STORE, JSON.stringify({ ...cfg, z: 1 })); } catch { /* kept for this page only */ }
 }
 
+const VIEW_STEP = 1.25;       // one press of a zoom button on the picture itself
+
 /**
  * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onView?: () => void, storage?: Storage}} o
  */
@@ -122,6 +124,13 @@ export function attachTouch(o) {
     /** The picture was fitted: the margins around it are the base of the view. */
     fitted(x, y) { base = { x, y }; pad = null; applyView(); },
     resetView,
+    /** One step of the zoom buttons on the picture itself, about the middle of the stage; false when this touch mode has no zoom of the view. */
+    stepView(dir) {
+      if (cfg.mode !== 'tablet') return false;
+      const r = o.stage.getBoundingClientRect(), mid = { x: r.width / 2, y: r.height / 2 };
+      view = zoomAbout(view, dir === 'in' ? VIEW_STEP : 1 / VIEW_STEP, mid, mid, bounds()); applyView();
+      return true;
+    },
     /** The zoom of the view (1: none). */
     zoom: () => view.z,
     destroy() { surface.dispose(); ui.dispose(); },

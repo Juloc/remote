@@ -11,7 +11,7 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, keepsItsSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
@@ -117,7 +117,7 @@ function RemoteSession(rootEl) {
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
   // how much of the picture is wanted (window x zoom): the server makes a machine that keeps its size smaller for it (docs/DECISIONS.md, 34)
   const shown = new ViewReport(
-    () => (client && client.connected && !document.hidden ? { ...viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: !!(fixed || parseSize(spec.resolution)), vm: (s) => vmSize(s, cutTb) }), part: display ? seenPart(display.getElement().getBoundingClientRect(), frame.stage.getBoundingClientRect()) : null } : null),
+    () => (client && client.connected && !document.hidden ? { ...viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: ownSize(), vm: (s) => vmSize(s, cutTb) }), part: display ? seenPart(display.getElement().getBoundingClientRect(), frame.stage.getBoundingClientRect()) : null } : null),
     (v) => client.sendView(v.w, v.h, v.part));
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
@@ -131,7 +131,9 @@ function RemoteSession(rootEl) {
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
-  const zoom = { step: (dir) => setK(stepK(k, dir)), fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
+  // a machine that keeps its own size takes no other resolution: there the buttons enlarge the picture itself (phone), and the display zoom is off as with a fixed resolution
+  const ownSize = () => !!(fixed || spec.resolution) || (!!display && keepsItsSize({ pic: { w: display.getWidth(), h: display.getHeight() }, asked: lastSent, since: Date.now() - Math.max(gate.lastSendAt, connectedAt) }));
+  const zoom = { step: (dir) => { if (!(phone && ownSize() && touch.stepView(dir))) setK(stepK(k, dir)); }, fit: () => setK(defaultK({ fine: fine(), wide: fine() })) };
   const diagAudio = createDiagSheet(frame, { title: t('rs.js.diag_audio'), close: t('rs.js.diag_close'), lines: async () => audioLines({ audio: client && client.audio, vnc: spec.kind === 'vnc', secure: window.isSecureContext !== false, micPerm: await micPermission(), kind: browserKind() }) });
   const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
   const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
@@ -172,7 +174,7 @@ function RemoteSession(rootEl) {
     ? buildPhoneBars(frame, { ...common, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })
     : buildComputerBars(frame, {
       ...common, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar, clip: { toggle: () => toggleClip() },
-      view: { zoom: { percent: () => zoomPercent(k), fixed: () => !!(fixed || spec.resolution), step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
+      view: { zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
       sound: { rows: () => settingRows() },
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
     }));
@@ -424,7 +426,7 @@ function RemoteSession(rootEl) {
   }
   /** The zoom of the machine's display: another k asks for another resolution (a fixed resolution has none), kept per connection. */
   function setK(v) {
-    if (fixed || spec.resolution) return note(t('rs.js.zoom_fixed'));
+    if (ownSize()) return note(t('rs.js.zoom_fixed'));
     k = clampK(v); saveK(localStorage, spec.id, k);
     note(t('app.displayPct', { p: zoomPercent(k) }), 1500);
     scheduleSize(); shown.schedule();

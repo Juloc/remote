@@ -62,6 +62,10 @@ export function viewSize({ stage, dpr = 1, k = 1, zoom = 1, pinned = false, vm =
   return { w: Math.min(65535, Math.round(base.w * z)), h: Math.min(65535, Math.round(base.h * z)) };
 }
 
+/** A machine that keeps its own size (a Mac, a VNC server that cannot resize): some seconds after a size was asked for the picture still has another one. The server's grace for it is 5 s. */
+export const KEEPS_AFTER_MS = 5500;
+export const keepsItsSize = ({ pic, asked, since }) => since >= KEEPS_AFTER_MS && pic.w > 0 && pic.h > 0 && !!asked && (Math.abs(pic.w - asked.w) > 8 || Math.abs(pic.h - asked.h) > 16);
+
 /** Which part of the picture (its box on the screen) lies in the stage, as shares of the picture 0 to 1; null when none does. Both boxes: {left, top, right, bottom}. */
 export function seenPart(picture, stage) {
   const w = picture.right - picture.left, h = picture.bottom - picture.top;
