@@ -6,7 +6,7 @@ Remote works on its own (decision 33, built). Then these, all wanted. One slice 
 |---|---|---|---|
 | 1 | Two-finger zoom on from the start | `pinch: 'view'` is the default in `touch-gestures.js`; a device that still holds the old default gets it once | built |
 | 2 | Big pictures made smaller before sending | a source between the client (RDP with a fixed size, VNC that cannot resize) and `ScreenStream` that scales the picture to what the browser shows, and more of it while the person zooms in; a desktop larger than the encoder takes opens too | next |
-| 3 | The own keys the same on every device | the key rows (`rs.keyrows.v2`) kept per person on the server, phone and computer apart as today; replaces decision 6 for the rows, not for the touch settings | next |
+| 3 | The own keys the same on every device | the key rows (`rs.keyrows.v2`) kept per person on the server, phone and computer apart as today; replaces decision 6 for the rows, not for the touch settings | built (decision 35) |
 | 4 | Faster VNC | the Tight encoding | next |
 | 5 | Fastest response | the level exists (short buffers, two pictures under way); missing: fewer colours (16 bit) for RDP | after 2 |
 | 6 | Several monitors | RDP: the monitors in the client data and Display Control, one picture over all; the page opens one window per monitor (Window Management API where the browser has it) | after 5 |
