@@ -21,3 +21,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** the first push of a new branch was stopped by the leak check for hits in old commits; the worktree had been cut from a local `main` whose history GitHub had since cleaned.
 - **Why:** the worktree started from the local branch, not from `origin`, and nobody fetched first.
 - **What prevents it now:** before the first commit in a new worktree, `git fetch` and start from `origin/dev`; a leak hit in a commit that is not yours means the base is stale, so rebase your own commits onto `origin/dev`.
+
+## 2026-12-22: the layer over the picture gave its taps to the picture
+- **What happened:** the sign-in fields took no focus and on a phone "Connect" and "Reconnect" did nothing: the mouse and the gestures of the picture listen on the stage, and the overlay lies in the stage.
+- **Why:** the overlay was only looked at with the keyboard and with the field that has the focus already; no test and no look tapped a second field.
+- **What prevents it now:** the overlay keeps its input (`keepFromStage`), with a test that compares its list with what the mouse and the gestures listen to; a form is looked at by tapping every field and button once.

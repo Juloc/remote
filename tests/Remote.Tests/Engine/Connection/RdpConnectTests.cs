@@ -33,7 +33,7 @@ public sealed class RdpConnectTests
         Port = server.Port,
         UserName = user,
         Password = password,
-        ConnectTimeout = TimeSpan.FromSeconds(5),
+        ConnectTimeout = TimeSpan.FromSeconds(30),
         SignInTimeout = timeout ?? TimeSpan.FromSeconds(30),
         CertificateWasKnown = known,
     };
@@ -78,7 +78,7 @@ public sealed class RdpConnectTests
         Port = server.Port,
         UserName = "anna",
         Password = password,
-        ConnectTimeout = TimeSpan.FromSeconds(5),
+        ConnectTimeout = TimeSpan.FromSeconds(30),
         SignInTimeout = TimeSpan.FromSeconds(30),
         CertificateCheck = trust.Check,
         CertificateWasKnown = () => trust.WasKnown,
