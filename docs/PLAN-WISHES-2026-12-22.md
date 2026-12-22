@@ -34,3 +34,12 @@ Built in the engine: `RdpOptions.Monitors` for a connect, `ScreenStream.SetMonit
 - **In the taskbar (chosen on the clickable draft `plan-remote-ansicht`):** first the Remote icon, which opens the app, then one icon per pinned or open server. This replaces "one Remote icon only".
 - **The mark of a machine, as drawn there:** a colour and a short label, a sign for terminal or desktop, the same in the shortcut, the taskbar, the title bar, the tab and the tile. He raised nothing against it, but was not asked about it by itself.
 - **Not drawn yet:** where the windows of a remote computer (its programs) stand in the taskbar beside the server icons. On a phone there are no tabs, one changes over the name.
+
+## Clipboard, dragging, thinking along, vault (the owner, 22 Dec late; not built, first a draft)
+
+What is there today: text, pictures and files go both ways, only the last thing copied; files are dropped on the picture or the terminal; the file list of an SSH server downloads; Vaultwarden is opened in the browser and types a password; the terminal on a phone notices a password prompt.
+He wants all of these:
+- **Dragging:** from server to server (two file lists side by side), from and to the Files app in JulOS, out to the own computer (as far as the browser allows it, else the download button), and the target (server and folder) shown large before letting go.
+- **Clipboard:** a history of the last texts, pictures and files with a preview, kept only until closing; one clipboard for all servers; pinned texts and commands on every device; passwords from the vault never enter the history and are cleared after a short time.
+- **Thinking along:** one paste key that does the right thing (text is typed, a picture becomes a file with its path in a terminal, files go to the current folder); a menu that shows only what fits (a path, a link, text); the phone's key row changes with the program; a password is offered wherever a server asks for one.
+- **Vault:** Vaultwarden stays the store; Remote gets a new, simpler view of it, the same on phone and PC.
