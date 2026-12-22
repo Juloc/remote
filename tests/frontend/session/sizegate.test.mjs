@@ -1,7 +1,7 @@
 // The size logic of the session (no browser): node --test tests/frontend. The gate cases are those of the JulOS 0.37 test (layoutlog.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SizeGate, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { SizeGate, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize, ticketRequest } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 
 const last = { w: 1100, h: 2000 };
 
@@ -88,4 +88,11 @@ test('quality: kept per connection, unknown becomes auto', () => {
   assert.equal(loadQuality(s, 'a', norm), 'auto');
   saveQuality(s, 'a', '30'); saveQuality(s, 'b', 'bogus');
   assert.equal(loadQuality(s, 'a', norm), '30'); assert.equal(loadQuality(s, 'b', norm), 'auto'); assert.equal(loadQuality(s, 'c', norm), 'auto');
+});
+
+test('ticket: carries the level this device chose for the connection', () => {
+  const store = new Map([['rs.q.c1', 'fast']]);
+  const quality = loadQuality({ getItem: (k) => store.get(k) ?? null }, 'c1', (id) => (id === 'fast' ? id : 'auto'));
+  const body = ticketRequest({ connection: 'c1', sid: 's', login: { password: '', username: 'anna' }, size: { w: 1280, h: 800 }, acceptCert: null, quality });
+  assert.deepEqual(JSON.parse(JSON.stringify(body)), { connection: 'c1', sid: 's', username: 'anna', width: 1280, height: 800, quality: 'fast' });
 });

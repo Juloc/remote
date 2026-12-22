@@ -11,7 +11,7 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, viewSize, ViewReport } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
@@ -467,7 +467,7 @@ function RemoteSession(rootEl) {
     else {
       const size = stageSize(); lastSent = size;
       connectedWith = { sound: stored.sound, performance: stored.performance }; reconnectPending = false;
-      const got = await postTicket({ connection: spec.id, sid, password: login.password || undefined, username: login.username, domain: login.domain, width: size.w, height: size.h, acceptCert: acceptCert || undefined });
+      const got = await postTicket(ticketRequest({ connection: spec.id, sid, login, size, acceptCert, quality }));
       acceptCert = null;
       if (gen !== generation) return;
       if (!got.ok) {

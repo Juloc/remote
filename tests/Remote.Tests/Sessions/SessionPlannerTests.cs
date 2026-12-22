@@ -109,4 +109,32 @@ public sealed class SessionPlannerTests
             Assert.Same(rules, kind == "vnc" ? target.Vnc!.Network : target.Options.Network);
         }
     }
+
+    [Theory]
+    [InlineData("rdp", "fast", 16)]
+    [InlineData("rdp", "auto", 32)]
+    [InlineData("rdp", "eco", 32)]
+    [InlineData("rdp", null, 32)]
+    public void Only_the_fastest_level_makes_an_RDP_session_ask_for_fewer_colours(string kind, string? quality, int depth)
+    {
+        Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
+        var screens = new ScreenTickets(TimeProvider.System);
+        var planner = new SessionPlanner(screens, new SshTickets(TimeProvider.System), new TrustWriter(null!, null!, null!, null!));
+        var stored = Ssh() with { Connection = Ssh().Connection with { Kind = kind } };
+
+        var reply = planner.Plan(Person, Client, stored, Host, new TicketBody(Id, Quality: quality), Limits);
+
+        Assert.Equal(depth, screens.Take(reply.Value.Ticket, User, Browser)!.Options.ColorDepth);
+    }
+
+    [Fact]
+    public void The_level_of_a_ticket_is_one_of_the_known_names()
+    {
+        Assert.Equal(Enum.GetValues<StreamQuality>().Length, StreamQualityPolicy.Ids.Count);
+        Assert.Equal("fast", StreamQualityPolicy.Ids[(int)StreamQuality.Fastest]);
+        foreach (var id in StreamQualityPolicy.Ids) Assert.Null(new TicketBody(Id, Quality: id).Check());
+        Assert.Null(new TicketBody(Id).Check());
+        Assert.NotNull(new TicketBody(Id, Quality: "16").Check());
+        Assert.NotNull(new TicketBody(Id, Quality: "Fast").Check());
+    }
 }

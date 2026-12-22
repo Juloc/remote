@@ -359,7 +359,7 @@ public sealed partial class RdpClient
     }
 
     // What this client is: the screen it wants, its keyboard, and the virtual channels it brings.
-    private byte[] ClientData()
+    internal byte[] ClientData()
     {
         var data = new WireWriter(512);
 
@@ -375,11 +375,14 @@ public sealed partial class RdpClient
         data.U32(4).U32(0).U32(12);
         data.Zero(64);
         data.U16(0xCA01).U16(1).U32(0);
-        // 24 bits here and "32 bits wanted" in the flags: that is how a client asks for full colour.
-        data.U16(24).U16(0x000F);
-        // Error details, 32 bits, status messages, strong keys, a connection type that counts, monitor layouts - and,
-        // when asked for (AdvertiseGraphics), the graphics pipeline over a dynamic channel.
-        data.U16(AdvertiseGraphics ? 0x016F : 0x006F);
+        // highColorDepth and supportedColorDepths (24, 16, 15, 32). Full colour: 24 bits here and "32 bits wanted" (0x0002) in the flags.
+        // Fewer colours: 16 bits here, without that flag.
+        var few = _options.ColorDepth == 16;
+        data.U16(few ? 16 : 24).U16(0x000F);
+        // Error details (0x01), 32 bits wanted (0x02), status messages (0x04), strong keys (0x08), a connection type that counts (0x20),
+        // monitor layouts (0x40) - and, when asked for (AdvertiseGraphics), the graphics pipeline over a dynamic channel (0x100), which
+        // is 32-bit only.
+        data.U16((few ? 0x006D : 0x006F) | (AdvertiseGraphics && !few ? 0x0100 : 0));
         data.Zero(64);
         // The connection type "LAN": the server spends bandwidth on quality.
         data.U8(6).U8(0);

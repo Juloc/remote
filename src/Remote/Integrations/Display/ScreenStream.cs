@@ -192,7 +192,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     {
         _trust = trust;
         _drive = drive;
-        _gfxWanted = options is not null && (graphicsPipeline ?? GfxSettings.Enabled) && !GfxSettings.IsAvoided(options.Host, options.Port);
+        _gfxWanted = options is not null && options.ColorDepth != 16 && (graphicsPipeline ?? GfxSettings.Enabled) && !GfxSettings.IsAvoided(options.Host, options.Port);
         _options = options;
         _vncOptions = vnc;
         _maxKilobitsPerSecond = maxKilobitsPerSecond;

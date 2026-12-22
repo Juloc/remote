@@ -33,6 +33,12 @@ public static class StreamQualityPolicy
     /// <summary>Anteil der konfigurierten Bitrate, den "Sparsam" hoechstens braucht.</summary>
     public const double EconomyShare = 0.35;
 
+    /// <summary>The names the page knows the steps by (perf.js), in the order of the values.</summary>
+    public static readonly IReadOnlyList<string> Ids = ["auto", "60", "30", "eco", "fast"];
+
+    /// <summary>The page's name of <see cref="StreamQuality.Fastest"/>: chosen before the connect, RDP asks for fewer colours.</summary>
+    public const string FastestId = "fast";
+
     /// <summary>Die Stufe aus dem Byte der Nachricht; unbekannte Werte sind keine Stufe (null).</summary>
     public static StreamQuality? Parse(byte value) => Enum.IsDefined((StreamQuality)value) ? (StreamQuality)value : null;
 

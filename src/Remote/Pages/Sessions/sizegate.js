@@ -100,3 +100,6 @@ const QKEY = 'rs.q.';
 /** The frame rate of a connection (the mode of perf.js), kept per connection in this browser; normalize makes anything unknown 'auto'. */
 export function loadQuality(storage, id, normalize) { try { return normalize(storage.getItem(QKEY + id)); } catch { return normalize(null); } }
 export function saveQuality(storage, id, q) { try { storage.setItem(QKEY + id, q); } catch { /* kept for this page only */ } }
+/** What the page posts for a ticket. quality: the level of this device, so RDP can ask for fewer colours when it connects (perf.js 'fast'). */
+export const ticketRequest = ({ connection, sid, login, size, acceptCert, quality }) =>
+  ({ connection, sid, password: login.password || undefined, username: login.username, domain: login.domain, width: size.w, height: size.h, acceptCert: acceptCert || undefined, quality });
