@@ -6,7 +6,7 @@ namespace Remote.Integrations.Display.Vnc;
 // blue in the lowest byte: the same BGRX as the framebuffer), so a pixel is four bytes and a "compressed pixel" of ZRLE three.
 internal static class VncDecoders
 {
-    public const int Raw = 0, CopyRect = 1, Rre = 2, Hextile = 5, Zlib = 6, Zrle = 16;
+    public const int Raw = 0, CopyRect = 1, Rre = 2, Hextile = 5, Zlib = 6, Tight = 7, Zrle = 16;
 
     public static void DecodeRaw(RfbReader reader, RfbCanvas canvas, int x, int y, int w, int h)
     {
@@ -218,7 +218,7 @@ internal static class VncDecoders
     }
 
     // Reads exactly the bytes from the decompressed data of a rectangle; running out means the data is damaged.
-    private sealed class Pieces(Stream source)
+    internal sealed class Pieces(Stream source)
     {
         private readonly byte[] _buffer = new byte[16 * 1024];
         private int _position;
@@ -267,6 +267,52 @@ internal static class VncDecoders
                 destination = destination[take..];
             }
         }
+
+        // Called when the rectangle has all its bytes: more in its piece of the stream is refused. This also takes in what is left of
+        // the piece (the end of the server's flush), which the next rectangle's data goes on from.
+        public void End()
+        {
+            if (_position != _length || More())
+            {
+                throw new VncProtocolException("compressed data longer than its rectangle");
+            }
+        }
+
+        // As End, for the encodings whose servers may pack more than the rectangle needs: it is read and dropped, up to a limit. Without this the
+        // end of the piece could stay unread (the inflater takes its input in blocks of 8 kB) and be lost when the next rectangle's piece
+        // comes: the stream then breaks for good.
+        public void Drain()
+        {
+            var dropped = _length - _position;
+            _position = _length = 0;
+            try
+            {
+                for (int read; (read = source.Read(_buffer, 0, _buffer.Length)) > 0;)
+                {
+                    dropped += read;
+                    if (dropped > 64 * 1024)
+                    {
+                        throw new VncProtocolException("compressed data longer than its rectangle");
+                    }
+                }
+            }
+            catch (InvalidDataException)
+            {
+                throw new VncProtocolException("compressed data that is damaged");
+            }
+        }
+
+        private bool More()
+        {
+            try
+            {
+                return source.Read(_buffer, 0, 1) > 0;
+            }
+            catch (InvalidDataException)
+            {
+                throw new VncProtocolException("compressed data that is damaged");
+            }
+        }
     }
 
     private const int MaxCompressed = 64 * 1024 * 1024;
@@ -292,6 +338,7 @@ internal static class VncDecoders
             pieces.ReadExactly(canvas.Pixels.AsSpan((y + row) * canvas.Stride + x * 4, w * 4));
         }
 
+        pieces.Drain();
         ForceOpaque(canvas, x, y, w, h);
     }
 
@@ -333,6 +380,8 @@ internal static class VncDecoders
                 }
             }
         }
+
+        data.Drain();
     }
 
     // Raw pixels (no palette), one colour (palette of one), or indexes packed into 1, 2 or 4 bits each, every row starting on a byte.

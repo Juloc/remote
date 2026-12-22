@@ -84,6 +84,7 @@ public sealed class VncTargetTests
     [InlineData("Raw", new[] { 0 })]
     [InlineData("Hextile", new[] { 5, 0 })]
     [InlineData("ZRLE", new[] { 16, 0 })]
+    [InlineData("Tight", new[] { 7, 0 })]
     [InlineData("RRE", new[] { 2, 0 })]
     [InlineData("CopyRect with Raw", new[] { 1, 0 })]
     [InlineData("the usual list", null)]

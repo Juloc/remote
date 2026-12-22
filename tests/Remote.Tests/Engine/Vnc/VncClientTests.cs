@@ -135,13 +135,15 @@ public sealed class VncClientTests
 
         var encodings = await server.WaitForAsync(m => m[0] == 2);
         var list = Enumerable.Range(0, BinaryPrimitives.ReadUInt16BigEndian(encodings.AsSpan(2))).Select(i => BinaryPrimitives.ReadInt32BigEndian(encodings.AsSpan(4 + i * 4))).ToArray();
-        Assert.Equal(16, list[0]);                                                 // ZRLE first
+        Assert.Equal(7, list[0]);                                                  // Tight first
+        Assert.Equal(16, list[1]);                                                 // then ZRLE
         Assert.Contains(5, list);                                                  // Hextile
         Assert.Contains(1, list);                                                  // CopyRect
         Assert.Contains(0, list);                                                  // Raw
         Assert.Contains(-239, list);                                               // cursor
         Assert.Contains(-308, list);                                               // ExtendedDesktopSize
-        Assert.DoesNotContain(7, list);                                            // no Tight
+        Assert.Contains(-251, list);                                               // compression level 5
+        Assert.DoesNotContain(list, e => e is >= -32 and <= -23);                  // no JPEG quality level
 
         var request = await server.WaitForAsync(m => m[0] == 3);
         Assert.Equal(0, request[1]);                                               // the first one is not incremental
@@ -485,6 +487,25 @@ public sealed class VncClientTests
         client.RequestSize(100, 100);
         await Task.Delay(100);
         Assert.DoesNotContain(server.Messages, m => m[0] == 251);
+        cts.Cancel();
+    }
+
+    [Fact]
+    public async Task Tight_is_drawn_and_a_jpeg_that_was_not_asked_for_ends_the_session()
+    {
+        using var server = new FakeVncServer();
+        var (client, handler, run, cts) = await StartAsync(server);
+        await using var guard = client;
+        server.Send(Update(Rect(1, 2, 4, 3, 7, [0x80, 10, 20, 30])));
+        await handler.WaitAsync(() => client.UpdateCount == 1);
+        lock (client.FrameLock)
+        {
+            Assert.Equal([30, 20, 10, 255], client.Framebuffer.AsSpan((2 * 64 + 1) * 4, 4).ToArray());
+        }
+
+        server.Send(Update(Rect(0, 0, 8, 8, 7, [0x90, 4, 0, 0, 0, 0])));
+        var error = await Assert.ThrowsAsync<RdpException>(() => run);
+        Assert.Contains("JPEG", error.Message);
         cts.Cancel();
     }
 

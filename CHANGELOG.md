@@ -5,11 +5,13 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: your own keys (the key rows on a phone, your combinations and actions) are the same on all your devices. Touch settings stay per device.
+- Changed: VNC sessions can use the Tight encoding, which many VNC servers prefer; a slow line carries less data.
 - Added: Remote works without JulOS. Your connections and their logins are kept encrypted in the app itself. With JulOS connected, its machines and connections are added to the same list and new ones are saved there; if JulOS does not answer, your own connections still open.
 - Changed: a session has one bar: its name with your open sessions, the windows of the machine with their number, keys, view, clipboard, sound and more. On a phone the bar at the top has back, the name, the windows and more; the keys stay at the bottom.
 - Changed: zooming into the picture with two fingers is on from the start on phones and tablets (it was a setting that was off). It can be switched off in the touch settings.
 - Fixed: a terminal no longer stays black when the browser measures the screen differently from its pixel ratio.
 - Added: in the JulOS desktop the bar of a session stands in the title bar of its window, and the taskbar can show the programs of the machine (needs a JulOS that supports it).
+- Fixed: a VNC session could end by itself after a while with "bad server data": the last bytes of a packed piece of the picture were sometimes lost.
 
 ## 0.3.0 (2026-12-14)
 

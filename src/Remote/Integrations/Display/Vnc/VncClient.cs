@@ -21,6 +21,7 @@ public sealed partial class VncClient : IScreenSource
     private readonly CancellationTokenSource _closing = new();
     private readonly VncDecoders.Inflation _zrle = new();
     private readonly VncDecoders.Inflation _zlib = new();
+    private readonly TightDecoder _tight = new();
 
     private Stream? _network;          // the bare connection the base's guard opened (under TLS, when the server asks for it)
     private System.Net.Sockets.Socket? _socket;   // the socket under it: dispose alone does not end a read that blocks on Linux, a shutdown does
@@ -96,6 +97,7 @@ public sealed partial class VncClient : IScreenSource
 
         _zrle.Dispose();
         _zlib.Dispose();
+        _tight.Dispose();
         _closing.Dispose();
     }
 
