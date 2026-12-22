@@ -6,7 +6,7 @@
 import { t, tk } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
-import { createPeers } from './session-peers.js';
+import { sessionList } from './session-peers.js';
 import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
@@ -158,10 +158,9 @@ function RemoteSession(rootEl) {
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); } });
   const taskbar = agentBar.taskbar;
-  /* the open sessions of this browser for the session pill; in the desk a tap brings that session's window (the desk fronts the window that shows the address) */
+  /* the open sessions of this browser for the session pill */
   const inDesk = inDeskWindow(readDeskPage());
-  const peers = createPeers({ name: spec.name, href: location.pathname + location.search });
-  const sessions = { list: () => peers.list(), ask: () => peers.ask(), open: (s) => { if (inDesk) window.baseDesk.open(s.href, s.name); } };
+  const sessions = sessionList({ name: spec.name, inDesk });
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })

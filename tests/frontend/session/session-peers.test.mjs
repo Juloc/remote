@@ -1,7 +1,7 @@
 // The open sessions of this browser (no browser): node --test tests/frontend.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { peerEntry, createPeers } from '../../../src/Remote/Pages/Sessions/session-peers.js';
+import { peerEntry, createPeers, sessionList } from '../../../src/Remote/Pages/Sessions/session-peers.js';
 import { barTools } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
 
 const id = '0b9e7c2a-1111-4222-8333-444455556666';
@@ -38,4 +38,13 @@ test('the bar tools in the order of the reference; no windows tool without an ag
   assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', windows: null, sound: false })), ['session', 'keys', 'view', 'clip', 'more']);
   const s = barTools({ t, name: 'Büro-PC', state: 'bogus', windows: 1200, sound: false });
   assert.equal(s[0].dot, 'off'); assert.equal(s[0].text, 'Büro-PC'); assert.equal(s[1].count, 999);
+});
+
+test('another session: its window in the desk, this page goes there outside the desk', () => {
+  const asked = [], win = { location: { pathname: '/session/x', search: '', href: '' }, baseDesk: { open: (...a) => asked.push(a) } }, peers = { list: () => [], ask: async () => {} };
+  const other = { name: 'Notebook', href: `/session/${id}` };
+  sessionList({ name: 'A', inDesk: true }, win, peers).open(other);
+  assert.deepEqual(asked, [[`/session/${id}`, 'Notebook']]); assert.equal(win.location.href, '');
+  sessionList({ name: 'A', inDesk: false }, win, peers).open(other);
+  assert.equal(win.location.href, `/session/${id}`); assert.equal(asked.length, 1);
 });

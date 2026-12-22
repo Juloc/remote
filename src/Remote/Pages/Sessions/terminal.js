@@ -138,6 +138,11 @@ export function themeFor(host) {
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
+/** Whether the drawing area of the WebGL renderer (pixels) is not what its size on the page and the pixel ratio say; one line of rounding is no difference, an area without a size is not judged. */
+export function glMismatch(pixels, css, ratio) {
+  return css > 0 && pixels > 0 && ratio > 0 && Math.abs(pixels - css * ratio) > Math.max(4, ratio * 2);
+}
+
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
  * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
@@ -383,8 +388,15 @@ export class TerminalView {
     if (store.get('termGl', true)) {
       try {
         const gl = new WebglAddon();
-        gl.onContextLoss(() => { try { gl.dispose(); } catch { /* egal */ } });
+        const drop = () => { try { gl.dispose(); } catch { /* egal */ } };       // der normale Renderer uebernimmt
+        gl.onContextLoss(drop);
+        const before = new Set(this.host.querySelectorAll('canvas'));
         term.loadAddon(gl);
+        // Der Renderer rechnet mit devicePixelRatio, seine Flaeche bekommt aber die Groesse, die der Browser misst. Passen beide nicht zusammen, malt er neben die Flaeche: das Terminal bleibt schwarz.
+        setTimeout(() => {
+          const drawn = [...this.host.querySelectorAll('canvas')].filter((c) => !before.has(c) && !c.classList.contains('xterm-link-layer'));
+          if (this.term === term && drawn.some((c) => glMismatch(c.width, c.clientWidth, devicePixelRatio))) drop();
+        }, 400);
       } catch { /* kein WebGL: der normale Renderer zeichnet */ }
     }
     this.host.style.background = theme.background;

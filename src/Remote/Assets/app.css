@@ -470,7 +470,7 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .phbar .phback .icon { rotate: -90deg; }
 .rs2 .phbar .rs-ricon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; }
 .rs2 .phbar .rs-ricon img { width: 26px; height: 26px; border-radius: 7px; }
-.rs2 .phbar .phpill { padding: 0 8px; gap: 6px; border-radius: var(--r-full); min-width: 0; }
+.rs2 .phbar .phpill { flex: 0 0 auto; max-width: 52%; padding: 0 8px; gap: 6px; border-radius: var(--r-full); min-width: 0; }      /* the name of the session keeps its place, a message beside it is cut */
 .rs2 .phbar .phpill .cname { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
 .rs2 .phbar .phpill .icon { width: 12px; height: 12px; opacity: .65; }
 .rs2 .phbar .sdot { width: 8px; height: 8px; }

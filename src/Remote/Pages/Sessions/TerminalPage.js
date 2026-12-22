@@ -6,6 +6,7 @@
  * ===================================================================== */
 import { t, fmtNumber } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
+import { sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el } from './session-core.js';
 import { buildSessionFrame, createSheet } from './session-frame.js';
 import { TerminalView } from './terminal.js';
@@ -89,9 +90,11 @@ function TerminalSession(rootEl) {
   }
   const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
+  const inDesk = inDeskWindow(readDeskPage());
+  const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => { location.href = '/connections'; } };      // what the bar at the top shows on both layouts
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, rows })
-    : buildComputerBars(frame, { ...common, name: spec.name, inDesk: inDeskWindow(readDeskPage()), rows, back: () => { location.href = '/connections'; }, clip: { toggle: () => toggleClip() }, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
+    ? buildPhoneBars(frame, { ...common, ...top, rows })
+    : buildComputerBars(frame, { ...common, ...top, inDesk, rows, clip: { toggle: () => toggleClip() }, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 

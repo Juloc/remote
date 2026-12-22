@@ -46,3 +46,14 @@ export function createPeers(self, Channel = globalThis.BroadcastChannel) {
     close() { bye(); removeEventListener('pagehide', bye); ch.close(); },
   };
 }
+
+/**
+ * The list under the session pill, for both session pages (a picture and a terminal). A tap on another session brings its window in the desk (the desk fronts the window that shows the address);
+ * outside the desk this page goes there: a browser does not let a page front another tab, and the session page there takes the session over (kept-take.js asks when it is open elsewhere).
+ */
+export function sessionList({ name, inDesk }, win = window, peers = createPeers({ name, href: win.location.pathname + win.location.search })) {
+  return {
+    list: () => peers.list(), ask: () => peers.ask(),
+    open(s) { if (inDesk) win.baseDesk.open(s.href, s.name); else win.location.href = s.href; },
+  };
+}
