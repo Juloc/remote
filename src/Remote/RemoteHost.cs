@@ -35,6 +35,7 @@ public static class RemoteHost
         // the in-browser vault (SEC-02, decision 450): Argon2 runs as WebAssembly, and the browser fetches the encrypted vault from the one Vaultwarden the administrator named (cached in memory, no I/O per request)
         AllowWasm = true,
         ConnectSources = sp => sp.GetRequiredService<VaultAddress>().Sources,
+        Microphone = true,                       // the session sends it to the machine when the person switches it on; the tabs page frames the session, so both must allow it
         Dock = true,                             // the sessions are windows of the desk's taskbar (baseDesk.open, decision 21)
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
@@ -74,29 +75,12 @@ public static class RemoteHost
         builder.Services.AddSingleton<VaultAddress>();
         AddSessions(builder.Services);
         var app = builder.Build();
-        app.Use(AllowMicrophone);
         app.Use(TabFrames.Allow);
         app.UseBase();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });       // the two sockets of a session (SessionDoors)
         app.MapBase();
         SessionDoors.Map(app);
         return app;
-    }
-
-    /// <summary>
-    /// The pages of a session may ask for the microphone (it is sent to the remote machine when the person switches it on; the browser asks the person first). The base forbids it for every page and has no option for it
-    /// yet: stopgap until <c>BaseAppOptions</c> has one (CODE-07). Only this one word of the header changes, and only for these pages; camera and the rest stay forbidden.
-    /// </summary>
-    private static Task AllowMicrophone(HttpContext ctx, RequestDelegate next)
-    {
-        if (ctx.Request.Path.StartsWithSegments("/session"))
-            ctx.Response.OnStarting(static state =>
-            {
-                var h = ((HttpContext)state).Response.Headers;
-                h["Permissions-Policy"] = h["Permissions-Policy"].ToString().Replace("microphone=()", "microphone=(self)", StringComparison.Ordinal);
-                return Task.CompletedTask;
-            }, ctx);
-        return next(ctx);
     }
 
     /// <summary>

@@ -55,6 +55,7 @@ import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
 import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
 import { createDiagSheet } from './diag-sheet.js';
 import { audioLines, micPermission } from './audiodiag.js';
+import { MicKeeper } from './mic-keeper.js';
 import { ClipDiag } from './clipdiag.js';
 import { browserKind, queryState } from './clipperm.js';
 import { openExtra, isExtra } from './extra-session.js';
@@ -242,7 +243,7 @@ function RemoteSession(rootEl) {
     ui = buildBands();
     panel.layout();
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
-    if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
+    if (ui.setMicLive) ui.setMicLive(micShown);
         desk.relayout(); agentBar.redraw(); syncPanelCut(agentBar.wb.state); updateInfo(); frame.syncBand(); fit(); scheduleSize();
   }
   followLayout(layoutQuery, relayout);
@@ -335,8 +336,22 @@ function RemoteSession(rootEl) {
   async function toggleMic() {
     if (!client || !client.audio) return;
     const a = client.audio;
-    try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed')); }
-    if (ui.setMicLive) ui.setMicLive(!!a.micOn);
+    micKeeper.forget();
+    try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) {
+      note(e && e.message ? e.message : t('rs.js.set_failed'), 6000);
+      if (phone) diagAudio.open();          // the message line of a phone cuts the sentence: the check says it whole, with the way to allow it
+    }
+  }
+  /** The microphone (mic-keeper.js): off until the person switches it on, off again when nobody has seen the page for long, on again by itself after a line that broke for a moment. */
+  const micKeeper = new MicKeeper({ off: () => { if (client && client.audio.micOn) { client.audio.stopMic(); note(t('rs.js.mic_hidden'), 8000); } } });
+  function micBack(c, what) {
+    if (what === 'on') c.audio.startMic().catch(() => note(t('rs.js.mic_gone'), 6000)); else if (what === 'off') note(t('rs.js.mic_gone'), 6000);
+  }
+  let micShown = false;
+  function micChanged(c) {
+    if (client !== c || micShown === c.audio.micOn) return;
+    micShown = c.audio.micOn;
+    if (ui.setMicLive) ui.setMicLive(micShown);
   }
   /** Sound as the person left it: on, unless switched off (a browser that wants a gesture first plays from the next tap or key on, stream-audio.js). A new connection starts with nothing, so each one is told. */
   function startSound(c) {
@@ -555,7 +570,7 @@ function RemoteSession(rootEl) {
     inBack = !host.attach(window, {
       front(on) {
         inBack = !on;
-        if (client) { client.setPaused(unseen()); if (client.audio) client.audio.setActive(on); }
+        micKeeper.seen(!unseen()); if (client) { client.setPaused(unseen()); if (client.audio) client.audio.setActive(on); }
         if (!on) { if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); grab.refresh(); if (document.activeElement) document.activeElement.blur(); return; }
         fit(); scheduleSize(); shown.schedule(); comeBack(0); grab.take(); if (!phone) frame.stage.focus();
       },
@@ -564,6 +579,7 @@ function RemoteSession(rootEl) {
   }
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
+    micKeeper.seen(!unseen());
     if (client) client.setPaused(unseen());
     if (document.hidden) { hiddenAt = Date.now(); return; }
     scheduleSize(); shown.schedule(); comeBack(hiddenAt ? Date.now() - hiddenAt : 0); hiddenAt = 0;
@@ -616,6 +632,8 @@ function RemoteSession(rootEl) {
     const was = client;
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
     const c = client = new StreamClient(wsUrl(), spec.layout, { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
+    c.audio.onchange = () => micChanged(c);
+    c.audio.onmicwait = () => { if (client === c) note(t('rs.js.mic_wait'), 6000); };          // nothing on the machine records yet: the person hears of it instead of talking to nobody
     display = c.getDisplay();
     display.showCursor(true);          // the pointer of the remote machine is drawn by the page: the browser's own one is hidden over the picture
     display.oncursor = (canvas, hx, hy) => { cursor = cursorInfo(canvas, hx, hy); };
@@ -651,9 +669,9 @@ function RemoteSession(rootEl) {
       if (client !== c) return;
       if (st === 5) keys.clear();          // the line is gone: no key counts as held any more (the server lets them go on the machine)
       setTimeout(() => grab.refresh(), 0);
-      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); micBack(c, micKeeper.back(how === 'resumed')); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
-        rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
+        micKeeper.lost(c.audio.micAtClose); rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
         else if (!spec.ask && freshTries < FRESH_WAITS.length) { clipboard.wire.sessionEnded(); resume.reset(); retryTimer = setTimeout(() => start(), FRESH_WAITS[freshTries++]); }          // too long away for the kept session: a new sign-in, a few times
         else { lostForGood = true; reconnecting = false; clipboard.wire.sessionEnded(); frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }

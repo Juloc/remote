@@ -13,6 +13,12 @@ public sealed record GfxFrame(uint FrameId, IReadOnlyList<GfxPicture> Pictures);
 // surface, a second surface, compressed messages - is reported with Unusable, once, and the owner leaves the
 // pipeline (for a session without it). The channel never decodes a picture.
 //
+// One thing is let pass: what a server paints before its first H.264 picture (and after a reset, until the next one).
+// xrdp draws its own sign-in and "connecting" window with the planar codec and starts H.264 when the desktop is there;
+// giving up at that first picture meant that no xrdp was ever passed on. Painting tells since when that goes on, so
+// the owner can leave when nothing else comes. A picture in RemoteFX (WireToSurface2) is different: the server coded
+// the desktop with it, so it has no H.264 to give (the xrdp of Debian 13), and that ends the pipeline at once.
+//
 // Like every channel this is a state machine over bytes whose input is the remote server's: Receive drops and
 // reports what does not hold together and never throws on it.
 //
@@ -34,6 +40,9 @@ public sealed class GfxChannel : DynamicChannel
     private bool _confirmed;
     private bool _unusable;
     private string? _version;
+    private bool _streaming;
+    private long _paintingSince;
+    private string? _painting;
 
     public override string Name => ChannelName;
 
@@ -73,6 +82,18 @@ public sealed class GfxChannel : DynamicChannel
         }
     }
 
+    // Since when (Environment.TickCount64) the server only paints in ways this client does not pass on, and how; null while it sends H.264 or nothing.
+    public (long Since, string How)? Painting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _painting is null ? null : (_paintingSince, _painting);
+            }
+        }
+    }
+
     // The desktop has this size (the surface that is shown): raised when it is mapped and whenever it changes.
     public event Action<int, int>? DesktopSize;
 
@@ -91,6 +112,8 @@ public sealed class GfxChannel : DynamicChannel
             _output = -1;
             _decoded = 0;
             _confirmed = false;
+            _streaming = false;
+            _painting = null;
         }
 
         // The client starts the conversation: this is what it can take.
@@ -190,6 +213,7 @@ public sealed class GfxChannel : DynamicChannel
                         if (_output == gone)
                         {
                             _output = -1;
+                            _streaming = false;
                         }
                     }
                 }
@@ -218,11 +242,13 @@ public sealed class GfxChannel : DynamicChannel
             case GfxPdu.SolidFill:
             case GfxPdu.SurfaceToSurface:
             case GfxPdu.CacheToSurface:
-            case GfxPdu.WireToSurface2:
             case GfxPdu.MapSurfaceToScaledOutput:
                 // Painting into the surface (or a picture the other way of coding it): the desktop is no longer
                 // just the server's H.264 stream, and passing that on would show a wrong picture.
-                GiveUp($"the server paints with command 0x{command:X4}, which is more than its H.264 pictures");
+                Painted($"the server paints with command 0x{command:X4}, which is more than its H.264 pictures");
+                break;
+            case GfxPdu.WireToSurface2:
+                GiveUp("the server codes the desktop with RemoteFX, not with H.264");
                 break;
             default:
                 // The cache, the offer of a cache import, windows, quality reports: nothing a picture needs.
@@ -268,6 +294,7 @@ public sealed class GfxChannel : DynamicChannel
             _surfaces.Clear();
             _output = -1;
             _pictures = null;
+            _streaming = false;
         }
 
         Report($"desktop reset to {width} x {height}");
@@ -333,7 +360,7 @@ public sealed class GfxChannel : DynamicChannel
 
         if (codec != GfxPdu.CodecAvc420)
         {
-            GiveUp($"the server codes pictures with codec 0x{codec:X4} (only H.264 AVC420 is passed on)");
+            Painted($"the server codes pictures with codec 0x{codec:X4} (only H.264 AVC420 is passed on)");
             return;
         }
 
@@ -364,6 +391,8 @@ public sealed class GfxChannel : DynamicChannel
                 return;
             }
 
+            _streaming = true;
+            _painting = null;
             _pictures.Add(new GfxPicture(bitstream.ToArray(), GfxPdu.HasIdr(bitstream)));
         }
     }
@@ -406,6 +435,26 @@ public sealed class GfxChannel : DynamicChannel
             Report("the frame handler failed: " + exception.Message);
             Acknowledge(frameId);
         }
+    }
+
+    // Something this client does not pass on: before the first H.264 picture it is only remembered, in the middle of the stream it would leave a wrong picture on the screen.
+    private void Painted(string how)
+    {
+        lock (_gate)
+        {
+            if (!_streaming)
+            {
+                if (_painting is null)
+                {
+                    _painting = how;
+                    _paintingSince = Environment.TickCount64;
+                }
+
+                return;
+            }
+        }
+
+        GiveUp(how);
     }
 
     private void GiveUp(string reason)

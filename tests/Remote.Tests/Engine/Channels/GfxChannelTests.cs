@@ -166,10 +166,12 @@ public class GfxChannelTests
     [InlineData("an other codec (planar)", 0x000A)]
     [InlineData("progressive", 0x0009)]
     [InlineData("avc444", 0x000E)]
-    public void A_picture_in_another_codec_ends_the_pipeline(string name, ushort codec)
+    public void A_picture_in_another_codec_in_the_middle_of_the_stream_ends_the_pipeline(string name, ushort codec)
     {
         var (channel, wire, frames, unusable, _) = Opened();
         Feed(channel, GfxServer.Start());
+        Feed(channel, GfxServer.AvcFrame(9, GfxServer.KeyBitstream));
+        frames.Clear();
 
         Feed(channel, GfxServer.Container(GfxServer.StartFrame(1), GfxServer.Wire(0, codec, [1, 2, 3, 4, 5, 6, 7, 8]), GfxServer.EndFrame(1)));
 
@@ -186,13 +188,53 @@ public class GfxChannelTests
         _ = wire;
     }
 
+    // xrdp paints its sign-in window itself (planar, 0x000A) and starts H.264 when the desktop is there, also after a new size
     [Fact]
-    public void Painting_into_the_surface_ends_the_pipeline()
+    public void What_the_server_paints_before_its_first_h264_picture_is_let_pass_and_remembered()
     {
-        foreach (ushort command in new ushort[] { 0x0004, 0x0005, 0x0007, 0x0002 })
+        var (channel, wire, frames, unusable, _) = Opened();
+        Feed(channel, GfxServer.Start());
+        Assert.Null(channel.Painting);
+        wire.Take();
+
+        Feed(channel, GfxServer.Container(GfxServer.StartFrame(1), GfxServer.Wire(0, 0x000A, [1, 2, 3, 4, 5, 6, 7, 8]), GfxServer.EndFrame(1)));
+        Feed(channel, GfxServer.Container(GfxServer.Pdu(0x0004, new byte[16])));
+
+        Assert.Empty(unusable);
+        Assert.Empty(frames);
+        Assert.Single(wire.Take());                                // the frame is answered, so the server goes on
+        Assert.Contains("0x000A", channel.Painting!.Value.How);
+
+        Feed(channel, GfxServer.AvcFrame(2, GfxServer.KeyBitstream));
+        Assert.Single(frames);
+        Assert.Null(channel.Painting);
+
+        // a new size: the server paints again until its next picture
+        Feed(channel, GfxServer.Start());
+        Feed(channel, GfxServer.Container(GfxServer.StartFrame(3), GfxServer.Wire(0, 0x000A, [1, 2, 3, 4, 5, 6, 7, 8]), GfxServer.EndFrame(3)));
+        Assert.Empty(unusable);
+        Assert.NotNull(channel.Painting);
+    }
+
+    [Fact]
+    public void A_desktop_in_RemoteFX_ends_the_pipeline_at_once()
+    {
+        var (channel, _, _, unusable, _) = Opened();
+        Feed(channel, GfxServer.Start());
+
+        Feed(channel, GfxServer.Container(GfxServer.Pdu(0x0002, new byte[16])));
+
+        Assert.Contains("RemoteFX", Assert.Single(unusable));
+    }
+
+    [Fact]
+    public void Painting_into_the_surface_in_the_middle_of_the_stream_ends_the_pipeline()
+    {
+        foreach (ushort command in new ushort[] { 0x0004, 0x0005, 0x0007 })
         {
             var (channel, _, _, unusable, _) = Opened();
             Feed(channel, GfxServer.Start());
+            Feed(channel, GfxServer.AvcFrame(9, GfxServer.KeyBitstream));
 
             Feed(channel, GfxServer.Container(GfxServer.Pdu(command, new byte[16])));
 

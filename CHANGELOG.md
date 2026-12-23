@@ -9,6 +9,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Changed: all keys go to the computer as soon as its session is in front, also reload, search, print, F-keys and "back" (keyboard and mouse buttons 4 and 5). Opened as an installed app also Ctrl+W, Ctrl+T, Ctrl+N and Ctrl+Tab; in full screen also Esc, Alt+Tab and the Windows key. Ctrl+Alt+Shift gives the keys back to the browser until you click into the session, and so does the right Ctrl if you choose it (Keys menu); in full screen the bar at the top edge has them for as long as the mouse is on it.
 - Changed: the browser's back button no longer leaves an open session by accident, and in a tab Ctrl+W asks before it closes one.
 - Fixed: a letter stayed pressed on the computer when Ctrl was let go before it, and a mouse button when it was let go beside the picture.
+- Fixed: the microphone works in the tabs. The page around the session forbade it, so the browser refused it in every session opened from the list. While it is on, the bar says so with a button that ends it; after a short break of the line it goes on by itself, and it ends when nobody has seen the page for ten minutes. A refusal says in one line where to allow it.
+- Fixed: on a phone the sign of the microphone no longer pushes the menu off the screen.
+- Improved: the sound of a computer no longer crackles every now and then and keeps its pitch; your voice reaches the computer without a hiss.
+- Fixed: the setting "Pass the picture through" works with a Linux desktop (xrdp with H.264, on Debian 13 from the backports): before, Remote gave up at the first picture of the sign-in window and used its own encoder without saying so. It stays on when a session is taken back after a break.
+- Improved: with a graphics card in the server a small change on the screen costs the browser half as many pictures.
 - Fixed: copy and paste between this device and the computer: the newest copy wins on both sides, what you copied elsewhere is never written over by an older copy of the computer, and text arrives although you change the window right after Ctrl+C.
 - Added: folders can be pasted with Ctrl+V, not only dropped.
 - Added: a small helper for Linux desktops (`tools/linux-desktop`), so pictures can be copied and pasted in both directions there.

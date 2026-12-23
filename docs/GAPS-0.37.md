@@ -5,7 +5,7 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | # | Where | What the old one does and Remote does not | State |
 |---|---|---|---|
 | 1 | both | Sound is on after connecting, also after a broken line, unless switched off (`app.js` startAudio) | seen |
-| 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | built (stopgap for the session pages; the option is asked of the base) |
+| 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | seen (23 Dec: a tone and a speech-like signal from the browser recorded on an xrdp desktop; base has the option now). In a JulOS window it needs JulOS: `allow="microphone"` on the frame and Remote's address in the `Permissions-Policy` of the page around it (`microphone=(self "https://remote.example.com")`; `(self)` alone is not enough) |
 | 3 | PC | Ctrl+V only presses the key when the machine holds the newer copy; formatting, files and pictures copied there survive (`paste-rules.js` vmHolds) | seen |
 | 4 | PC | Ctrl+V waits until the machine took the new clipboard, else the text before is pasted (PasteGate) | seen |
 | 5 | PC | Cells of Excel and Word are pasted as text, files are sent and then pasted (classifyPaste) | built |
@@ -30,3 +30,4 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | built |
 | 25 | both | A terminal can be shared with an AI | open, later |
 | 26 | both | The layout of the browser's keys follows the connection (today always German) | built |
+| 27 | PC | The fast engine: the server's own H.264 passed on | seen with xrdp 0.10.7 of the Debian backports (`RDPGFX.md`); the xrdp of Debian 13 itself has none |
