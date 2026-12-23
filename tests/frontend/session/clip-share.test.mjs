@@ -8,6 +8,8 @@ const ann = '0b9e7c2a-1111-4222-8333-444455556666', ben = '0b9e7c2a-1111-4222-83
 const from = { conn: 'c1', name: 'x', kind: 'rdp' };
 const text = (t) => ({ kind: 'text', text: t, from });
 const wait = () => new Promise((r) => setTimeout(r, 30));
+/** Waits for what must come (a loaded machine is slow); `wait` is only for what must NOT come. */
+const until = async (f) => { const end = Date.now() + 5000; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 5)); };
 
 let channels = [];
 class Fake {
@@ -27,14 +29,14 @@ test('pages of one person share one history, a new page asks for it', async () =
   fresh();
   const a = page();
   await a.history.add(text('one')); await a.history.add({ kind: 'image', blob: new Blob(['abc'], { type: 'image/png' }), from });
-  const b = page(); await wait();
+  const b = page(); await until(() => b.history.list().length === 2);
   assert.deepEqual(b.history.list().map((e) => e.kind), ['image', 'text']);
   assert.equal(await b.history.list()[0].blob.text(), 'abc');
-  await b.history.add(text('two')); await wait();
+  await b.history.add(text('two')); await until(() => a.history.list().length === 3);
   assert.deepEqual(a.texts(), ['two', undefined, 'one']);
-  b.history.remove(a.history.list()[2].id); await wait();
+  b.history.remove(a.history.list()[2].id); await until(() => a.history.list().length === 2);
   assert.deepEqual(a.texts(), ['two', undefined]);
-  a.history.clear(); await wait();
+  a.history.clear(); await until(() => b.history.list().length === 0);
   assert.deepEqual(b.history.list(), []);
 });
 

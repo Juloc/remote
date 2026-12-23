@@ -31,3 +31,13 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** after a short break of the line (another app in front on the phone) the page said "connection lost" and asked for the sign-in again, although the server kept the session for 5 minutes; released so in 0.3.0.
 - **Why:** when the session page was moved, the call that marks a session as really there (`resume.confirm()`) was left behind; the logic had its tests, the page that uses it had none, and nobody broke the line of a picture session by hand.
 - **What prevents it now:** `resume-wiring.test.mjs` checks the calls in the page; a move of a page is looked at with a broken line too (end the socket, wait, look), not only with a good one.
+
+## 2026-12-23: a side-by-side look at yesterday's build
+- **What happened:** the "new" version looked at beside JulOS 0.37 was the build of the night before; a question that no longer exists gave it away.
+- **Why:** `devq dotnet build` may run on the other computer (its remote lane), so the local `bin/` stayed old while the build said "0 errors".
+- **What prevents it now:** a build that is to be run here goes through a script (`devq bash build.sh`), which stays local; the time of the DLL is printed before the look.
+
+## 2026-12-23: a merge with a conflict, committed by a script
+- **What happened:** the marks of a conflict in `CHANGELOG.md` were committed and pushed (the code was not affected; put right in the next commit).
+- **Why:** `git merge ... | tail` hid the exit code and the next lines of the script did `git add -A; git commit`.
+- **What prevents it now:** a merge stands alone in its command, and `git diff --check` / `git ls-files -u` is looked at before the next commit.
