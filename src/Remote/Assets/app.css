@@ -250,12 +250,6 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2.only-picture.peek-top > .rs-top, .rs2.only-picture > .rs-top:has(.rs-msgline > span), .rs2.only-picture > .rs-top:focus-within, .rs2.only-picture.peek-bottom > .rs-bot { translate: none; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot { transition: none; } }
 .rs2 .rinfo { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
-.rs2 .rbars { display: flex; gap: 6px; transition: opacity var(--dur, .2s); }
-.rs2 .rbars.stale { opacity: 0.45; }
-.rs2 .ld { position: relative; width: 58px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--track); flex: none; }
-.rs2 .ld i { position: absolute; inset: 0 auto 0 0; width: var(--v); background: color-mix(in oklab, var(--c) 55%, var(--surface)); }
-.rs2 .ld b { position: relative; z-index: 1; display: block; line-height: 16px; text-align: center; font: 600 10px/16px var(--font); font-variant-numeric: tabular-nums; color: var(--text); letter-spacing: -0.02em; white-space: nowrap; }
-.rs2 .ld.ok { --c: var(--ok); } .rs2 .ld.warn { --c: var(--warn); } .rs2 .ld.danger { --c: var(--danger); }
 .rs2 .rs-msgline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); display: flex; align-items: center; justify-content: center; gap: 8px; }
 .rs2 .rs-msgline span { padding: 3px 10px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 /* computer: the taskbar below the picture, 48 px; the bar above it is the base's SessionBar */

@@ -134,12 +134,6 @@ css	src/Remote/Assets/app.css	.rs2 .cnt
 css	src/Remote/Assets/app.css	.rs2 .keysfor
 css	src/Remote/Assets/app.css	.rs2 .keysfor[hidden]
 css	src/Remote/Assets/app.css	.rs2 .keysrow .btn.keyspage
-css	src/Remote/Assets/app.css	.rs2 .ld
-css	src/Remote/Assets/app.css	.rs2 .ld b
-css	src/Remote/Assets/app.css	.rs2 .ld i
-css	src/Remote/Assets/app.css	.rs2 .ld.danger
-css	src/Remote/Assets/app.css	.rs2 .ld.ok
-css	src/Remote/Assets/app.css	.rs2 .ld.warn
 css	src/Remote/Assets/app.css	.rs2 .ltr
 css	src/Remote/Assets/app.css	.rs2 .menu .menu-item
 css	src/Remote/Assets/app.css	.rs2 .menu .menu-item
@@ -150,8 +144,6 @@ css	src/Remote/Assets/app.css	.rs2 .menu-wrap
 css	src/Remote/Assets/app.css	.rs2 .menu-wrap > .menu
 css	src/Remote/Assets/app.css	.rs2 .menu-wrap.up > .menu
 css	src/Remote/Assets/app.css	.rs2 .pcbot
-css	src/Remote/Assets/app.css	.rs2 .rbars
-css	src/Remote/Assets/app.css	.rs2 .rbars.stale
 css	src/Remote/Assets/app.css	.rs2 .rinfo
 css	src/Remote/Assets/app.css	.rs2 .rs-bot
 css	src/Remote/Assets/app.css	.rs2 .rs-btn

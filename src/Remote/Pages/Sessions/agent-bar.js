@@ -23,7 +23,7 @@ export function createAgentBar(o) {
     let body = null; try { body = r.data.body ? JSON.parse(r.data.body) : null; } catch { /* no body */ }
     return { available: !!r.data.available, body };
   };
-  const wb = new WindowBar({ call: agent, connected: o.connected, visible: () => !document.hidden, onChange: (st) => { changed(st); sysSync(st); if (st.available) know(st); } });
+  const wb = new WindowBar({ call: agent, connected: o.connected, visible: () => !document.hidden, onChange: (st) => { changed(st); if (st.available) know(st); } });
   const changed = (st) => { render(st); if (o.onState) o.onState(st); };
   const pins = createBarPins({ request: door, connection: spec.id, onChange: () => { if (wb.state.available) changed(wb.state); } });
   /** The pins, and the program list (names and icons, also of a pinned program that does not run): read once the agent answers; a failed read is tried again half a minute later. */
@@ -34,8 +34,8 @@ export function createAgentBar(o) {
     pins.load();
     if (!st.apps) wb.loadApps().then(() => { if (wb.state.apps && wb.state.available) changed(wb.state); });
   };
-  const sys = new SysPoll({ call: agent, connected: o.connected, visible: () => !document.hidden, onData: (loads) => info.setLoad(loads) });
-  const sysSync = (st) => { if (st.available) sys.start(); else sys.stop(); };
+  // the load is asked by itself: a server has an agent without windows, or none and an open terminal
+  const sys = new SysPoll({ call: async () => { const r = await door('POST', '/api/remote/load', { connection: spec.id }); return r.ok ? r.data : null; }, connected: o.connected, visible: () => !document.hidden, onData: (load) => { info.setLoad(load); o.ui().paintLoad?.(); } });
   const winCall = async (op, extra) => { await agent(op, extra); setTimeout(() => wb.poll(), 400); };
   const winCalls = async (op, windows) => { await Promise.all(windows.map((w) => agent(op, { id: String(w.id) }))); setTimeout(() => wb.poll(), 400); };
   /** The programs for a list of the bars; the bar draws it right after this answers, so the search field of a long one is added a moment later. */
@@ -78,7 +78,7 @@ export function createAgentBar(o) {
     wb, sys, taskbar,
     /** The bands were built again (other layout): draws what the window bar knows into the new ones. */
     redraw() { render(wb.state); },
-    start() { if (spec.machine) wb.start(); },
+    start() { sys.start(); if (spec.machine) wb.start(); },
     stop() { wb.stop(); sys.stop(); o.ui().renderWindows([], { available: false }); },
   };
 }

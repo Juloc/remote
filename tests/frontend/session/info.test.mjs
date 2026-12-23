@@ -1,20 +1,20 @@
 // The info of the session bands (no browser): node --test tests/frontend
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPercents, barLevel, isStale, connLevel, connText } from '../../../src/Remote/Pages/Sessions/info.js';
+import { loadOf, barLevel, isStale, connLevel, connText } from '../../../src/Remote/Pages/Sessions/info.js';
 import { stepK, clampK, K_MIN, K_MAX } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 
-test('load percentages from a sysinfo body: whole numbers, capped, wrong values dropped', () => {
-  assert.deepEqual(loadPercents({ cpu: 23.4, ram: 61, disk: 81 }), { cpu: 23, ram: 61, disk: 81 });
-  assert.deepEqual(loadPercents({ cpu: 250, ram: -3, disk: 'x' }), { cpu: 100, ram: 0, disk: null });
-  assert.deepEqual(loadPercents({ hostname: 'x' }), { cpu: null, ram: null, disk: null });
-  assert.deepEqual(loadPercents(null), { cpu: null, ram: null, disk: null });
+test('the load from the answer: wrong values dropped, nothing known is null', () => {
+  const gb = 1024 ** 3;
+  assert.deepEqual(loadOf({ available: true, cpu: 23.4, cores: 4, ram: { used: 1, total: 4, percent: 25 }, disks: [{ name: '/', used: gb, total: 2 * gb, percent: 50 }, { name: '/x', used: 1, total: 0, percent: 1 }, 'x'] }),
+    { cpu: 23, cores: 4, cpuMean: false, ram: { name: '', used: 1, total: 4, percent: 25 }, disks: [{ name: '/', used: gb, total: 2 * gb, percent: 50 }] });
+  assert.equal(loadOf({ available: true, cpu: 'x' }), null); assert.equal(loadOf({ available: false, cpu: 5 }), null); assert.equal(loadOf(null), null);
 });
 test('bar levels: ok below 75, warn from 75, danger from 90', () => {
   assert.deepEqual([0, 74, 75, 89, 90, 100].map(barLevel), ['ok', 'ok', 'warn', 'warn', 'danger', 'danger']);
 });
-test('a reading older than 10 s is stale', () => {
-  assert.equal(isStale(20_000, 10_001), false); assert.equal(isStale(20_001, 10_000), true); assert.equal(isStale(5, 0), true);
+test('a reading older than three asks is stale', () => {
+  assert.equal(isStale(26_000, 10_000), false); assert.equal(isStale(26_001, 10_000), true); assert.equal(isStale(5, 0), true);
 });
 test('the dot: bad when not connected or reconnecting, warn when slow or recently reconnected', () => {
   const now = 1_000_000;

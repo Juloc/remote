@@ -28,6 +28,14 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     private readonly Func<ISshSession> _factory = factory ?? (() => new SshNetSession());
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ISshSession, (Guid Owner, Guid Connection)> _live = new();
+
+    /// <summary>An open terminal of the person to this connection, for a short command beside its shell (the load of the machine); null when none is open.</summary>
+    public ISshSession? LiveOf(Guid owner, Guid connection) => connection == Guid.Empty ? null : _live.FirstOrDefault(p => p.Value == (owner, connection)).Key;
+
+    /// <summary>Whether the person has any terminal open.</summary>
+    public bool HasLive(Guid owner) => _live.Any(p => p.Value.Owner == owner);
+
     public async Task RunAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Func<CancellationToken, Task<bool>>? uploadAllowed = null, Action<TransferRecord>? transferLog = null)
     {
         if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false))
@@ -98,6 +106,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             await ws.SendAsync(SshProtocol.Ready(decision switch { HostKeyDecision.FirstUse => "new", HostKeyDecision.AcceptedChange => "changed-accepted", _ => "known" }, key.Fingerprint, plan),
                 WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
             log.LogInformation("SSH-Verbindung offen");
+            _live[session] = (target.Owner, target.ConnectionId);
             var flow = new Flow();
             // Ein Schreiber je Sitzung: Tasten kommen nacheinander an, nie ineinander
             var writeLock = new SemaphoreSlim(1, 1);           // nicht entsorgt: ein spaeter Schreibaufruf soll nicht an einer entsorgten Sperre scheitern
@@ -154,6 +163,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
         finally
         {
+            _live.TryRemove(session, out _);
             files?.Abort();                  // an upload that runs ends with the relay: its SFTP write must not wait for chunks that never come
             log.LogInformation("SSH-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - started) / 1000, lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
         }

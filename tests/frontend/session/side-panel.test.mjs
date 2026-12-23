@@ -120,7 +120,7 @@ test('the desk may press the words of the bar; the clipboard and, in a terminal,
     const panel = createSidePanel({ root, frame, phone: () => false, onLeave: () => {}, storage: store() });
     for (const id of ['clip', 'files']) panel.add(id, { title: id });
     const rows = { combos: () => [], sticky: { any: () => false, get: () => 'off' }, rows: [], o: {} };
-    const ui = buildComputerBars(frame, { t: (k) => k, kind, machine: false, name: 'A', info: { sample: () => ({ ms: 4, fps: 0, kbps: 0, level: 'ok' }) }, rows, panel, sound: {}, taskbar: {}, transfer: () => [] });
+    const ui = buildComputerBars(frame, { t: (k) => k, kind, machine: false, name: 'A', info: { sample: () => ({ ms: 4, fps: 0, kbps: 0, level: 'ok' }), load: () => ({ load: null, old: false }) }, rows, panel, sound: {}, taskbar: {}, transfer: () => [] });
     return { ui, panel };
   };
   const shell = build('ssh', new Fake('div'));

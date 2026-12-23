@@ -137,6 +137,7 @@ export function barTools(a) {
   return [
     { id: 'session', pill: true, ...(a.rich && a.mark ? { mark: a.mark } : { dot: state }), text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
     ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, ...known(icon[m.id]), text: t(m.text), label: t(m.text), ...more[m.id] })),
+    ...(a.rich && live.load ? [{ id: 'load', end: true, text: cut(live.load), label: cut(live.loadTitle), ...(live.loadTone ? { tone: live.loadTone } : {}) }] : []),
     ...(a.rich && live.numbers ? [{ id: 'numbers', end: true, text: cut(live.numbers), label: t('rs.js.sm.numbers'), ...(live.tone ? { tone: live.tone } : {}) }] : []),
   ];
 }

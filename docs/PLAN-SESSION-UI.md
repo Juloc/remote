@@ -24,7 +24,7 @@ The page is three bands: **top band, picture, bottom band**. The picture (`.rs-s
 ## Info (phone and computer)
 
 - **Connection:** a dot (ok / warn: reaction over 300 ms or reconnected in the last 5 minutes / bad: not connected or reconnecting) and `60 fps · 35 ms · 2.1 MB/s` from the client's stats, every second.
-- **Machine load (needs the agent):** three bars CPU, RAM, Disk, each 58 x 16 px, radius 4, the label and number INSIDE the bar (`CPU 23 %`, 10-11 px, tabular figures, readable on the fill and the track); fill ok below 75, warn from 75, danger from 90; dimmed when older than 10 s. CPU = load[0] / cpuCount (max 100), RAM = (total - available) / total, Disk = "/" or the fullest.
+- **Machine load (replaced by docs/DECISIONS.md 54; before: needs the agent):** three bars CPU, RAM, Disk, each 58 x 16 px, radius 4, the label and number INSIDE the bar (`CPU 23 %`, 10-11 px, tabular figures, readable on the fill and the track); fill ok below 75, warn from 75, danger from 90; dimmed when older than 10 s. CPU = load[0] / cpuCount (max 100), RAM = (total - available) / total, Disk = "/" or the fullest.
 - **Server:** a new op `sysinfo` in `AgentPaths` (GET `/v1/host/sysinfo`); `AgentDoor` reduces the answer to `{cpu, ram, disk}` percentages on the server, so addresses, network and names never reach the browser. Poll every 3 s while the page is visible and connected, pause 30 s after an error, nothing without an agent.
 - Without an agent only the connection part shows.
 

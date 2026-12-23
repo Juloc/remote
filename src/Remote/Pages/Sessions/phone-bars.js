@@ -16,6 +16,8 @@ import { DEFAULT_ROWS } from './key-rows.js';
 import { keepFromStage } from './session-frame.js';
 import { appChoices } from './remote-apps.js';
 import { sideways } from './phone-land.js';
+import { fmtNumber } from './i18n.js';
+import { loadShort, loadTitle, columns, rowsNode } from './load-view.js';
 
 const LAST = 'rs.ph.part', NUMBERS = 'rs.numbers';
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -39,10 +41,12 @@ export function buildPhoneBars(frame, a) {
 
   /* ---------- the row ---------- */
   const mark = serverMark({ key: ph.mark.key, name: a.name, sign: ph.mark.sign, colour: ph.mark.colour, label: ph.mark.label, small: true }, root);
+  const loadWords = { t, num: fmtNumber };
   const bar = createRow({
     t, rows, terminal, mark,
     has: (action) => !!rows.o.actions[action], touchMode: () => (ph.touch ? ph.touch.mode() : 'pad'), land: () => root.classList.contains('ph-land'),
     onMark: () => (state.part === 'machines' ? shut() : machines()),
+    onLoad: () => (state.part === 'net' ? shut() : open('net')),
     onMore: () => (state.part && state.part !== 'machines' ? shut() : open(state.last)),
     onKeyboard: () => ph.keyboard.toggle(), onAdd: () => { open('keys'); state.choose = true; draw(); },
     onEdit: (on) => { if (!on && state.choose) shut(); }, onUsed: () => ph.used?.(),
@@ -108,7 +112,8 @@ export function buildPhoneBars(frame, a) {
       if (state.part === 'term') box.prepend(...tabChips());
       if (state.part === 'keys') box.append(...fitSection());
     }
-    if (state.part === 'net' && !state.page && a.info.bars) box.querySelector('.mnum')?.after(a.info.bars);
+    const known = state.part === 'net' && !state.page ? a.info.load().load : null;
+    if (known) box.querySelector('.mnum')?.after(rowsNode(known, loadWords));
     body.replaceChildren(box);
     sheet.hidden = false; drawStrip(); bar.open(state.part);
     dock(); body.scrollTop = at;
@@ -357,8 +362,17 @@ export function buildPhoneBars(frame, a) {
     net.className = 'pnet ' + (level === 'bad' ? 'red' : level === 'warn' ? 'amb' : '');
     net.textContent = ph.line(ms, fps, kbps); net.hidden = !net.textContent;
   }
+  /* the load of the machine: the columns in the row, and the open sheet's rows go on */
+  let loadSig = '';
+  function paintLoad() {
+    const { load, old } = a.info.load(), short = loadShort(load, t), title = loadTitle(load, loadWords), sig = title + old;
+    if (sig === loadSig) return;
+    loadSig = sig; bar.load(short.length ? columns(short) : null, title, old); bar.fit();
+    const open = body.querySelector('.ldl');
+    if (open) { if (load) open.replaceWith(rowsNode(load, loadWords)); else open.remove(); }
+  }
   const tick = setInterval(() => {
-    paintNumbers();
+    paintNumbers(); paintLoad();
     if (state.part === 'net' && !state.page) { const old = body.querySelector('[data-live]'); if (old) { const fresh = drawMenu({ t, terminal, entries: entries('net').filter((e) => e.type === 'numbers'), p: provider, done: shut, again: draw, page() {} })[0]; old.replaceWith(fresh); } }
   }, 1000);
   paintNumbers();
@@ -392,6 +406,7 @@ export function buildPhoneBars(frame, a) {
     renderWindows(groups, st) { state.groups = st && st.available ? groups : []; if (state.part && state.page === null) draw(); },
     setMicLive(on) { bar.mic(on); if (state.part) drawStrip(); },
     paintInfo() { if (state.part) draw(); },
+    paintLoad,
     toggleMenu: () => (state.part ? shut() : open(state.last)),
     closeSheets: shut, only() {},
     bandChanged: () => frame.syncBand(),

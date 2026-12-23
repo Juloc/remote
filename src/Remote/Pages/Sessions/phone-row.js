@@ -26,6 +26,8 @@ export function createRow(a) {
   };
   const who = button('pwho', null, t('rs.js.ph.machines'), () => { if (!edit) a.onMark(); });
   who.append(a.mark);
+  // how busy the machine is: three small columns beside its mark, so nothing covers the picture or the terminal; a tap shows the sizes
+  const load = button('pld', null, '', () => { if (!edit) a.onLoad(); }); load.hidden = true;
   const keys = el('div', 'psc'); keys.setAttribute('role', 'toolbar'); keys.setAttribute('aria-label', t('rs.js.keys'));
   const more = button('i a-more', 'more', t('rs.js.menu'), () => a.onMore());
   const kbb = button('i a-kb', 'kb', t('rs.js.device_keyboard'), () => a.onKeyboard());
@@ -33,7 +35,7 @@ export function createRow(a) {
   done.addEventListener('pointerdown', (e) => e.preventDefault());
   done.addEventListener('click', () => stopEdit());
   const right = el('div', 'pright'); right.append(more, kbb, done);
-  node.append(who, keys, right);
+  node.append(who, load, keys, right);
 
   let edit = false, pressed = 0, from = null, drag = null, scrolling = 0;
 
@@ -162,6 +164,8 @@ export function createRow(a) {
   keys.addEventListener('contextmenu', (e) => e.preventDefault());
 
   return {
+    /** The columns of the machine's load and what they say; no columns: the place is gone. */
+    load(columns, title, old) { load.hidden = !columns; load.title = title; load.setAttribute('aria-label', title); load.classList.toggle('is-old', old); if (columns) load.replaceChildren(columns); },
     node, keys, draw, fit, startEdit, stopEdit, store, items,
     editing: () => edit,
     /** A key in or out, from the choice. */

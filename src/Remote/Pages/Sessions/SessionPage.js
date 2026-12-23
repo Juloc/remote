@@ -348,7 +348,6 @@ function RemoteSession(rootEl) {
     sample.reaction = sample.reaction ?? (c && c.connected ? c.rtt : null);          // what a key or a click took, else the way there and back
     last = { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps, level };
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }), { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps });
-    info.tick(now);
   }
   setInterval(() => { grab.refresh(); if (host) host.line(window, !everConnected || !reconnecting && !lostForGood); if (!unseen()) updateInfo(); }, 1000); updateInfo();
 

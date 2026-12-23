@@ -17,7 +17,6 @@ public sealed class AgentDoorTests
     [InlineData("health", null, "GET", "/v1/health")]
     [InlineData("windows", null, "GET", "/v1/windows")]
     [InlineData("apps", null, "GET", "/v1/apps")]
-    [InlineData("sysinfo", null, "GET", "/v1/host/sysinfo")]
     [InlineData("activate", "42", "POST", "/v1/windows/42/activate")]
     [InlineData("minimize", "7", "POST", "/v1/windows/7/minimize")]
     [InlineData("close", "999999999999", "POST", "/v1/windows/999999999999/close")]
@@ -37,7 +36,7 @@ public sealed class AgentDoorTests
     }
 
     [Theory]
-    [InlineData("shutdown")] [InlineData("v1/health")] [InlineData("/v1/host/sysinfo")] [InlineData("")] [InlineData(null)]
+    [InlineData("shutdown")] [InlineData("sysinfo")] [InlineData("v1/health")] [InlineData("/v1/host/sysinfo")] [InlineData("")] [InlineData(null)]
     public void An_operation_off_the_list_is_refused(string? op) => Assert.NotNull(Body(op!).Check());
 
     [Fact]
@@ -140,26 +139,41 @@ public sealed class AgentDoorTests
     }
 
     [Fact]
-    public async Task Sysinfo_reaches_the_page_as_three_percentages_and_nothing_else()
+    public async Task The_load_of_the_agent_comes_with_its_sizes_and_nothing_else()
     {
         var (door, fake) = Make();
         fake.AgentAnswers = _ => new DoorResult<AgentReply>(new AgentReply(200, JsonNode.Parse("""
-            {"hostname":"secret-box","addresses":[{"ip":"192.0.2.9"}],"network":{"eth0":1},"load":[2.0,1,1],"cpuCount":4,
-             "memory":{"totalBytes":1000,"availableBytes":250},"disks":[{"mount":"/data","percent":95.0},{"mount":"/","percent":41.4}]}
+            {"hostname":"secret-box","addresses":[{"ip":"192.0.2.9"}],"network":{"eth0":1},"load":[2.0,1,1],"cpuCount":4,"memory":{"totalBytes":1000,"availableBytes":250},
+             "disks":[{"mount":"/data","totalBytes":2000,"usedBytes":1900,"percent":95.0},{"mount":"/","totalBytes":1000,"usedBytes":400,"percent":41.4},{"mount":"/broken"}]}
             """)));
-        var r = await door.CallAsync(FakeDoors.Access, Host, Body("sysinfo"), default);
-        Assert.True(r.Value!.Available);
-        Assert.Equal("""{"cpu":50,"ram":75,"disk":41}""", r.Value.Body);
-        Assert.Equal("/v1/host/sysinfo", fake.AgentCalls[0].Request.Path); Assert.Equal("GET", fake.AgentCalls[0].Request.Method);
-        Assert.DoesNotContain("secret", r.Value.Body); Assert.DoesNotContain("192.0.2", r.Value.Body);
+        var load = (await door.LoadAsync(FakeDoors.Access, Host, default)).Value;
+        Assert.Equal((true, 50, 4, true), (load.Available, load.Cpu, load.Cores, load.CpuMean));
+        Assert.Equal(new LoadSize("", 750, 1000, 75), load.Ram);
+        Assert.Equal([new LoadSize("/", 400, 1000, 41), new LoadSize("/data", 1900, 2000, 95)], load.Disks);
+        Assert.Equal(("GET", "/v1/host/sysinfo"), (fake.AgentCalls[0].Request.Method, fake.AgentCalls[0].Request.Path));
+        Assert.DoesNotContain("secret", System.Text.Json.JsonSerializer.Serialize(load));
     }
 
     [Fact]
-    public void Sysinfo_caps_cpu_takes_the_fullest_disk_without_root_and_skips_what_is_missing()
+    public async Task Without_an_agent_or_with_one_that_cannot_tell_there_is_no_load()
     {
-        var o = SysInfo.Reduce(JsonNode.Parse("""{"load":[9],"cpuCount":2,"disks":[{"mount":"/a","percent":10},{"mount":"/b","percent":60}]}"""));
-        Assert.Equal("""{"cpu":100,"disk":60}""", o.ToJsonString());
-        Assert.Equal("{}", SysInfo.Reduce(JsonNode.Parse("""{"hostname":"x"}""")).ToJsonString());
-        Assert.Equal("{}", SysInfo.Reduce(null).ToJsonString());
+        var (door, fake) = Make();
+        Assert.False((await door.LoadAsync(FakeDoors.Access, null, default)).Value.Available);
+        fake.AgentAnswers = _ => DoorResult<AgentReply>.Fail(DoorFailure.NoAgent);
+        Assert.False((await door.LoadAsync(FakeDoors.Access, Host, default)).Value.Available);
+        fake.AgentAnswers = _ => new DoorResult<AgentReply>(new AgentReply(404, null));
+        Assert.False((await door.LoadAsync(FakeDoors.Access, Host, default)).Value.Available);
+        fake.AgentAnswers = _ => DoorResult<AgentReply>.Fail(DoorFailure.Busy);
+        Assert.False((await door.LoadAsync(FakeDoors.Access, Host, default)).Ok);
+    }
+
+    [Fact]
+    public void What_the_agent_does_not_say_is_left_out_and_never_made_up()
+    {
+        var load = SysInfo.Read(JsonNode.Parse("""{"load":[9],"cpuCount":2}"""));
+        Assert.Equal((100, null, 0), (load.Cpu, load.Ram, load.Disks!.Count));
+        Assert.Same(MachineLoad.None, SysInfo.Read(JsonNode.Parse("""{"hostname":"x","cpuCount":4,"memory":{"totalBytes":0}}""")));
+        Assert.Same(MachineLoad.None, SysInfo.Read(null));
+        Assert.Same(MachineLoad.None, SysInfo.Read(JsonNode.Parse("""{"load":"x","cpuCount":"4","memory":[],"disks":{}}""")));
     }
 }

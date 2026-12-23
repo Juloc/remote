@@ -105,6 +105,7 @@ public static class RemoteHost
         services.AddSingleton<TransferAudit>();
         services.AddSingleton<SessionPlanner>();
         services.AddSingleton<AgentDoor>();
+        services.AddSingleton<LoadReader>();
         services.TryAddSingleton<ISftpConnector, SshNetSftpConnector>();     // a test puts computers in memory before
         services.AddSingleton<SftpFiles>();
         services.AddSingleton<CopyJobs>();

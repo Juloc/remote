@@ -1,18 +1,20 @@
 /* =====================================================================
- * The info of the session bands, without a DOM (tests/frontend/session/info.test.mjs): the three load percentages from the answer of the sysinfo door, the levels of a bar, the level of the connection dot and
- * the text of the connection. docs/PLAN-SESSION-UI.md, "Info". The server already cut the agent's answer down to { cpu, ram, disk } (AgentDoor, SysInfo): what is not a number from 0 to 100 is dropped here too.
+ * The info of the session bands, without a DOM (tests/frontend/session/info.test.mjs): the load of the machine from the answer of the server, the levels of a bar, the level of the connection dot and
+ * the text of the connection. docs/PLAN-SESSION-UI.md, "Info". The server already cut the source down (MachineLoad); what is not a number is dropped here too.
  * ===================================================================== */
-export const WARN_AT = 75, DANGER_AT = 90, STALE_MS = 10_000, SYS_POLL_MS = 3000, SYS_PAUSE_MS = 30_000, SLOW_MS = 300, RECENT_MS = 5 * 60_000;
+export const WARN_AT = 75, DANGER_AT = 90, STALE_MS = 16_000, SYS_POLL_MS = 5000, SYS_PAUSE_MS = 30_000, SLOW_MS = 300, RECENT_MS = 5 * 60_000;
 
-/** { cpu, ram, disk } as whole percents (a missing or wrong number is null). */
-export function loadPercents(body) {
-  const one = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : null);
-  const b = body && typeof body === 'object' ? body : {};
-  return { cpu: one(b.cpu), ram: one(b.ram), disk: one(b.disk) };
+/** The answer of /api/remote/load as { cpu, cores, cpuMean, ram, disks }, sizes in bytes; a missing or wrong number is null and a wrong disk is left out. null: nothing is known. */
+export function loadOf(body) {
+  if (!body || typeof body !== 'object' || body.available !== true) return null;
+  const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : null);
+  const size = (x) => (x && typeof x === 'object' && Number.isFinite(x.used) && Number.isFinite(x.total) && x.total > 0 && x.used >= 0 && pct(x.percent) !== null ? { name: typeof x.name === 'string' ? x.name : '', used: x.used, total: x.total, percent: pct(x.percent) } : null);
+  const load = { cpu: pct(body.cpu), cores: Number.isInteger(body.cores) && body.cores > 0 ? body.cores : null, cpuMean: body.cpuMean === true, ram: size(body.ram), disks: (Array.isArray(body.disks) ? body.disks : []).map(size).filter(Boolean) };
+  return load.cpu === null && !load.ram && !load.disks.length ? null : load;
 }
 /** ok below 75, warn from 75, danger from 90. */
 export const barLevel = (v) => (v >= DANGER_AT ? 'danger' : v >= WARN_AT ? 'warn' : 'ok');
-/** A reading older than 10 s is dimmed. */
+/** A reading older than three asks is dimmed. */
 export const isStale = (now, at) => !(at > 0) || now - at > STALE_MS;
 /** The dot: bad = not connected or reconnecting; warn = reaction over 300 ms or reconnected in the last 5 minutes; else ok. */
 export function connLevel({ connected, reconnecting = false, ms = null, reconnectedAt = 0, now = 0 }) {

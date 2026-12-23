@@ -7,6 +7,7 @@
 import { el, door } from './session-core.js';
 import { sign } from './session-signs.js';
 import { menusOf, linkNumbers } from './session-actions.js';
+import { loadShort, loadTitle, toneOf, columns, rowsNode } from './load-view.js';
 import { createPop, createPopups, menuItem, place } from './pc-pop.js';
 import { createMenu, button, iconButton, row } from './pc-menu.js';
 import { barHandlers } from './bar-handlers.js';
@@ -24,7 +25,7 @@ export const saveNumbers = (storage, v) => { try { storage.setItem(NUMBERS, v); 
  */
 export function fitRow(over, step) {
   const taken = [];
-  for (const s of ['short', 'signs', 'sign', 'cutname']) { if (!over()) break; step(s); taken.push(s); }
+  for (const s of ['short', 'signs', 'lean', 'sign', 'cutname']) { if (!over()) break; step(s); taken.push(s); }
   return taken;
 }
 
@@ -62,9 +63,33 @@ export function buildComputerBars(frame, a) {
     for (const [v, text, ic] of [['numbers', t('rs.js.sm.numbers'), 'activity'], ['signs', t('rs.js.sm.signs'), 'wifi']]) list.append(row(ic, text, () => { setNumbers(v); pop.close(); }, { sw: true, on: mode === v }));
     pop.open({ x: e.clientX, y: e.clientY }, list, { cls: 'mm' });
   });
+  /* how busy the machine is (load-view.js): there only when something is known; a press shows the exact sizes, which go on while they are open */
+  const load = button('xload', '', () => showLoad(load)); load.hidden = true;
+  load.setAttribute('aria-haspopup', 'dialog'); load.setAttribute('aria-expanded', 'false');
+  let loadRows = null, loadSig = '';
+  function showLoad(anchor) {
+    if (openId === 'load' && pop.isOpen()) { pop.close(); return; }
+    const { load: now } = a.info.load();
+    if (!now) return;
+    a.panel.close();
+    loadRows = el('div'); loadRows.append(rowsNode(now, { t, num }));
+    pop.open(anchor, loadRows, { cls: 'mm', closed: () => { load.setAttribute('aria-expanded', 'false'); loadRows = null; if (openId === 'load') openId = ''; } });
+    openId = 'load'; load.setAttribute('aria-expanded', 'true');
+  }
+  function paintLoad() {
+    const { load: now, old } = a.info.load(), short = loadShort(now, t), title = loadTitle(now, { t, num }), sig = JSON.stringify([short, title]);
+    load.classList.toggle('is-old', old);
+    if (sig === loadSig) return;
+    loadSig = sig;
+    const was = load.hidden; load.hidden = !short.length;
+    load.replaceChildren(...short.map((x) => el('span', toneOf(x.percent), `${x.label} ${x.percent} %`)), columns(short));
+    load.title = title; load.setAttribute('aria-label', title);
+    if (loadRows) { if (now) loadRows.replaceChildren(rowsNode(now, { t, num })); else pop.close(); }
+    if (was !== load.hidden) fit();
+  }
   const cross = iconButton('x', t('rs.js.sm.close'), () => a.leave(), 'close');
   const controls = el('div', 'xctl'); controls.append(cross); controls.hidden = !!a.inDesk;
-  frame.top.append(name, words, msgwrap, stat, controls);
+  frame.top.append(name, words, msgwrap, load, stat, controls);
   const cat = 'cat-' + (Number(a.colour) % 10 || 0);
   frame.top.classList.add(cat); root.classList.add(cat, 'cat-line');
 
@@ -137,7 +162,7 @@ export function buildComputerBars(frame, a) {
     } else if (stat.textContent !== text || stat.firstElementChild) stat.textContent = text;
   }
   function paint() {
-    paintNumbers();
+    paintNumbers(); paintLoad();
     buttons.get('keys')?.classList.toggle('held', !!(a.keysTaken?.() || a.rows.sticky.any()));
     const sound = buttons.get('sound');
     if (sound) {
@@ -154,12 +179,13 @@ export function buildComputerBars(frame, a) {
   /** What the desk's title bar shows of it while the row stands there (desk-feed.js barTools). */
   const barState = () => {
     const s = a.info.sample(), bad = s.level === 'bad';
-    return { numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
+    const { load: now, old } = a.info.load();
+    return { load: loadShort(now, t).map((x) => `${x.label} ${x.percent} %`).join(' · '), loadTitle: loadTitle(now, { t, num }).replaceAll('\n', ', '), loadTone: old || !now ? '' : loadShort(now, t).some((x) => toneOf(x.percent) === 'red') ? 'bad' : loadShort(now, t).some((x) => toneOf(x.percent)) ? 'warn' : '', numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
   };
   const over = () => frame.top.scrollWidth > frame.top.clientWidth + 1;
   function fit() {
     if (inTitle) return;
-    cut = 0; frame.top.classList.remove('signs', 'sign', 'cutname', 'tiny');
+    cut = 0; frame.top.classList.remove('signs', 'lean', 'sign', 'cutname', 'tiny');
     paintNumbers();
     frame.top.classList.toggle('tiny', frame.top.clientWidth < 440);
     fitRow(over, (s) => { if (s === 'short') { cut = 1; paintNumbers(); } else frame.top.classList.add(s); });
@@ -179,6 +205,8 @@ export function buildComputerBars(frame, a) {
     /** A menu or a panel of the bar is open (Escape belongs to it, not to the machine). */
     pop: { isOpen: () => anythingOpen(), close: () => pop.close() },
     renderWindows, showMenu: show,
+    /** A new reading of the machine's load. */
+    paintLoad() { paintLoad(); if (inTitle) a.toDesk?.(); },
     barState,
     /** The parts changed (a setting, a new connection): the marks and the open menu follow. */
     refresh() { paint(); menu?.refresh(); },
@@ -195,6 +223,7 @@ export function buildComputerBars(frame, a) {
     openTool(id, x) {
       deskX = Math.max(4, Math.min(Math.round(x), innerWidth - 300));
       if (id === 'session') { switcher({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
+      if (id === 'load') { showLoad({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
       if (id === 'numbers') id = 'net';
       if (!buttons.has(id)) return false;
       show(id);

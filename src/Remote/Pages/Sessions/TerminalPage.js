@@ -238,7 +238,6 @@ function TerminalSession(rootEl) {
     const now = Date.now(), connected = !!view && view.connected, fp = panes.get(layout.tabs[layout.current].focus);
     level = connLevel({ connected, reconnecting: !!fp && fp.reconnecting, ms: connected ? view.rtt : null, reconnectedAt: fp ? fp.reconnectedAt : 0, now });
     info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: phone, terminal: true }), { ms: connected ? view.rtt : null, fps: 0, kbps: 0 });
-    info.tick(now);
   }
   setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
 

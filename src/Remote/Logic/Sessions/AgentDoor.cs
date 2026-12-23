@@ -25,33 +25,31 @@ public static class WindowList
 }
 
 /// <summary>
-/// Cuts the agent's <c>/v1/host/sysinfo</c> answer down to <c>{cpu, ram, disk}</c> whole percentages (0 to 100), so host names, addresses and network data never reach the browser (docs/PLAN-SESSION-UI.md, Info).
-/// cpu = load[0] / cpuCount, ram = (total - available) / total, disk = the "/" disk or else the fullest; a number the answer lacks is left out.
+/// Cuts the agent's <c>/v1/host/sysinfo</c> answer down to a <see cref="MachineLoad"/>, so host names, addresses and network data never reach the browser: the processor is load[0] / cpuCount (the mean of the last minute), the memory
+/// total and available, every disk with its mount, size and percent. What the answer lacks is left out.
 /// </summary>
 public static class SysInfo
 {
-    public static JsonObject Reduce(JsonNode? root)
+    public static MachineLoad Read(JsonNode? root)
     {
-        var o = new JsonObject();
-        if (root is not JsonObject r) return o;
-        if (r["load"] is JsonArray { Count: > 0 } load && Num(load[0]) is { } l && Num(r["cpuCount"]) is { } n && n > 0) o["cpu"] = Pct(l / n * 100);
-        if (r["memory"] is JsonObject m && Num(m["totalBytes"]) is { } t && t > 0 && Num(m["availableBytes"]) is { } a) o["ram"] = Pct((t - a) / t * 100);
-        if (r["disks"] is JsonArray disks)
+        if (root is not JsonObject r) return MachineLoad.None;
+        int? cores = Num(r["cpuCount"]) is { } n and > 0 and < 10_000 ? (int)n : null;
+        int? cpu = cores is { } c && r["load"] is JsonArray { Count: > 0 } load && Num(load[0]) is { } l and >= 0 ? MachineLoad.Percent(l, c) : null;
+        LoadSize? ram = null;
+        if (r["memory"] is JsonObject m && Num(m["totalBytes"]) is { } total and > 0 && Num(m["availableBytes"]) is { } free and >= 0)
         {
-            double? root0 = null, max = null;
-            foreach (var d in disks.OfType<JsonObject>())
-            {
-                if (Num(d["percent"]) is not { } p) continue;
-                max = Math.Max(max ?? 0, p);
-                if (d["mount"] is JsonValue mv && mv.TryGetValue<string>(out var mount) && mount == "/") root0 = p;
-            }
-            if ((root0 ?? max) is { } v) o["disk"] = Pct(v);
+            var used = Math.Max(0, total - free);
+            ram = new LoadSize("", (long)used, (long)total, MachineLoad.Percent(used, total));
         }
-        return o;
+        var disks = new List<LoadSize>();
+        if (r["disks"] is JsonArray list)
+            foreach (var d in list.OfType<JsonObject>())
+                if (d["mount"] is JsonValue mv && mv.TryGetValue<string>(out var mount) && Num(d["totalBytes"]) is { } size and > 0 && Num(d["usedBytes"]) is { } full and >= 0)
+                    disks.Add(new LoadSize(MachineLoad.Clean(mount), (long)full, (long)size, Num(d["percent"]) is { } p ? MachineLoad.Percent(p, 100) : MachineLoad.Percent(full, size)));
+        return MachineLoad.Of(cpu, cores, mean: true, ram, disks);
     }
 
-    private static double? Num(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
-    private static int Pct(double v) => (int)Math.Clamp(Math.Round(v), 0, 100);
+    private static double? Num(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) && Math.Abs(d) < 1e18 ? d : null;
 }
 
 /// <summary>
@@ -70,7 +68,17 @@ public sealed class AgentDoor(IJulOsDoors doors)
         if (!reply.Ok) return DoorErrors.Of(reply);
         var answer = reply.Value!;
         if (answer.Status is < 200 or >= 300) return new Error(ErrorKind.BadGateway, "agent.refused", "The agent refused the request.");
-        var json = (body.Op switch { "windows" => WindowList.Sanitize(answer.Body), "sysinfo" => SysInfo.Reduce(answer.Body), _ => answer.Body })?.ToJsonString();
+        var json = (body.Op == "windows" ? WindowList.Sanitize(answer.Body) : answer.Body)?.ToJsonString();
         return new AgentAnswer(true, json);
+    }
+
+    /// <summary>The load the agent of a machine tells; none without an agent, an error when JulOS or the agent failed.</summary>
+    public async ValueTask<Result<MachineLoad>> LoadAsync(JulOsAccess access, Guid? hostId, CancellationToken ct)
+    {
+        if (hostId is not { } host || !access.Has(JulOsLink.Agent)) return MachineLoad.None;
+        var reply = await doors.RequestAgentAsync(access, host, AgentPaths.Load, ct);
+        if (reply.Failure is DoorFailure.NoAgent or DoorFailure.AgentOffline) return MachineLoad.None;
+        if (!reply.Ok) return DoorErrors.Of(reply);
+        return reply.Value!.Status is >= 200 and < 300 ? SysInfo.Read(reply.Value.Body) : MachineLoad.None;          // an agent that cannot tell it (not Linux)
     }
 }
