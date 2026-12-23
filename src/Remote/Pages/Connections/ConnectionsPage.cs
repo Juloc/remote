@@ -118,7 +118,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         page.Add(new ContextMenu("desk", new Menu("rs.more", [.. ground]), new StartView(rows, at, _facts.Pictures, _list.Machines, all)));
         page.WithoutHead();
         page.HeadMenu(MenuItem.Link("rs.view.list", "/connections?view=list", "list"), MenuItem.Link("rs.view.tiles", "/connections?view=tiles", "grid"));
-        page.TopBarSlot(PictureTiles.HeadAction(new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
+        page.TopBarSlot(StartTiles.HeadAction(new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
     }
 
     private bool Matches(ConnectionRow r) =>
