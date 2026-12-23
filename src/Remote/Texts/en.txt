@@ -224,6 +224,7 @@ rs.js.f.drop_clip = through the clipboard of the computer
 rs.js.f.drop_path = Type the path into the terminal
 rs.js.f.drop_no = Not possible here
 rs.js.f.why_off = Writing to servers is switched off.
+rs.js.f.writes_off = Copying and uploading are switched off. An administrator switches them on in the settings under "Send files to the host".
 rs.js.f.why_same = It is already in this folder.
 rs.js.f.why_itself = A folder cannot go into itself.
 rs.js.f.drop_too_many = These are too many files and folders at once.

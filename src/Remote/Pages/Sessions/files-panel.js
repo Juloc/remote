@@ -60,7 +60,8 @@ export function createFilesPanel(o) {
   addEventListener('beforeunload', (e) => { if (transfers.uploading()) { e.preventDefault(); e.returnValue = ''; } });          // an upload needs the page; a copy goes on in the server
 
   const body = el('div', 'fpanel'), listsEl = el('div', 'fp-lists');
-  body.append(listsEl, askBox, progress.node);
+  const off = el('p', 'fp-off', t('rs.js.f.writes_off')); off.hidden = true;          // the entries for copying are missing then: say why, and where it is switched on
+  body.append(listsEl, off, askBox, progress.node);
   o.sheet.setBody(body);
 
   function loadServers() {
@@ -71,6 +72,7 @@ export function createFilesPanel(o) {
       const me = servers.find((s) => s.id === here.id);
       if (me) here.name = me.name;
       for (const b of body.querySelectorAll('.fp-upload')) b.hidden = !writes;
+      off.hidden = writes;
       if (o.sheet.isOpen()) layout();
       paintRight();
     });

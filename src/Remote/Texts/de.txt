@@ -224,6 +224,7 @@ rs.js.f.drop_clip = über die Zwischenablage des Rechners
 rs.js.f.drop_path = Pfad ins Terminal schreiben
 rs.js.f.drop_no = Hier geht es nicht
 rs.js.f.why_off = Das Schreiben auf Server ist ausgeschaltet.
+rs.js.f.writes_off = Kopieren und Hochladen sind ausgeschaltet. Ein Verwalter schaltet es in den Einstellungen unter „Dateien an den Host senden“ ein.
 rs.js.f.why_same = Liegt schon in diesem Ordner.
 rs.js.f.why_itself = Ein Ordner geht nicht in sich selbst.
 rs.js.f.drop_too_many = Das sind zu viele Dateien und Ordner auf einmal.
