@@ -5,7 +5,7 @@ using Remote.Connections;
 
 namespace Remote.Settings;
 
-/// <summary>Whether Remote keeps a small picture of each desktop for the start page (docs/DECISIONS.md 46). On unless switched off; off deletes what was kept. Terminals are never pictured.</summary>
+/// <summary>Whether Remote keeps a small picture of each computer for the start page (docs/DECISIONS.md 46). On unless switched off; off deletes what was kept. Terminals are never pictured.</summary>
 [Page("/settings/pictures", RemotePermissions.Use, MaxBody = 4096)]
 public sealed class PictureSettingsPage(ReadPictureChoice read, SavePictureChoice save) : Page
 {

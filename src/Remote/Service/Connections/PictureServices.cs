@@ -6,7 +6,7 @@ using Remote.Integrations.JulOs;
 
 namespace Remote.Connections;
 
-/// <summary>A still of a desktop as the session page sends it: the connection and the bytes of a small WebP or JPEG (Base64).</summary>
+/// <summary>A still of a session as its page sends it: the connection and the bytes of a small WebP or JPEG (Base64).</summary>
 public sealed record PictureInput(Guid Connection, string Data);
 
 /// <summary>Whether the still was kept; false when the person switched the pictures off (the page then stops sending).</summary>
@@ -15,7 +15,7 @@ public sealed record PictureKept(bool Kept);
 /// <summary>What the start page needs beside the list: the connections the person opened (latest first, with the time) and those that have a still (with the time it was taken, for its address).</summary>
 public sealed record StartFacts(IReadOnlyList<(Guid Id, DateTimeOffset At)> Opened, IReadOnlyDictionary<Guid, long> Pictures);
 
-/// <summary>Keeps the last still of a desktop the person looks at (<see cref="LastPictures"/>). It shows what was on a screen, so it is never a tool.</summary>
+/// <summary>Keeps the last still of a session the person looks at (<see cref="LastPictures"/>). It shows what was on a screen, so it is never a tool.</summary>
 [ServiceEndpoint("POST", "/api/remote/picture", MaxBody = 90 * 1024)]
 [NoTool("it holds what was on a screen of the person (TOOL-04)")]
 public sealed class SavePicture(RowSecret secrets) : Service<PictureInput, PictureKept>

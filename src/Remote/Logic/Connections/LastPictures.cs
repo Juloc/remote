@@ -4,11 +4,11 @@ using Base.Data;
 
 namespace Remote.Connections;
 
-/// <summary>A still of a desktop: its bytes and its type.</summary>
+/// <summary>A still of a session: its bytes and its type.</summary>
 public sealed record Still(byte[] Bytes, string Type);
 
 /// <summary>
-/// The last still of each desktop of a person (table <c>last_pictures</c>): what a picture session sends is checked here (a WebP or a JPEG of at most <see cref="MaxBytes"/>), sealed like a secret of the person and kept, one per connection.
+/// The last still of each connection of a person (table <c>last_pictures</c>): what a session's page sends is checked here (a WebP or a JPEG of at most <see cref="MaxBytes"/>), sealed like a secret of the person and kept, one per connection.
 /// A person who switched the pictures off (<c>picture_off</c>) has none. Every statement names the person (DATA-01).
 /// </summary>
 public static class LastPictures
