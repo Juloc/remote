@@ -90,7 +90,7 @@ public sealed class ConnectionDeletePageTests
         var admin = await kit.AddPersonAsync("Test Admin", Roles.Admin);
         var member = await kit.AddPersonAsync("Test Member", "member");
 
-        var adminPage = await kit.Client.SendAsync(kit.Get("/settings", admin.Token));
+        var adminPage = await kit.Client.SendAsync(kit.Get("/administration", admin.Token));      // the installation's settings have a list of their own (base decision 859)
         Assert.Equal(HttpStatusCode.OK, adminPage.StatusCode);
         var html = await adminPage.Content.ReadAsStringAsync();
         Assert.Contains("href=\"/settings/remote\"", html);          // the area is in the settings menu (UI-12)
@@ -101,6 +101,6 @@ public sealed class ConnectionDeletePageTests
         Assert.NotEqual(HttpStatusCode.OK, denied.StatusCode);       // the page checks its own right (SEC-03)
 
         var sub = await (await kit.Client.SendAsync(kit.Get("/settings/remote", admin.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("href=\"/settings\"", sub);                    // every page under the settings goes back to /settings
+        Assert.Contains("href=\"/administration\"", sub);              // and their pages go back to it
     }
 }
