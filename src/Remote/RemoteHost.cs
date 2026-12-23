@@ -42,7 +42,7 @@ public static class RemoteHost
         // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
         [
-            new("/connections", "rs.connections", "monitor", RemotePermissions.Use, Also: ["/session"]),
+            new("/connections", "rs.connections", "monitor", RemotePermissions.Use, Also: ["/session", "/sessions"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the settings of the sessions: an area of the settings menu under Administration (UI-12), for whoever holds the right to change the installation
             new("/settings/remote", "rs.set.sessions", "sliders", BasePermissions.Settings, MenuOnly: true, SettingsGroup: "settings.group.system", SubKey: "rs.set.sub"),
@@ -75,6 +75,7 @@ public static class RemoteHost
         AddSessions(builder.Services);
         var app = builder.Build();
         app.Use(AllowMicrophone);
+        app.Use(TabFrames.Allow);
         app.UseBase();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });       // the two sockets of a session (SessionDoors)
         app.MapBase();

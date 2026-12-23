@@ -41,7 +41,7 @@ public sealed class RecentTests
         var person = await kit.AddPersonAsync("Test Member", "member");
         var book = kit.App.Services.GetRequiredService<ConnectionBook>();
         var ids = new List<Guid>();
-        async Task Add(int n) => ids.Add((await book.SaveAsync(JulOsAccess.Own(person.Id), new ConnectionInput(null, 0, "PC " + n, "ssh", Address: "192.0.2.10", User: "alice", AskEachTime: true), default)).Value.Id);
+        async Task Add(int n) => ids.Add((await book.SaveAsync(JulOsAccess.Own(person.Id), new ConnectionInput(null, 0, "PC " + n, "ssh", Address: "192.0.2.10", User: "alice", Password: "made-up-secret-pw"), default)).Value.Id);
         await Add(1); await Add(2);
         await Open(kit, person.Token, ids[0]);
         var two = await List(kit, person.Token);

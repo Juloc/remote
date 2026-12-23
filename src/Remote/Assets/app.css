@@ -605,3 +605,28 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2 .keysfor { margin: 0; padding: 4px 12px 0; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs2 .keysfor[hidden] { display: none; }
 .rs2 .keysrow .btn.keyspage { flex: 0 0 auto; min-width: 44px; }
+
+/* the open machines side by side (SessionsPage.js): a strip of tabs at the top or the left, the pages in frames; a frame in the back keeps its size, so the machine keeps its resolution */
+.rs-tabs { display: flex; flex-direction: column; background: var(--bg); }
+.rs-tabs.rt-left { flex-direction: row; }
+.rt-strip { flex: none; display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2); background: var(--surface); border-bottom: 1px solid var(--hair); min-width: 0; }
+.rt-left > .rt-strip { flex-direction: column; align-items: stretch; width: 184px; border-bottom: 0; border-right: 1px solid var(--hair); }
+.rt-phone > .rt-strip { display: none; }
+.rt-list { flex: 1 1 auto; display: flex; gap: var(--s1); min-width: 0; overflow: auto; scrollbar-width: none; }
+.rt-left .rt-list { flex-direction: column; min-height: 0; }
+.rs-tabs .rt-tab { flex: 0 1 200px; min-width: 88px; height: 32px; min-height: 32px; padding: 0 var(--s1) 0 var(--s2); gap: var(--s2); justify-content: flex-start; background: transparent; box-shadow: none; border-color: transparent; color: var(--text-2); font-size: 13px; }
+.rt-left .rt-tab { flex: none; width: 100%; height: 38px; }
+.rs-tabs .rt-tab:hover { background: var(--accent-soft); }
+.rs-tabs .rt-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.rt-sign { display: inline-grid; place-items: center; flex: none; }
+.rt-sign .icon { width: 16px; height: 16px; }
+.rt-name { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-tab.bad .rt-name { color: var(--danger); text-decoration: line-through; }
+.rt-x { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-full); flex: none; }
+.rt-x:hover { background: color-mix(in oklab, var(--text) 14%, transparent); }
+.rt-x .icon { width: 13px; height: 13px; }
+.rs-tabs .rt-place { flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; background: transparent; box-shadow: none; border-color: transparent; }
+.rt-body { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.rt-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.rt-frame.front { visibility: visible; }
+.rt-note { position: absolute; left: 50%; top: 52px; translate: -50% 0; margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--danger-soft); color: var(--on-danger-soft); z-index: 5; }

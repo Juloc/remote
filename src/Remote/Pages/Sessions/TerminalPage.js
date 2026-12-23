@@ -15,6 +15,7 @@ import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
+import { tabHost, tabKey } from './tab-host.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
@@ -44,6 +45,8 @@ function TerminalSession(rootEl) {
   const layoutQuery = matchMedia(MEDIA_QUERY);
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone });
+  const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null; a terminal goes on in the back
+  const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
   rootEl.classList.add('full-window', 'rs2');
   rootEl.classList.toggle('rs-phone', phone); rootEl.classList.toggle('rs-pc', !phone);
@@ -119,7 +122,7 @@ function TerminalSession(rootEl) {
   const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const inDesk = inDeskWindow(readDeskPage());
-  const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => { location.href = '/connections'; } };      // what the bar at the top shows on both layouts
+  const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows, fitKeys })
     : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
@@ -417,7 +420,7 @@ function TerminalSession(rootEl) {
     loginForm(frame, { kind: 'ssh', user: p.login.username ?? spec.user, error, withUser: true,
       onSubmit: (v) => { p.login = { password: v.password, username: v.username || undefined }; beginPane(p); }, onCancel: () => (panes.size > 1 ? closePane(p.id) : end()) });
   }
-  const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  const back = () => ({ label: t('rs.js.back'), run: () => toConnections() });
   /** "Reconnect": ends the connection of the pane in front and opens a new one (a connection that asks each time asks again). */
   function reconnect() {
     const p = focusPane(); if (!p) return;
@@ -428,10 +431,16 @@ function TerminalSession(rootEl) {
   /** "Disconnect": every pane ends; the Reconnect button starts one new shell. */
   function end() {
     for (const id of [...panes.keys()]) dropPane(id);
+    if (host) { host.close(window); return; }
     layout = newTabs('p0'); seq = 1;       // a fresh start: the first shell attaches to its own session again
     const p = makePane('p0'); render();
     rows.releaseMods(); agentBar.stop();
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
+  }
+  if (host) {
+    host.attach(window, { front(on) { if (on) { render(); if (view && !phone) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
+    document.addEventListener('keydown', (e) => tabKey(e, host), true);
+    setInterval(() => host.line(window, ![...panes.values()].some((p) => p.dropped)), 1000);
   }
   addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });
   // a page taken out of the back/forward cache: its lines are gone, so they are reported as dropped (tmux attaches again, else the Reconnect button)

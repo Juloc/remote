@@ -48,6 +48,14 @@ Next: sync base 2.0.1-dev.4 when tagged (icons, Clear-Site-Data) and remove the 
 - ut-pages (12 Dec): connection pages fixed for user-test faults 1, 2, 7, 8, 9: the list name leads to `/connections/{id}`, "new for this machine" is a main row action; a failed save of a new connection keeps kind, machine and values (form posts to `?kind=`); kind choice is a stacked row list; the form is in cards (Connection, Sign-in, Screen and sound / Terminal, Notes); shorter switch texts on `/settings/remote`. Test: `ConnectionNewPageTests`.
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
+## Where the work stopped (23 Dec 2026, 13:30, the server restarted)
+
+- **Goal:** at least as good as JulOS 0.37 (`docs/GAPS-0.37.md`), then a second agent compares by hand grips, then 0.4.0.
+- **Here** (`claude/happy-haslett-bedf9e`): base dev.78 is in; the tabs (`docs/PLAN-TABS.md`, `SessionsPage`) are written but NOT built, tested or looked at. Next: tests for `tabs-model.js` and the frame headers, a build, then a look with two desktops and a terminal.
+- **Running beside it:** `feat/remote-tiles` (colour, label, tiles) and `feat/remote-programs` (programs in the bar), both may be WIP. After both: `ServerMark` into the tabs, row 20 (height on a phone), no dots (the line's state in the session pill).
+- **The look beside the old one:** scripts, the old test instance and pictures are in `~/.local/share/remote-vergleich` (its `host.sh` needs a LOCAL build: `devq bash bt.sh`). The first look at the new one showed an old build and does not count.
+- `feat/remote-old-feel` (base, decision 960, head e2914de0) waits for its check, then a line in the merge list.
+
 ## Old feel (branch old-feel, plan docs/PLAN-OLD-FEEL.md)
 Steps 1-8 one commit each. Done so far: step 1 (view wrapper, `fit.js`, mouse through the display box), step 2 (`sizegate.js`: SizeGate, k, remote size; panels and status over the stage), step 3 (pointer drawn, I-beam opens the phone keyboard), step 4a (full-window session, `menu.js`, slim menu row, phone dock), step 5 (zoom presets and pinch set k; quality per connection), Looked at in a headless Chromium against a throwaway xrdp target (fake agent, 11 Dec): the whole desktop fits, the pointer shows, the window bar replaces the machine panel. Not looked at: a real agent, a real machine, sound, touch gestures, the vault popover.
 
