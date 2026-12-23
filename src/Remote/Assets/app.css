@@ -575,7 +575,7 @@ dialog.f-menu.sheet-like { margin: auto auto 0; width: 100vw; max-width: 100vw; 
 dialog.f-menu.sheet-like::backdrop { background: var(--scrim); }
 .f-menu-box { display: flex; flex-direction: column; gap: 2px; }
 .f-menu-title { margin: 0 var(--s2) var(--s1); font-size: var(--text-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.f-menu .f-menu-row { display: flex; justify-content: flex-start; align-items: center; gap: var(--s3); height: auto; min-height: 40px; text-align: left; white-space: normal; }
+.f-menu .f-menu-row { color: var(--text); display: flex; justify-content: flex-start; align-items: center; gap: var(--s3); height: auto; min-height: 40px; text-align: left; white-space: normal; }
 .f-menu-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .f-menu-sub { color: var(--text-2); font-size: var(--text-xs); }
 dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); height: min(80dvh, 34rem); }
