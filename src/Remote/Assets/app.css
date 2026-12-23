@@ -1,10 +1,7 @@
 /* The app's own styles. The look comes from the base (tokens.css, base.css, pages.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
-:root { --accent-color: #1f1f1f; }
-/* graphite on light, near white on dark, like Caddy (the owner's choice of 2026-12-08), set per scheme because a relative colour cannot read through light-dark() */
-@media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
-:root[data-scheme="dark"] { --accent-color: #e8e8e8; }
-:root[data-scheme="light"] { --accent-color: #1f1f1f; }
+/* the violet of the base, as in the owner's approved drawing of 23 Dec 2026 (it replaces the graphite of 8 Dec) */
+:root { --accent-hue: 286; }
 
 /* ---- the session pages (workspaces: a remote picture and a terminal); the script builds the frame, the colours are the base's screen tokens ---- */
 .rs-session { display: flex; flex-direction: column; background: var(--screen-bg); color: var(--screen-ink); overflow: hidden; }
