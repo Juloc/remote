@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeskLink } from '../../../src/Remote/Pages/Sessions/desk-link.js';
+import { barTools } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
 
 /** A fake desk: it records what a frame told it and lets the test send asks back. Each frame has its own helper, like a real iframe. */
 function fakeDesk({ can = ['session', 'bar'] } = {}) {
@@ -161,4 +162,13 @@ test('groups: a terminal shows its tabs from two on, not the windows of its mach
   link.tabs([{ id: 'tab1', title: 'bash' }, { id: 'tab2', title: 'top' }], 'tab2');
   assert.deepEqual(desk.told.get('t.1').windows.map((w) => w.id + w.title), ['tab1bash', 'tab2top']); assert.deepEqual(desk.log.at(-1), ['front', 't.1', 'tab2']);
   win.baseDesk.ask({ action: 'activate', session: 't.1', id: 'tab1' }); assert.deepEqual(acts, [['activate', 'tab1']]);
+});
+
+test('a desk with groups draws the mark, the numbers and the signs; an older one gets no name it does not know', () => {
+  const t = (k) => k, live = { numbers: '18 ms', tone: 'warn', keys: true, mic: true, sound: false, part: 0.464 }, mark = { colour: 4, label: 'DEV', kind: 'desktop' };
+  const rich = Object.fromEntries(barTools({ t, name: 'Dev', kind: 'rdp', state: 'ok', rich: true, mark, live }).map((x) => [x.id, x]));
+  assert.deepEqual([rich.session.mark, rich.session.dot], [mark, undefined]); assert.equal(rich.net.icon, 'wifi'); assert.equal(rich.keys.on, true); assert.equal(rich.sound.dot, 'rec'); assert.equal(rich.sound.icon, 'volume-off'); assert.equal(rich.files.part, 46);
+  assert.deepEqual([rich.numbers.text, rich.numbers.end, rich.numbers.tone], ['18 ms', true, 'warn']);
+  const old = barTools({ t, name: 'Dev', kind: 'ssh', state: 'warn', live }); assert.equal(old[0].dot, 'warn');
+  for (const x of old) assert.ok(x.icon === undefined || ['keyboard', 'monitor', 'clipboard', 'folder', 'volume'].includes(x.icon), x.icon); assert.ok(!old.some((x) => x.id === 'numbers' || 'on' in x || 'part' in x));
 });

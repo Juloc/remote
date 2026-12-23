@@ -6,7 +6,9 @@ wireDeskOpen((a) => (a.querySelector('.st-name strong')?.textContent || a.closes
 // In a window of the desk the row at the top is the window's own title bar: "+ Rechner" stands there (base.desk.bar) and opens the same dialog
 const add = document.querySelector('.st-add a');
 if (add && typeof window.baseDesk?.bar === 'function') {
-  window.baseDesk.on('hello', (m) => { if (Array.isArray(m?.can) && m.can.includes('bar')) window.baseDesk.bar([{ id: 'add', icon: 'plus', text: add.textContent.trim(), label: add.textContent.trim() }]); });
+  const words = add.textContent.trim();
+  // a desk before the groups does not know the plus and would drop the button with it
+  window.baseDesk.on('hello', (m) => { if (Array.isArray(m?.can) && m.can.includes('bar')) window.baseDesk.bar([{ id: 'add', ...(m.can.includes('groups') ? { icon: 'plus', go: true } : {}), text: words, label: words }]); });
   window.baseDesk.on('tool', (m) => { if (m?.id === 'add') add.click(); });
   window.baseDesk.hello();
 }

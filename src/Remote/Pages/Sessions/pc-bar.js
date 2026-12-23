@@ -149,7 +149,13 @@ export function buildComputerBars(frame, a) {
     const bar = buttons.get('files')?.querySelector('.pc');
     if (bar) bar.style.setProperty('--v', String(Math.round((a.transfer?.()[0]?.share || 0) * 100)) + '%');
     menu?.tick();
+    if (inTitle) a.toDesk?.();
   }
+  /** What the desk's title bar shows of it while the row stands there (desk-feed.js barTools). */
+  const barState = () => {
+    const s = a.info.sample(), bad = s.level === 'bad';
+    return { numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
+  };
   const over = () => frame.top.scrollWidth > frame.top.clientWidth + 1;
   function fit() {
     if (inTitle) return;
@@ -173,6 +179,7 @@ export function buildComputerBars(frame, a) {
     /** A menu or a panel of the bar is open (Escape belongs to it, not to the machine). */
     pop: { isOpen: () => anythingOpen(), close: () => pop.close() },
     renderWindows, showMenu: show,
+    barState,
     /** The parts changed (a setting, a new connection): the marks and the open menu follow. */
     refresh() { paint(); menu?.refresh(); },
     /** The microphone went on or off: its red dot at once, not with the next second. */
@@ -188,6 +195,7 @@ export function buildComputerBars(frame, a) {
     openTool(id, x) {
       deskX = Math.max(4, Math.min(Math.round(x), innerWidth - 300));
       if (id === 'session') { switcher({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
+      if (id === 'numbers') id = 'net';
       if (!buttons.has(id)) return false;
       show(id);
       return true;

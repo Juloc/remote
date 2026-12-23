@@ -164,7 +164,7 @@ function TerminalSession(rootEl) {
   }
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, ...top, panel, rows, fitKeys, ph: phoneThings() })
-    : buildComputerBars(frame, {
+    : buildComputerBars(frame, { toDesk: () => desk?.refresh(),
       ...common, ...top, panel, inDesk, rows, id: spec.id, colour: rootEl.dataset.colour, label: rootEl.dataset.label, leave, layout: layoutApi, sound: {},
       go: (m) => { location.href = '/session/' + m.id; }, focus: () => { if (view) view.focus(); }, keysTaken: () => grabbed,
       editConnection: rootEl.dataset.quick === '1' ? null : () => { location.href = '/connections/' + spec.id; },

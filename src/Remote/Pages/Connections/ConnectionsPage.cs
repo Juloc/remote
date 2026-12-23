@@ -55,6 +55,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
         _view = ChooseView(c);
+        _settings = c.Allows(Base.Accounts.BasePermissions.Settings);
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }          // JulOS does not answer and the person has no connection of their own: a state of the page, not a failure of it
         _list = result.Value;
@@ -90,6 +91,9 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     /// <summary>How many tiles the start shows; the others are in the list (PERF-04: the page stays small).</summary>
     private const int StartShown = 12;
 
+    /// <summary>Whether the person may open the administration.</summary>
+    private bool _settings;
+
     /// <summary>The start look: not the list or the tiles, and nothing searched (a search shows the list).</summary>
     private bool IsStart => _view == ViewStart && _query.Length == 0;
 
@@ -108,7 +112,10 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         }
         var all = rows.Count;
         if (all > StartShown) rows.RemoveRange(StartShown, all - StartShown);
-        page.Add(new StartView(rows, at, _facts.Pictures, _list.Machines, all));
+        // a window of JulOS has no row at the top: the free ground holds what stands there in the app itself (a right click, a long press on a phone)
+        List<MenuItem> ground = [MenuItem.Link("rs.view.list", "/connections?view=list", "list"), MenuItem.Link("rs.view.tiles", "/connections?view=tiles", "grid"), MenuItem.Link("settings.title", "/settings", "sliders")];
+        if (_settings) ground.Add(MenuItem.Link("shell.admin", "/administration", "shield"));
+        page.Add(new ContextMenu("desk", new Menu("rs.more", [.. ground]), new StartView(rows, at, _facts.Pictures, _list.Machines, all)));
         page.WithoutHead();
         page.HeadMenu(MenuItem.Link("rs.view.list", "/connections?view=list", "list"), MenuItem.Link("rs.view.tiles", "/connections?view=tiles", "grid"));
         page.TopBarSlot(new El(Tag.Div, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }).Class("st-add"));

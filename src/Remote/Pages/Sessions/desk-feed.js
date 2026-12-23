@@ -124,13 +124,19 @@ export function acceptAsk(ask, current) {
 /**
  * The tools of the bar as the desk draws them in the title bar (base.desk.bar): plain data, fixed icon names, text only. The same entries as the bar of the page, in its order (session-actions.js): the machine's name with the list
  * to switch, then Connection, Keys, Screen (a terminal: Terminal), Sound (only RDP), Files and Clipboard. A press opens the page's own menu under the tool.
- * @param a { t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off' }
+ * A desk with groups (rich) also draws the mark, the numbers at the right, the sign for the keys, the microphone and what is on its way (base.desk.bar of the base, the approved plan part 1).
+ * @param a { t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off', rich, mark, live: { numbers, tone, keys, mic, sound, part } }
  */
 export function barTools(a) {
-  const t = a.t;
-  const icon = { net: 'wifi', keys: 'keyboard', screen: 'monitor', term: 'terminal', sound: 'volume', files: 'folder', clip: 'clipboard' };
+  const t = a.t, live = a.live || {}, on = (v) => (v ? { on: true } : {});
+  // a desk before the groups draws only these and drops the whole bar for another name
+  const old = ['keyboard', 'monitor', 'clipboard', 'folder', 'volume'], known = (name) => (a.rich || old.includes(name) ? { icon: name } : {});
+  const icon = { net: 'wifi', keys: 'keyboard', screen: 'monitor', term: 'terminal', sound: a.rich && live.sound === false ? 'volume-off' : 'volume', files: 'folder', clip: 'clipboard' };
+  const more = !a.rich ? {} : { keys: on(live.keys), sound: live.mic ? { dot: 'rec' } : {}, files: live.part > 0 ? { part: Math.min(100, Math.round(live.part * 100)) } : {} };
+  const state = ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off';
   return [
-    { id: 'session', pill: true, dot: ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off', text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
-    ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, icon: icon[m.id], text: t(m.text), label: t(m.text) })),
+    { id: 'session', pill: true, ...(a.rich && a.mark ? { mark: a.mark } : { dot: state }), text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
+    ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, ...known(icon[m.id]), text: t(m.text), label: t(m.text), ...more[m.id] })),
+    ...(a.rich && live.numbers ? [{ id: 'numbers', end: true, text: cut(live.numbers), label: t('rs.js.sm.numbers'), ...(live.tone ? { tone: live.tone } : {}) }] : []),
   ];
 }
