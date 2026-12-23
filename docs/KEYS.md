@@ -33,3 +33,4 @@ The lock belongs to the page at the top, so the desk takes it for the window: `b
 
 - Remote tells its frame's parent `{ t: 'base.desk.keys', all: true }` while a session has the keys and `all: false` when they are given back; it hears `{ t: 'base.desk.keys', locked: true | false }`.
 - The desk holds the keys while this window is in front, something is in full screen and the desk names the app for it: `DeskFrame.Asks` with `microphone clipboard-read autoplay keys` for Remote. It forgets the wish when the page loads again or the window closes.
+- While this page alone fills the screen the desk's title bar is not there: the bar stands in the page again.

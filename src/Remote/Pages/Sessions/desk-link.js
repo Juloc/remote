@@ -7,6 +7,7 @@
  *   link.connected()        a (re)connect: a new session id, the old one is forgotten first
  *   link.lost()             the link is down: the session is forgotten, every ask for it is dropped from now on
  *   link.windows(st)        the window bar's answer (agent-bar.js onState)
+ *   link.full(on)           this page alone fills the screen: the title bar is not there, so the bar stands here again
  *   link.relayout()         the bands were built again: they get the desk's modes again
  * ===================================================================== */
 import { sessionId, deskWindows, feedSignature, acceptAsk, barTools, launchable } from './desk-feed.js';
@@ -15,12 +16,12 @@ import { groupWindows } from './remote-apps.js';
 export function createDeskLink(o, win = window) {
   const d = win.baseDesk;
   const able = !!d && typeof d.on === 'function' && typeof d.session === 'function' && typeof d.hello === 'function';
-  let can = [], n = 0, session = '', told = [], front = '', sig = '', barSig = '', state = 'off', count = null, groups = [], apps = new Map();
+  let can = [], n = 0, session = '', told = [], front = '', sig = '', barSig = '', state = 'off', count = null, groups = [], apps = new Map(), full = false;
   const has = (x) => can.includes(x);
   const apply = () => {
     const ui = o.ui();
     if (ui.setDeskFed) ui.setDeskFed(has('session') && !!session);
-    if (ui.setInTitle) ui.setInTitle(has('bar'));
+    if (ui.setInTitle) ui.setInTitle(has('bar') && !full);
   };
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
@@ -56,5 +57,6 @@ export function createDeskLink(o, win = window) {
     ended() { if (able) forget(); else session = ''; state = 'off'; if (able) { apply(); sendBar(); } },
     windows(st) { groups = st && st.available ? groupWindows(st.windows, st.apps, []) : []; apps = st && st.available ? launchable(groups, st.apps) : new Map(); count = st && st.available ? deskWindows(groups).windows.length : null; if (able) { sendBar(); tell(); } },
     relayout() { if (able) apply(); },
+    full(on) { full = !!on; if (able) apply(); },
   };
 }

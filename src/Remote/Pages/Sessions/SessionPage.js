@@ -158,7 +158,7 @@ function RemoteSession(rootEl) {
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { desk.full(on); if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
   /* the lock of the system keys in full screen, for as long as the session has the keys (kb-lock.js): this page, the page of tabs around it, or the desk */
   const deskPage = readDeskPage(), framedByDesk = inDeskWindow(deskPage);
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: framedByDesk ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => { if (text) note(text, 6000); }, texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });

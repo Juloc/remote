@@ -111,7 +111,8 @@ export function createKeyGrab(o) {
     if (out) leave(out);
   });
   on('blur', () => { if (o.live()) drop(); });
-  on('pointerdown', (e) => { way.spoil(); if (o.mine(e.target) || (o.picture.contains(e.target) && !o.overlay?.contains(e.target))) { if (o.live()) { take(); arm(); } } });
+  // in a frame the keys come only when the frame has the focus, and a press on a menu that prevents its default does not give it
+  on('pointerdown', (e) => { if (o.live() && !doc.hasFocus()) win.focus(); way.spoil(); if (o.mine(e.target) || (o.picture.contains(e.target) && !o.overlay?.contains(e.target))) { if (o.live()) { take(); arm(); } } });
   if (o.sync) for (const type of ['pointerdown', 'pointermove']) on(type, (e) => { if (has() && e.pointerType === 'mouse') o.sync(e); });
   // a menu or a box that closes gives the focus back to the terminal: then the keys are the machine's again (the stage itself, reached with Tab, waits for Enter)
   on('focusin', (e) => { if (left && o.live() && e.target !== o.picture && o.mine(e.target)) take(); });

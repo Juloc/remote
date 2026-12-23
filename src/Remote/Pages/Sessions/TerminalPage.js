@@ -75,7 +75,7 @@ function TerminalSession(rootEl) {
   const typing = () => !!document.activeElement && document.activeElement.classList.contains('term-kb');
   const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); } }) : null;
   const toggleKeyboard = () => { if (!view) return; if (typing() && area && area.open()) document.activeElement.blur(); else view.focusInput(); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { desk.full(on); if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
   /* all keys are the shell's while the session is in front (keys-grab.js): the browser's own answer to a shortcut is stopped, copy and paste stay (term-keys.js); in full screen the system keys come too (kb-lock.js) */
   const deskPage = readDeskPage();
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: inDeskWindow(deskPage) ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });

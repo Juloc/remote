@@ -65,7 +65,7 @@ function world(over = {}) {
   const on = {}, log = [], body = {}, picture = { contains: (x) => x === picture || x === inner }, inner = {}, m = over.kept || new Map();
   const state = { live: true, computer: true, tab: true };
   const history = { state: null, pushState(s) { this.state = s; log.push('push'); }, forward: () => log.push('forward'), back: () => log.push('back') };
-  const win = { document: { body, documentElement: {} }, history, navigator: {}, addEventListener: (t, f) => (on[t] ||= []).push(f) };
+  const win = { document: { body, documentElement: {}, hasFocus: () => state.focused !== false }, focus: () => log.push('window'), history, navigator: {}, addEventListener: (t, f) => (on[t] ||= []).push(f) };
   win.document.activeElement = inner;
   const grab = createKeyGrab({
     win, picture, mine: (x) => x === picture || x === inner, live: () => state.live, computer: () => state.computer, tab: () => state.tab, storage: { getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, v) },
@@ -102,6 +102,10 @@ test('after a way out everything is let go and the keys are the browser\'s until
 test('another window in front lets every key go', () => {
   const w = world(); w.press('+AltLeft'); w.log.length = 0; w.fire('blur');
   assert.deepEqual(w.log, ['release']);
+});
+test('a press in a frame that has not the focus brings it there, also on a menu that keeps the focus where it is', () => {
+  const w = world(); w.fire('pointerdown', { target: {} }); assert.ok(!w.log.includes('window'));
+  w.state.focused = false; w.fire('pointerdown', { target: {} }); assert.ok(w.log.includes('window'));
 });
 test('no session, no keys: the browser has them', () => {
   const w = world(); w.state.live = false;

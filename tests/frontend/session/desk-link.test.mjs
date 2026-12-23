@@ -115,3 +115,10 @@ test('a desk that takes only the session keeps the bar in the frame', async () =
   assert.equal(u.title, false); assert.equal(u.fed, true);
   assert.equal(desk.log.some((x) => x[0] === 'bar'), false);
 });
+
+test('in full screen of the page the bar stands in the page, afterwards in the title bar again', async () => {
+  const d = fakeDesk(), win = d.frame(), u = ui(), link = createDeskLink({ conn: 'c', name: 'n', t: (x) => x, kind: 'rdp', ui: () => u, act: () => {} }, win);
+  await tick(); assert.equal(u.title, true);
+  link.full(true); assert.equal(u.title, false);
+  link.full(false); assert.equal(u.title, true);
+});
