@@ -132,7 +132,7 @@ function TerminalSession(rootEl) {
     const { typedText } = await import('./vault-type.js');      // the shell takes bytes as they come: only text that is typed whole and without control characters goes in
     ({ looksLikePasswordPrompt: looksLikePrompt } = await import('./vault-phone-logic.js'));
     vault = mountVault({
-      root: rootEl, host: vaultPane, stage: frame.stage, stripMode: 'prompt',
+      root: rootEl, host: vaultPane, stage: frame.stage,
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; const typed = typedText(text); if (typed === null) throw Object.assign(new Error('type_invalid'), { code: 'vault.type_invalid' }); view.sendText(typed); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
@@ -141,13 +141,13 @@ function TerminalSession(rootEl) {
   }
   if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
 
-  /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's row of pills comes up on a phone. Only the answer yes or no is kept; the text is never stored or logged. */
+  /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's suggestion comes over the terminal, and goes when the line no longer asks. Only the answer yes or no is kept; the text is never stored or logged. */
   function watchPrompt() {
     if (!vault || !looksLikePrompt) return;
     clearTimeout(promptTimer);
     promptTimer = setTimeout(() => {
       const on = !!view && looksLikePrompt(view.cursorLine());
-      if (on && !promptOn) vault.prompt();
+      if (on && !promptOn) vault.prompt(); else if (!on && promptOn) vault.promptOver();
       promptOn = on;
     }, 150);
   }
@@ -213,7 +213,10 @@ function TerminalSession(rootEl) {
   function setFocus(id, focusInput = true) {
     cur().focus = id;
     const p = panes.get(id);
-    view = p ? p.view : null;
+    const next = p ? p.view : null;
+    if (next !== view && promptOn) { promptOn = false; vault.promptOver(); }          // the suggestion belongs to the shell in front
+    view = next;
+    watchPrompt();
     for (const q of panes.values()) q.box.classList.toggle('focus', q === p && !phone && leaves(cur().tree).length > 1);
     if (p && p.title) document.title = p.title + ' · ' + spec.name;
     if (focusInput && view) view.focus();

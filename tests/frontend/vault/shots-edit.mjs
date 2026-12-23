@@ -2,7 +2,7 @@
 // (the fake Vaultwarden of dev-server.mjs, which also answers POST /dev/elsewhere/<id> = a change made on another device, and the dev host of the app), then:
 //   node shots-edit.mjs <host.json> <output folder with a trailing slash>
 // Playwright's device "Pixel 7" (touch, narrow, coarse pointer), dark colour scheme. A soft keyboard cannot be emulated: the page gets a stand-in for window.visualViewport that a script shrinks (the script of the
-// page reacts to it exactly as to a real keyboard), and a drawn keyboard is put into the picture so the row of pills is seen sitting on it. The same hooks as shots.mjs make the session "connected" and read
+// page reacts to it exactly as to a real keyboard), and a drawn keyboard is put into the picture so what sits on it is seen. The same hooks as shots.mjs make the session "connected" and read
 // the vault's session (to set a PIN); the terminal has no host here, so the text of a password question is written into the terminal as the host would send it.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -63,7 +63,7 @@ async function patch(page) {
   });
   await page.route(/vault-ui[^/]*\.js/, async (route) => {
     const res = await route.fetch();
-    const body = (await res.text()).replace('return { open, close, session: s, state, prompt };', 'window.__vt = { session: s, state }; return { open, close, session: s, state, prompt };');
+    const body = (await res.text()).replace('return { open, close, session: s, state, prompt, promptOver };', 'window.__vt = { session: s, state }; return { open, close, session: s, state, prompt, promptOver };');
     await route.fulfill({ response: res, body });
   });
 }
@@ -73,6 +73,15 @@ const shot = async (page, name, opts = {}) => { await page.waitForTimeout(350); 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ELSEWHERE = 'https://127.0.0.1:8443/dev/elsewhere/00000000-0000-4000-8000-000000000001';
 const ok = (what, cond) => log(cond ? 'ok  ' : 'FAIL', what);
+
+/** From the list to an entry in full: search it, unfold it, "Mehr", "Anzeigen". */
+async function show(page, query) {
+  await page.fill('.vt-pop input[type=search]', query);
+  if (!(await page.locator('.vt-entry.open').count())) await page.locator('.vt-entry-head').first().click();
+  await page.locator('.vt-entry.open .vt-act', { hasText: 'Mehr' }).click();
+  await page.locator('.vt-entry.open .vt-act', { hasText: 'Anzeigen' }).click();
+  await page.waitForSelector('.vt-fields');
+}
 
 // ---------- the computer ----------
 const pc = await open('light', null);
@@ -84,11 +93,8 @@ await pc.waitForSelector('.vt-pop input[name=vt-master], .vt-pop input[name=pin]
 if (await pc.locator('.vt-pop input[name=email]').count()) await pc.fill('.vt-pop input[name=email]', EMAIL);
 await pc.fill('.vt-pop input[name=vt-master]', PASSWORD);
 await pc.click('.vt-pop .vt-primary');
-await pc.waitForSelector('.vt-row', { timeout: 15000 });
-await pc.click('text=/Alle \\d+ Einträge/');
-await pc.fill('.vt-pop input[type=search]', 'büro-pc');
-await pc.locator('.vt-row').first().click();
-await pc.waitForSelector('.vt-fields');
+await pc.waitForSelector('.vt-entry', { timeout: 15000 });
+await show(pc, 'büro-pc');
 const pencil = pc.locator('.vt-head .vt-ib').last();
 ok('the pencil is enabled', (await pencil.getAttribute('aria-disabled')) === null);
 await pencil.click();
@@ -136,10 +142,7 @@ ok('the TOTP secret and the notes were kept', saved.login.totp === 'JBSWY3DPEHPK
 // a change made somewhere else in the meantime
 await pc.locator('.rs-bar button', { hasText: 'Tresor' }).click();
 await pc.waitForSelector('.vt-pop');
-await pc.click('text=/Alle \\d+ Einträge/');
-await pc.fill('.vt-pop input[type=search]', 'büro-pc');
-await pc.locator('.vt-row').first().click();
-await pc.waitForSelector('.vt-fields');
+await show(pc, 'büro-pc');
 await pc.locator('.vt-head .vt-ib').last().click();
 await pc.waitForSelector('.vt-edit');
 const r = await pc.request.post(ELSEWHERE);
@@ -171,23 +174,15 @@ await pc.close();
 const phone = await open();
 await patch(phone);
 await phone.goto(`${base}/session/${host.rdp}`);
-await phone.waitForSelector('.vt-strip:not([hidden])', { timeout: 15000 });
-await phone.locator('.vt-pill', { hasText: 'Tresor entsperren' }).click();
+await phone.locator('.quick button', { hasText: 'Tresor' }).click();
 await phone.waitForSelector('.vt-sheet input[name=email]');
 await phone.fill('.vt-sheet input[name=email]', EMAIL);
 await phone.fill('.vt-sheet input[name=vt-master]', PASSWORD);
 await phone.click('.vt-sheet .vt-primary');
-await phone.waitForSelector('.vt-pill-item', { timeout: 20000 });
-await phone.evaluate(() => window.__kbd(300));
-// the long press menu: Bearbeiten is there
-const box = await phone.locator('.vt-pill-item').first().boundingBox();
-await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-await phone.mouse.down();
-await sleep(700);
-await shot(phone, 'e-6-handy-menue.png');
-await phone.mouse.up();
-await phone.evaluate(() => window.__kbd(0));
-await phone.locator('.vt-menu-phone .menu-item', { hasText: 'Bearbeiten' }).click();
+await phone.waitForSelector('.vt-entry', { timeout: 20000 });
+await phone.locator('.vt-entry.open .vt-act', { hasText: 'Mehr' }).click();
+await shot(phone, 'e-6-handy-mehr.png');
+await phone.locator('.vt-entry.open .vt-act', { hasText: 'Bearbeiten' }).click();
 await phone.waitForSelector('.vt-sheet .vt-edit');
 await phone.fill('#vt-e-notes', 'Neue Notiz\nzweite Zeile');
 await shot(phone, 'e-7-handy-bearbeiten.png');

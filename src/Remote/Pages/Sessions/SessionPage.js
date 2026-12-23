@@ -249,7 +249,7 @@ function RemoteSession(rootEl) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
     return mountVault({
-      root: rootEl, host: vaultPane, stage: frame.stage, stripMode: 'prompt',
+      root: rootEl, host: vaultPane, stage: frame.stage,
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: spec.kind, user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!client && client.connected, type: async (text) => !!client && client.connected && (await client.typeText(text)), focus: () => frame.stage.focus() },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,

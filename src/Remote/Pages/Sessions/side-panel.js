@@ -79,14 +79,15 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   const grab = el('div', 'sp-grab'); grab.append(el('span'));
   const head = el('div', 'sp-head'), title = el('h2', 'sp-title');
   const x = el('button', 'btn ghost icon-only sp-x'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.close')); x.append(icon('x'));
-  head.append(title, x);
+  const extras = el('div', 'sp-actions');                          // what a panel adds to the head (its own buttons), shown with that panel only
+  head.append(title, extras, x);
   const body = el('div', 'sp-body');
   node.append(grab, head, body);
   frame.main.append(node);
   root.append(scrim);
   keepFromStage(node);          // over the picture (a narrow page) a tap in the panel is for the panel
 
-  const slots = new Map(), titles = new Map(), buttons = new Map(), badges = new Map();
+  const slots = new Map(), actions = new Map(), titles = new Map(), buttons = new Map(), badges = new Map();
   const state = createPanelState({ storage, phone, paint });
   const hasFocus = () => node.contains(document.activeElement);
   /** The keyboard goes back to the machine; on a phone that would open the soft keyboard, so there it only leaves the panel. */
@@ -116,6 +117,7 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
     node.classList.toggle('sp-over', place === 'over');
     node.classList.toggle('sp-wide', state.wide());
     for (const [key, slot] of slots) slot.hidden = key !== id;
+    for (const [key, box] of actions) box.hidden = key !== id;
     if (id) { title.textContent = titles.get(id); node.setAttribute('aria-label', titles.get(id)); }
     if (id && place === 'sheet') for (const s of frame.sheetList || []) s.close();
     fitKeyboard();
@@ -164,6 +166,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
     add(id, { title: name }) {
       const slot = el('div', 'sp-slot sp-' + id); slot.hidden = true;
       body.append(slot); slots.set(id, slot); titles.set(id, name);
+      const acts = el('div', 'sp-acts'); acts.hidden = true;
+      extras.append(acts); actions.set(id, acts);
       state.add(id);
       const isOpen = () => state.current() === id;
       return {
@@ -171,6 +175,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
         hasFocus: () => slot.contains(document.activeElement),
         hooks: (more) => state.hooks(id, more),
         setBody: (...nodes) => slot.replaceChildren(...nodes),
+        /** Buttons of this panel in the head, before the cross; none: the head is bare again. */
+        setActions: (...nodes) => acts.replaceChildren(...nodes),
         setBadge: (n) => { badges.set(id, n); paintButtons(); },
         open: () => state.open(id),
         close: () => (isOpen() ? close() : true),
