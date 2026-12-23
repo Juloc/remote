@@ -31,3 +31,34 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | 25 | both | A terminal can be shared with an AI | open, later |
 | 26 | both | The layout of the browser's keys follows the connection (today always German) | built |
 | 27 | PC | The fast engine: the server's own H.264 passed on | seen with xrdp 0.10.7 of the Debian backports (`RDPGFX.md`); the xrdp of Debian 13 itself has none |
+
+## The second look, 23 Dec 2026 (0.4.0-dev.1 beside 0.37)
+
+Somebody who did not build it went through a day's steps in a real Chromium window (PC, keys made at the X level, the PC's own clipboard) and with an emulated phone of 375 px, both versions against the same throwaway xrdp desktops and sshd. Nothing broken was found.
+
+| Step | 0.37 | 0.4.0-dev.1 | Verdict |
+|---|---|---|---|
+| Clicks from the start page to the picture | 2 (phone 1) | 1 (phone 1); 2 more the first time for a machine typed by hand in the server's own network: allow, trust the certificate | better |
+| Height of the picture in a tab, 814 px page | 806 px | 730 px: the row of tabs and the bar stay | **worse** |
+| Letters, umlauts, AltGr, Shift, quick typing | all | all, also from a US keyboard to a German desktop (0.37 not tried there) | same |
+| Ctrl+C, X, V, Z, S, F, P, R, F5, held Ctrl | all | all | same |
+| Windows key | does not arrive in a tab | arrives in a tab; in full screen Esc, Alt and the Windows key | better |
+| Text both ways, crosswise, newest wins | works | works | same |
+| Picture, file to the machine | works | works | same |
+| Folder to the machine | refused with an English message | arrives as a ZIP file | better |
+| Picture from a Linux desktop | BMP only | BMP only without the helper of `tools/linux-desktop` | same |
+| File from the machine | its message says "tap to load" (not followed to the end) | three presses: clipboard, the row's menu, the file | **worse** |
+| Folder from a Linux desktop | nothing, and nothing is said | the same without the helper | same |
+| Sound on after connecting | yes | yes | same |
+| Full screen and back | works | works; top edge, long Esc | same |
+| Pulling the window | scaled, sharp after it stands still | the same; moved without a new size: nothing is sent | same |
+| Second machine | a second window | a tab, back in 0.2 s, typing goes on without a click | better |
+| A file copied on one machine, pasted on the other | not looked at | the text copied before is pasted, nothing is said | open |
+| Terminal: typing, Ctrl+C, paste, scroll, resize | works | works; Ctrl+C copies a selection | same |
+| Reload | asks "Connect again" | back by itself in 1.6 s | better |
+| Line cut for 10 s | typing again after 0.9 s | after 2.1 s, by itself | same |
+| Closed and opened again | the same session | the same session | same |
+| Phone: keyboard, Ctrl for one key, tap, double tap, right click by holding, two-finger scroll | works | works | same |
+| Phone: two-finger zoom | off at first | on | better |
+
+Seen once and not again: on a PC under very heavy load a pinch zoomed the whole page instead of the picture; later 10 of 10 were right. The cross of a tab is a part of the tab's button and cannot be reached by the keyboard (base `FrameTabs`).
