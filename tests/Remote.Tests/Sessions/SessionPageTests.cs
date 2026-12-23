@@ -62,6 +62,42 @@ public sealed class SessionPageTests
         Assert.DoesNotContain("<script>", html);             // no inline script (SEC-02): the module is linked by its address
     }
 
+    [Theory]
+    [InlineData("iframe", "same-origin", true)]
+    [InlineData("iframe", "cross-site", false)]
+    [InlineData("iframe", "same-site", false)]
+    [InlineData("document", "same-origin", false)]
+    [InlineData(null, null, false)]
+    public async Task Only_our_own_page_of_tabs_may_frame_a_session_and_the_list(string? dest, string? site, bool allowed)
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var id = await Add(kit, "rdp");
+        async Task<HttpResponseMessage> Get(string path)
+        {
+            var request = kit.Get(path, person.Token);
+            foreach (var name in new[] { "Sec-Fetch-Dest", "Sec-Fetch-Site" }) request.Headers.Remove(name);
+            if (dest is not null) { request.Headers.Add("Sec-Fetch-Dest", dest); request.Headers.Add("Sec-Fetch-Site", site); }
+            return await kit.Client.SendAsync(request);
+        }
+
+        foreach (var path in new[] { $"/session/{id}", "/connections" })
+        {
+            var r = await Get(path);
+            var policy = r.Headers.GetValues("Content-Security-Policy").Single();
+            Assert.Contains(allowed ? "frame-ancestors 'self'" : "frame-ancestors 'none'", policy);
+            Assert.Equal(allowed ? "SAMEORIGIN" : "DENY", r.Headers.GetValues("X-Frame-Options").Single());
+            Assert.DoesNotContain("frame-src 'self'", policy);
+        }
+
+        // the page of tabs frames us and nothing else, and nobody frames it; no other page may be framed
+        var tabs = await Get("/sessions");
+        var own = tabs.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.EndsWith("frame-src 'self'", own);
+        Assert.Contains("frame-ancestors 'none'", own);
+        Assert.Contains("frame-ancestors 'none'", (await Get("/settings")).Headers.GetValues("Content-Security-Policy").Single());
+    }
+
     [Fact]
     public async Task A_terminal_connection_leads_to_the_terminal_page_and_the_other_way_round()
     {

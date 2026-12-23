@@ -1,14 +1,15 @@
-/* The info of a band (docs/PLAN-SESSION-UI.md, "Info"): the dot and the connection text, and, with an agent, three bars with the number inside (CPU, RAM, Disk; 58 x 16 px, dimmed when older than 10 s).
+/* The info of a band (docs/PLAN-SESSION-UI.md, "Info"): the word for a bad line and the connection text, and, with an agent, three bars with the number inside (CPU, RAM, Disk; 58 x 16 px, dimmed when older than 10 s).
  * What is drawn comes from info.js; this file only sets text and classes (SEC-05). */
 import { el } from './session-core.js';
 import { barLevel, isStale } from './info.js';
+import { t } from './i18n.js';
 
 const BARS = [['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Disk']];
 
 export function createInfo({ phone = false } = {}) {
   const node = el('div', 'rinfo' + (phone ? ' phinfo-conn' : ''));
-  const dot = el('i', 'sdot'), text = el('span');
-  if (phone) node.append(dot);          // a computer puts the dot in the connection button (pc-bars.js)
+  const dot = el('small'), text = el('span'); dot.hidden = true;          // the state of the line as a word, only when something is wrong (the owner, 23 Dec 2026: no dots)
+  if (phone) node.append(dot);          // a computer puts the word in the connection button (pc-bars.js)
   node.append(text);
   const wrap = el('div', 'rbars'); wrap.hidden = true;
   const bars = {};
@@ -19,9 +20,9 @@ export function createInfo({ phone = false } = {}) {
   let at = 0;
   return {
     node, bars: wrap, dot,
-    /** The other layout (a width change): a phone shows the dot in front of the text; a computer's bar takes the dot into its connection button when it is built. */
+    /** The other layout (a width change): a phone shows the word in front of the text; a computer's bar takes the word into its connection button when it is built. */
     setPhone(on) { node.classList.toggle('phinfo-conn', !!on); if (on) node.prepend(dot); else dot.remove(); },
-    setConn(level, line) { dot.className = 'sdot' + (level === 'ok' ? '' : ' ' + level); if (text.textContent !== line) text.textContent = line; },
+    setConn(level, line) { dot.hidden = level === 'ok'; const word = level === 'bad' ? t('rs.js.line_lost') : level === 'warn' ? t('rs.js.line_slow') : ''; if (dot.textContent !== word) dot.textContent = word; if (text.textContent !== line) text.textContent = line; },
     /** loads = { cpu, ram, disk } (null: no agent / nothing yet). */
     setLoad(loads, now = Date.now()) {
       wrap.hidden = !loads;

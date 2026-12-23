@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 - Added: the programs of the computer in the bar under the picture: the list of a program's windows with a close button each (rest the mouse on it or click), close with the middle button, a menu on the right button, and pinned programs that stand first, start with a click and can be dragged into your order.
+- Added: open computers stand side by side in tabs, at the top or the left. Switching takes no time, every computer stays connected; one in the back pauses its picture and is silent, a terminal goes on. On a phone the name in the bar leads to the others.
 - Fixed: sound is on after connecting and after a broken line, unless you switched it off; the microphone can be switched on again.
 - Fixed: Ctrl+V keeps what you copied on the remote computer (formatting, files, pictures), waits until the computer has the new text, pastes cells of Excel and Word as text and files at once. A held Ctrl stays held. Accents and AltGr characters arrive whole.
 - Fixed: on a phone the keyboard no longer covers the keys, opens again after the back gesture, leaves more room for the picture, and Ctrl or Alt is let go after the next key; with the keyboard open the picture can be moved by hand.

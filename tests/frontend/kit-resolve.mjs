@@ -9,7 +9,12 @@ import { resolve as res } from 'node:path';
 const root = res(process.cwd(), 'base/src/Base.Ui/Components/Script');
 export async function resolve(specifier, context, next) {
   const m = /(?:^|\\/)c\\/([A-Za-z0-9_.-]+\\.js)$/.exec(specifier);
-  if (m) return next(pathToFileURL(res(root, m[1])).href, context);
+  if (m) {
+    // most shared scripts live in Components/Script, the script of a part in the folder of the part
+    const { existsSync, readdirSync } = await import('node:fs');
+    const parts = res(root, '..'), at = [root, ...readdirSync(parts).map((d) => res(parts, d))].find((d) => existsSync(res(d, m[1])));
+    return next(pathToFileURL(res(at || root, m[1])).href, context);
+  }
   try { return await next(specifier, context); } catch (e) {
     const flat = /^\\.\\/([A-Za-z0-9_.-]+\\.js)$/.exec(specifier), pages = res(process.cwd(), 'src/Remote/Pages');
     if (!flat || !context.parentURL || !context.parentURL.includes('/src/Remote/Pages/')) throw e;
