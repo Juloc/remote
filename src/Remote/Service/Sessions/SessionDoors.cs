@@ -1,3 +1,4 @@
+using Base.Accounts;
 using System.Net.WebSockets;
 using Base.Core;
 using Base.Service;
@@ -28,6 +29,7 @@ public static class SessionDoors
         new("GET", ClipPattern, DoorProof.Session),
         new("GET", SftpPattern, DoorProof.Session),
         new("POST", UploadPattern, DoorProof.Session),
+        new("GET", PicturePattern, DoorProof.Session),
     ];
 
     public static void Map(IEndpointRouteBuilder app)
@@ -37,6 +39,22 @@ public static class SessionDoors
         app.MapGet(ClipPattern, ClipAsync).ExcludeFromDescription();
         app.MapGet(SftpPattern, SftpAsync).ExcludeFromDescription();
         app.MapPost(UploadPattern, UploadAsync).ExcludeFromDescription();
+        app.MapGet(PicturePattern, PictureAsync).ExcludeFromDescription();
+    }
+
+    /// <summary>The last still of one of the person's desktops (the start page shows it); "404" when there is none. The address holds the time it was taken, so the browser may keep it.</summary>
+    public const string PicturePattern = "/api/remote/picture/{id}";
+
+    private static async Task PictureAsync(HttpContext ctx, Guid id)
+    {
+        if (await EnterAsync(ctx, socket: false) is not var (scope, caller)) return;
+        var still = await LastPictures.ReadAsync(scope.Sql, ctx.RequestServices.GetRequiredService<RowSecret>(), caller.UserId, id, ctx.RequestAborted);
+        if (still is null) { await HttpErrors.WriteAsync(ctx, Error.NotFound("session.no_picture", "There is no picture.")); return; }
+        ctx.Response.ContentType = still.Type;
+        ctx.Response.ContentLength = still.Bytes.Length;
+        ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Response.Headers.CacheControl = "private, max-age=86400";
+        await ctx.Response.Body.WriteAsync(still.Bytes, ctx.RequestAborted);
     }
 
     private static readonly Error Refused = Error.Forbidden("request.refused", "Request refused.");

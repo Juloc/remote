@@ -16,7 +16,7 @@ import { groupWindows } from './remote-apps.js';
 export function createDeskLink(o, win = window) {
   const d = win.baseDesk;
   const able = !!d && typeof d.on === 'function' && typeof d.session === 'function' && typeof d.hello === 'function';
-  let can = [], n = 0, session = '', told = [], front = '', sig = '', barSig = '', state = 'off', count = null, groups = [], apps = new Map(), full = false;
+  let can = [], n = 0, session = '', told = [], front = '', sig = '', barSig = '', state = 'off', groups = [], apps = new Map(), full = false;
   const has = (x) => can.includes(x);
   const apply = () => {
     const ui = o.ui();
@@ -25,7 +25,7 @@ export function createDeskLink(o, win = window) {
   };
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
-    const tools = barTools({ t: o.t, name: o.name, state, windows: count, sound: o.kind === 'rdp', files: o.kind === 'ssh', vault: !!o.vault });
+    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind });
     const s = JSON.stringify(tools);
     if (s === barSig) return;
     barSig = s; d.bar(tools);
@@ -53,9 +53,9 @@ export function createDeskLink(o, win = window) {
   return {
     get session() { return session; },
     connected() { forget(); session = sessionId(o.conn, ++n) || ''; state = 'ok'; if (able) { apply(); sendBar(); tell(); } },
-    lost() { if (able) forget(); else session = ''; state = 'warn'; groups = []; count = null; if (able) { apply(); sendBar(); } },
+    lost() { if (able) forget(); else session = ''; state = 'warn'; groups = []; if (able) { apply(); sendBar(); } },
     ended() { if (able) forget(); else session = ''; state = 'off'; if (able) { apply(); sendBar(); } },
-    windows(st) { groups = st && st.available ? groupWindows(st.windows, st.apps, []) : []; apps = st && st.available ? launchable(groups, st.apps) : new Map(); count = st && st.available ? deskWindows(groups).windows.length : null; if (able) { sendBar(); tell(); } },
+    windows(st) { groups = st && st.available ? groupWindows(st.windows, st.apps, []) : []; apps = st && st.available ? launchable(groups, st.apps) : new Map(); if (able) { sendBar(); tell(); } },
     relayout() { if (able) apply(); },
     full(on) { full = !!on; if (able) apply(); },
   };

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inDeskWindow, isSessionHref, openDecision, wireDeskOpen, deskTitle } from '../../../src/Remote/Pages/Connections/desk-open.js';
-import { connectionMenuKeys } from '../../../src/Remote/Pages/Sessions/session-parts.js';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -43,9 +42,9 @@ test('a click in the desk sends the window request and is stopped; when the desk
   assert.equal(stopped, 1);
   win.accept = false; click();
   assert.equal(stopped, 1);
-  win.baseDesk = undefined; win.location = { href: '', origin: 'https://remote.example.com' }; click();            // outside the desk: no call, the page of tabs opens it
+  win.baseDesk = undefined; win.location = { href: '', origin: 'https://remote.example.com' }; click();            // outside the desk: no call
   assert.equal(calls.length, 2);
-  assert.equal(win.location.href, `/sessions?open=${ID}`);
+  assert.equal(stopped, 1); assert.equal(win.location.href, '');          // one machine per window: the link is the browser's
   const opened = [];
   win.location.href = ''; win.parent = { location: { origin: win.location.origin }, baseTabs: { open: (h) => opened.push(h) } }; click();            // in a tab: the page around opens it
   assert.deepEqual(opened, [`/session/${ID}`]); assert.equal(win.location.href, '');
@@ -67,8 +66,3 @@ test('the window title is sent at once, or when the page has loaded and dock.js 
   assert.doesNotThrow(() => deskTitle('x', { addEventListener: () => {} }));
 });
 
-test('the name menu loses "back" only in a desk window', () => {
-  assert.ok(connectionMenuKeys({ kind: 'rdp' }).includes('back'));
-  assert.ok(!connectionMenuKeys({ kind: 'rdp', inDesk: true }).includes('back'));
-  assert.deepEqual(connectionMenuKeys({ kind: 'ssh', inDesk: true }), ['reconnect', 'fullscreen', 'openUrl', 'disconnect']);
-});

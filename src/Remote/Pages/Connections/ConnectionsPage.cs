@@ -12,7 +12,7 @@ namespace Remote.Connections;
 /// </summary>
 [Page("/connections", RemotePermissions.Use)]
 [Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: with JulOS the one service finds the person's key (two reads), reads the own connections and calls JulOS over the network, so the warm time is JulOS's; on its own it is two reads
-public sealed class ConnectionsPage(ListConnections read, RecentConnections opened) : Page
+public sealed class ConnectionsPage(ListConnections read, RecentConnections opened, ReadStartFacts facts) : Page
 {
     /// <summary>How many "Last used" rows stand first, and from how many connections on the group is there.</summary>
     private const int RecentShown = 4, RecentFrom = 3;
@@ -21,9 +21,10 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     private ConnectionList _list = new([], [], 0, true);
     private Error? _problem;
     private string _query = "";
-    private string _view = ViewList;
+    private string _view = ViewStart;
 
-    private const string ViewList = "list", ViewTiles = "tiles", ViewCookie = "remote-view";
+    private const string ViewStart = "start", ViewList = "list", ViewTiles = "tiles", ViewCookie = "remote-view";
+    private StartFacts _facts = new([], new Dictionary<Guid, long>());
 
     private static readonly Column<ConnectionRow>[] Columns =
     [
@@ -57,6 +58,12 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }          // JulOS does not answer and the person has no connection of their own: a state of the page, not a failure of it
         _list = result.Value;
+        if (IsStart)
+        {
+            var told = await c.Run(facts, default);
+            if (told.Ok) _facts = told.Value;
+            return;
+        }
         if (_query.Length > 0 || _list.Connections.Count < RecentFrom) return;
         var ids = await c.Run(opened, default);
         if (!ids.Ok) return;
@@ -72,12 +79,32 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     private static string ChooseView(PageContext c)
     {
         var asked = c.Query("view");
-        if (asked is ViewList or ViewTiles)
+        if (asked is ViewStart or ViewList or ViewTiles)
         {
             c.Request.HttpContext.Response.Cookies.Append(ViewCookie, asked, new CookieOptions { Path = "/", HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(365) });
             return asked;
         }
-        return c.Request.Cookies[ViewCookie] == ViewTiles ? ViewTiles : ViewList;
+        return c.Request.Cookies[ViewCookie] is ViewList or ViewTiles ? c.Request.Cookies[ViewCookie]! : ViewStart;
+    }
+
+    /// <summary>The start look: not the list or the tiles, and nothing searched (a search shows the list).</summary>
+    private bool IsStart => _view == ViewStart && _query.Length == 0;
+
+    /// <summary>The start: the one opened last first, then the others in their order; machines of JulOS without a connection get their "New" below.</summary>
+    private void DefineStart(PageBody page)
+    {
+        var at = _facts.Opened.ToDictionary(o => o.Id, o => o.At);
+        var rows = _list.Connections.ToList();
+        var last = _facts.Opened.Select(o => rows.FirstOrDefault(r => r.Connection.Id == o.Id)).FirstOrDefault(r => r is not null);
+        if (last is not null) { rows.Remove(last); rows.Insert(0, last); }
+        if (rows.Count == 0 && _list.Machines.Count == 0)
+        {
+            page.Add(new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new?start=1", "rs.new"));
+            page.Add(new El(Tag.Div, Quick).Class("form-actions"));
+            return;
+        }
+        page.Add(new StartView(rows, at, _facts.Pictures, _list.Machines));
+        page.Add(new ActionBar(null, null, new LinkButton("/connections?view=list", "rs.view.list", ButtonKind.Quiet) { IconName = "list" }, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true });
     }
 
     private bool Matches(ConnectionRow r) =>
@@ -114,7 +141,8 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
 
     public override void Define(PageBody page)
     {
-        page.Title("rs.connections").Sub("rs.connections_sub");
+        page.Title("rs.connections");
+        if (!IsStart) page.Sub("rs.connections_sub");
         if (_problem is { } problem)
         {
             // every connection is in JulOS and it does not answer: an empty list would be wrong
@@ -122,13 +150,20 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
             return;
         }
         if (_list.JulOsProblem is { } missing) JulOsNotice(page, missing);
+        if (IsStart)
+        {
+            if (!_list.HostsKnown) page.Add(new Notice("", new T("rs.hosts_unknown")));
+            if (_list.Unreadable > 0) page.Add(new Notice("warn", new Say("rs.unreadable", ("count", _list.Unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+            DefineStart(page);
+            return;
+        }
 
         page.Add(new FilterBar("rs.connections", "/connections", [])
         {
             SearchValue = _query,
             SearchPlaceholderKey = "rs.search",
             SearchLabelKey = "rs.search",
-            Views = new ViewSwitch("view", _view, new ViewChoice(ViewList, "rs.view.list", "list"), new ViewChoice(ViewTiles, "rs.view.tiles", "grid")),
+            Views = new ViewSwitch("view", _view == ViewStart ? ViewList : _view, new ViewChoice(ViewStart, "rs.view.start", "monitor"), new ViewChoice(ViewList, "rs.view.list", "list"), new ViewChoice(ViewTiles, "rs.view.tiles", "grid")),
         });
         if (!_list.HostsKnown) page.Add(new Notice("", new T("rs.hosts_unknown")));
         if (_list.Unreadable > 0) page.Add(new Notice("warn", new Say("rs.unreadable", ("count", _list.Unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture)))));

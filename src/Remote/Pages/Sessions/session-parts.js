@@ -24,33 +24,6 @@ export function terminalMenuKeys({ vault = false, fullscreen = true } = {}) {
   return ['copy', 'paste', 'newTab', 'closeTab', 'files', 'reconnect', ...(fullscreen ? ['fullscreen'] : []), 'fontSmaller', 'fontLarger', 'fontReset', 'search', 'openUrl', ...(vault ? ['vault'] : []), 'disconnect'];
 }
 
-/* ---------- decision 22: the top band of a computer (as in JulOS 0.37), the sheet of a phone ---------- */
-
-/** The menus of the top band in order, by kind: the connection, then Keys, Combos, View, Windows (a picture with an agent), Sound (RDP), and the clipboard button. A terminal has no Windows and no Sound. */
-export function bandMenus({ kind, machine = false }) {
-  const picture = kind !== 'ssh';
-  return ['connection', 'keys', 'combos', 'view', ...(picture && machine ? ['windows'] : []), ...(kind === 'rdp' ? ['sound'] : []), 'clip'];
-}
-
-/** The rows of the connection menu of a computer, in order. The vault has its own button in the bar; its row is here only where that button cannot be seen (the desk's title bar). */
-export function connectionMenuKeys({ kind, vault = false, inDesk = false, own = false }) {
-  // in a desk window the way back to the list is the desk's (the window closes, decision 21), so the row goes
-  return ['reconnect', 'fullscreen', ...(kind === 'ssh' ? ['openUrl'] : ['extra', own ? 'pinback' : 'popout', 'diagAudio', 'diagClip']), ...(vault ? ['vault'] : []), ...(inDesk ? [] : ['back']), 'disconnect'];
-}
-
-/** The keys menu: which rows a kind has. The picture has the Windows key, Ctrl+Alt+Del and the Win hold key; the terminal does not. */
-export function keysMenuKeys({ kind }) {
-  const picture = kind !== 'ssh';
-  return {
-    // "To the remote PC", the first rows of the Keys menu (the owner's reference of 18 Dec): text keys and the chord they send
-    rows: picture ? [['rs.js.k_cad', 'ctrl+alt+delete'], ['rs.js.k_alttab', 'alt+tab'], ['rs.js.k_ctrlesc', 'ctrl+esc'], ['rs.js.k_win', 'win']] : [['rs.js.k_ctrlc', 'ctrl+c'], ['rs.js.k_ctrld', 'ctrl+d'], ['rs.js.k_esc', 'esc'], ['rs.js.k_tab', 'tab']],
-    keys: [['Esc', 'esc'], ['Tab', 'tab'], ['Shift+Tab', 'shift+tab'], ...(picture ? [['Win', 'win'], ['Ctrl+Alt+Del', 'ctrl+alt+delete']] : [])],
-    holds: picture ? ['ctrl', 'alt', 'shift', 'super'] : ['ctrl', 'alt', 'shift'],
-    nav: [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'], ['Enter', 'enter'], ['⌫', 'backspace'], ['Del', 'delete'], ['Home', 'home'], ['End', 'end'], ['PgUp', 'pageup'], ['PgDn', 'pagedown']],
-    fkeys: Array.from({ length: 12 }, (_, i) => ['F' + (i + 1), 'f' + (i + 1)]),
-  };
-}
-
 /** The rows of the phone sheet, in order, no section labels. A terminal has its font and search rows; RDP has sound, volume and speed; VNC has resolution and frame rate but no sound. */
 export function phoneSheetKeys({ kind, vault = false }) {
   if (kind === 'ssh') return terminalMenuKeys({ vault });

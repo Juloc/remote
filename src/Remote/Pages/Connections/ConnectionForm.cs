@@ -79,7 +79,7 @@ internal static class ConnectionForm
     /// <summary>
     /// The form of the page. <paramref name="row"/> is the stored connection (a change: its kind, only its groups) or null (a new one: the kind is the first field and every group is written, the script shows the chosen kind's).
     /// </summary>
-    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null, Connection? prefill = null)
+    public static Form Build(string action, string kind, ConnectionRow? row, long version, IReadOnlyList<HostRow> machines, Guid? preferredHost, FormState state, IReadOnlyList<string>? folders = null, Connection? prefill = null, bool brief = false)
     {
         var c = row?.Connection ?? prefill;
         var isNew = row is null;
@@ -102,7 +102,8 @@ internal static class ConnectionForm
         }
         // the folder the list groups this connection in: a text with the folders that exist as suggestions (the base's datalist, base decision 733)
         where.Add(new FormControl("folder", "rs.f.folder", state, maxLength: ConnectionRules.MaxFolder, start: c?.Folder ?? "").Hint("rs.f.folder_hint").Hints("off").Suggestions(folders ?? []));
-        where.Add(new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint(choose ? "rs.f.address_hint" : "rs.f.address_only").Raw().Hints("off"));
+        var addressField = new FormControl("address", "rs.f.address", state, maxLength: 253, start: c?.Address ?? "").Hint(choose ? "rs.f.address_hint" : "rs.f.address_only").Raw().Hints("off");
+        where.Add(addressField);
         // a new connection leaves the port empty: the kind's usual one is used (and shown by the script), so changing the kind never leaves the old kind's port behind
         where.Add(new FormControl("port", "rs.f.port", state, ControlKind.Number, start: c is null ? "" : c.Port.ToString(CultureInfo.InvariantCulture)).Range("1", "65535").Hint(isNew ? "rs.f.port_hint" : "rs.f.port_hint_set"));
 
@@ -160,6 +161,17 @@ internal static class ConnectionForm
             new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint"))
         { Open = state.Entered || c is { Colour.Length: > 0 } or { Label.Length: > 0 } or { Icon.Length: > 0 } or { Position: not null } });
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
+        if (brief)
+        {
+            // the short way in: the kind, the name and the address; everything else, with all its groups, behind "More"
+            var first = new List<IComponent> { where[0], where[1] };
+            first.Add(addressField);
+            var more = where.Where(w => !first.Contains(w)).ToList();
+            var all = new List<IComponent> { new HiddenField("version", version.ToString(CultureInfo.InvariantCulture)) };
+            all.AddRange(first);
+            all.Add(new FoldCard("rs.more", [new Card("rs.g.connection", [.. more]), .. fields.Skip(2)]) { Quiet = true, Open = state.Entered });
+            return new Form(action, [.. all]) { Id = "conn-new" };
+        }
         fields.Add(new El(Tag.Div, new LinkButton("/connections", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions"));
         return new Form(action, [.. fields]) { Id = isNew ? "conn-new" : null };
     }

@@ -1,7 +1,7 @@
 // Which parts of the session frame a terminal and a picture get (no browser): node --test tests/frontend
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bandParts, terminalMenuKeys, MAX_MENU_ROWS, bandMenus, connectionMenuKeys, keysMenuKeys, phoneSheetKeys, zoomState, ZOOM_PRESETS, volumeToGain, nearestVolume, loadVolume, saveVolume, touchModeRow } from '../../../src/Remote/Pages/Sessions/session-parts.js';
+import { bandParts, terminalMenuKeys, MAX_MENU_ROWS, phoneSheetKeys, zoomState, ZOOM_PRESETS, volumeToGain, nearestVolume, loadVolume, saveVolume, touchModeRow } from '../../../src/Remote/Pages/Sessions/session-parts.js';
 import { connText } from '../../../src/Remote/Pages/Sessions/info.js';
 
 test('a terminal has no frame rate, zoom, sound or keys panel; the clipboard it has', () => {
@@ -26,26 +26,6 @@ test('the info line of a terminal is the latency only, with no fps', () => {
   assert.equal(connText({ fps: 60, ms: 35, kbps: 0 }, String, { phone: true }), '35 ms · 60 fps');
 });
 
-test('the PC band has the same menus in order; a picture with an agent adds Windows, RDP adds Sound, a terminal has neither', () => {
-  assert.deepEqual(bandMenus({ kind: 'rdp', machine: true }), ['connection', 'keys', 'combos', 'view', 'windows', 'sound', 'clip']);
-  assert.deepEqual(bandMenus({ kind: 'rdp' }), ['connection', 'keys', 'combos', 'view', 'sound', 'clip']);
-  assert.deepEqual(bandMenus({ kind: 'vnc', machine: true }), ['connection', 'keys', 'combos', 'view', 'windows', 'clip']);
-  assert.deepEqual(bandMenus({ kind: 'ssh', machine: true }), ['connection', 'keys', 'combos', 'view', 'clip']);
-});
-test('the connection menu: the terminal has Open address, both have Back and Disconnect, the vault only with a vault', () => {
-  assert.deepEqual(connectionMenuKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'popout', 'diagAudio', 'diagClip', 'vault', 'back', 'disconnect']);
-  assert.ok(connectionMenuKeys({ kind: 'rdp', own: true }).includes('pinback') && !connectionMenuKeys({ kind: 'rdp', own: true }).includes('popout'));
-  assert.deepEqual(connectionMenuKeys({ kind: 'ssh' }), ['reconnect', 'fullscreen', 'openUrl', 'back', 'disconnect']);
-});
-test('the keys menu: the picture has Win, Ctrl+Alt+Del and the Win hold key, the terminal has not; 12 F keys', () => {
-  const p = keysMenuKeys({ kind: 'rdp' }), s = keysMenuKeys({ kind: 'ssh' });
-  assert.deepEqual(p.keys.map((k) => k[1]), ['esc', 'tab', 'shift+tab', 'win', 'ctrl+alt+delete']);
-  assert.deepEqual(p.holds, ['ctrl', 'alt', 'shift', 'super']);
-  assert.deepEqual(s.keys.map((k) => k[1]), ['esc', 'tab', 'shift+tab']);
-  assert.deepEqual(s.holds, ['ctrl', 'alt', 'shift']);
-  assert.equal(p.fkeys.length, 12);
-  assert.deepEqual(p.nav.map((k) => k[1]).slice(4), ['enter', 'backspace', 'delete', 'home', 'end', 'pageup', 'pagedown']);
-});
 test('the phone sheet: the rows in order by kind, no sections', () => {
   assert.deepEqual(phoneSheetKeys({ kind: 'rdp', vault: true }), ['reconnect', 'fullscreen', 'extra', 'sound', 'volume', 'mic', 'performance', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'diagAudio', 'diagClip', 'vault', 'disconnect']);
   assert.deepEqual(phoneSheetKeys({ kind: 'vnc' }), ['reconnect', 'fullscreen', 'extra', 'resolution', 'dispSize', 'frameRate', 'perfLine', 'touchMode', 'touchSettings', 'keyboardFollows', 'keyboardMode', 'autoKb', 'diagAudio', 'diagClip', 'disconnect']);

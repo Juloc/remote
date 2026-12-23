@@ -8,9 +8,6 @@ export function inDeskWindow({ hasDesk, framed, deskOrigin }) {
   return !!hasDesk && !!framed && typeof deskOrigin === 'string' && deskOrigin !== '';
 }
 
-/** The address of the page of tabs (SessionsPage) that opens this machine. */
-export const tabsHref = (sessionHref) => '/sessions?open=' + (/^\/session\/([0-9a-f-]{36})/i.exec(sessionHref || '')?.[1] || '');
-
 /** A link to a session page of this app: /session/<id> (and its terminal), no other. */
 export function isSessionHref(href) {
   return /^\/session\/[0-9a-f-]{36}(\/terminal)?(\?[^#]*)?$/i.test(href);
@@ -41,10 +38,8 @@ export function wireDeskOpen(titleOf, win = window, doc = document) {
     const plainClick = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !a.target;
     const d = openDecision({ inDesk: inDeskWindow(readDeskPage(win, doc)), href: a.getAttribute('href') || '', title: titleOf(a), plainClick });
     if (inDeskWindow(readDeskPage(win, doc))) { if (d.action === 'desk' && win.baseDesk.open(d.url, d.title)) e.preventDefault(); return; }
-    // outside the desk the machines stand side by side in tabs (SessionsPage.js); a click with a key or into another window stays the browser's
-    if (!plainClick || !isSessionHref(a.getAttribute('href') || '')) return;
-    e.preventDefault();
+    // outside the desk a machine is opened in the window as any link is (one machine per window); inside a page of tabs, that page takes it
     const host = tabHost(win);
-    if (host) host.open(a.getAttribute('href')); else win.location.href = tabsHref(a.getAttribute('href'));
+    if (host && plainClick && isSessionHref(a.getAttribute('href') || '')) { e.preventDefault(); host.open(a.getAttribute('href')); }
   });
 }

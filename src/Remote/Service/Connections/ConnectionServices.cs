@@ -134,14 +134,18 @@ public sealed class MoveConnection(IJulOsLink link, ConnectionBook book) : Servi
 
 /// <summary>Takes a connection and its stored login out of the vault for good.</summary>
 [NoTool("it deletes the logins of the person (TOOL-04)")]
-public sealed class DeleteConnection(IJulOsLink link, ConnectionBook book) : Service<Guid, None>
+public sealed class DeleteConnection(IJulOsLink link, ConnectionBook book, DataSources data) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
         var access = await link.OpenAsync(c.UserId, c.Ct);
-        return access.Ok ? await book.DeleteAsync(access.Value, c.In, c.Ct) : access.Error!;
+        if (!access.Ok) return access.Error!;
+        var deleted = await book.DeleteAsync(access.Value, c.In, c.Ct);
+        // its picture goes with it (it shows what was on the screen)
+        if (deleted.Ok) await data.Write.ExecAsync("delete from last_pictures where user_id = $1 and connection_id = $2", c.Ct, c.UserId, c.In);
+        return deleted;
     }
 }
 

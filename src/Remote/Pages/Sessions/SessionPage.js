@@ -25,7 +25,8 @@ import { MouseInput } from './mouse.js';
 import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
-import { buildComputerBars } from './pc-bars.js';
+import { buildComputerBars } from './pc-bar.js';
+import { createStill } from './still.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { createClipboard } from './clip-page.js';
 import { topLevel } from './clip-incoming.js';
@@ -102,8 +103,10 @@ function RemoteSession(rootEl) {
   let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => shown.schedule() });
+  let transfer = null;       // what is on the way to the machine: { text, share, cancel }
+  let grabbed = false;       // the session has the keys (keys-grab.js)
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
-  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel, share) => { transfer = text === null ? null : { text, cancel: cancel && cancel.run, share }; if (text === null) frame.msg.release('xfer'); else frame.msg.hold('xfer', text, cancel); ui.refresh?.(); }, sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
     goes: async (what) => order.sent(what.picture ? await signatureOf(what.picture) : itemSig(what.files)) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
@@ -218,13 +221,26 @@ function RemoteSession(rootEl) {
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, panel, quick, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, fitKeys, taskbar })
     : buildComputerBars(frame, {
-      ...common, panel, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar,
-      view: { zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
-      sound: { rows: () => settingRows() },
+      ...common, panel, name: spec.name, id: spec.id, colour: rootEl.dataset.colour, label: rootEl.dataset.label, inDesk, rows, taskbar, leave, back: toConnections,
+      go: (m) => { location.href = '/session/' + m.id; }, focus: () => frame.stage.focus(),
+      editConnection: rootEl.dataset.quick === '1' ? null : () => { location.href = '/connections/' + spec.id; },
+      keysTaken: () => grabbed,
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
+      picture: {
+        zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)) },
+        resolution: () => stored.resolution, setResolution: (v) => setResolution(v),
+        performance: settingsOf(spec.kind).performance ? () => !!stored.performance : null, setPerformance: (v) => keepSetting('performance', v),
+        quality: () => quality, setQuality, perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) }, popOut, pinBack: common.pinBack,
+      },
+      sound: settingsOf(spec.kind).sound ? {
+        on: soundOn, toggle: () => toggleSound(), volume: () => loadVolume(localStorage), setVolume,
+        micCan: () => !!client?.audio?.micSupported, micOn: () => !!client?.audio?.micOn, toggleMic: () => toggleMic(), micLevel: () => client?.audio?.micLevel || 0,
+      } : {},
+      send: { files: () => sender.pickFiles(), folder: () => sender.pickFolder() }, transfer: () => (transfer ? [transfer] : []),
     }));
   let ui = buildBands();
   /* the JulOS desk (desk-link.js, DECISIONS 32): the machine's programs go to the desk's taskbar, the bar into the title bar, and the desk's asks come back bound to this session and its windows */
+  const still = createStill({ connId: spec.id, frame: () => (client && client.connected && display && !document.hidden && display.drawnOnce ? display.flatten() : null) });
   const desk = createDeskLink({
     conn: spec.id, name: spec.name, t, kind: spec.kind, vault: hasVault, ui: () => ui,
     act: (action, id) => { if (action === 'launch') { taskbar.launch(id); return; } const w = { id: Number(id) }; if (action === 'activate') taskbar.activate(w); else if (action === 'minimise') taskbar.minimise(w); else if (action === 'close') taskbar.close(w); },
@@ -292,14 +308,14 @@ function RemoteSession(rootEl) {
     });
   }
   if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
-  panel.restore();
+  if (phone) panel.restore();
 
   /* the info: the dot and the connection text every second (the machine's load comes from the sysinfo poll) */
   function updateInfo() {
     const now = Date.now(), c = client;
     const sample = c && c.perf ? c.perf.sample(performance.now()) : { fps: 0, kbps: 0, reaction: null };
     const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
-    info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }));
+    info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }), { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps });
     info.tick(now);
   }
   setInterval(() => { grab.refresh(); if (host) host.line(window, !everConnected || !reconnecting && !lostForGood); if (!unseen()) updateInfo(); }, 1000); updateInfo();
@@ -473,12 +489,12 @@ function RemoteSession(rootEl) {
   const grab = createKeyGrab({
     win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone,
     mine: (target) => inPicture({ target }), live: () => !!client && client.connected && !inBack,
-    closes: () => !!(ui.pop && ui.pop.isOpen()) || (frame.sheetList || []).some((s) => s.isOpen()),
+    closes: () => !!(ui.pop && ui.pop.isOpen()) || !!panel.current() || (frame.sheetList || []).some((s) => s.isOpen()),
     first: (e) => tabKey(e, host), sync: (e) => keys.sync(e),
     down: (e) => { if (keys.down(e) === 'stop' || browserKey(e)) e.preventDefault(); }, up: (e) => { if (keys.up(e)) e.preventDefault(); },
     focus: () => frame.stage.focus(), blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
     release: () => { if (client) client.releaseAll(); keys.clear(); },
-    changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
+    changed: (on) => { grabbed = on; lock.want(on); ui.refresh?.(); }, say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
   });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
   const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };
@@ -651,7 +667,7 @@ function RemoteSession(rootEl) {
       if (client !== c) return;
       if (st === 5) keys.clear();          // the line is gone: no key counts as held any more (the server lets them go on the machine)
       setTimeout(() => grab.refresh(), 0);
-      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); still.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
@@ -716,6 +732,12 @@ function RemoteSession(rootEl) {
     stopPopWatch = watchWindow({ win: w, onClosed: () => { popped = null; autoTake = true; keptAsked = false; everConnected = false; start(); } });
   }
   const back = () => ({ label: t('rs.js.back'), run: toConnections });
+  /** "Trennen": the connection is let go and the server keeps the session for a while; the page goes back to the start (a window of its own closes). */
+  function leave() {
+    intentional = true; clearTimeout(retryTimer); generation++; still.stop();
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(true); }
+    if (own) window.close(); else toConnections();
+  }
   /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */
   function reconnect() {
     intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
@@ -726,7 +748,7 @@ function RemoteSession(rootEl) {
   function end(text) {
     intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
-    stopWindowBar(); desk.ended(); reconnecting = false; frame.msg.release('reconnect');
+    still.stop(); stopWindowBar(); desk.ended(); reconnecting = false; frame.msg.release('reconnect');
     if (host && !text) { host.close(window); return; }
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
   }
