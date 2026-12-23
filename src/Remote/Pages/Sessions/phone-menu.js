@@ -6,7 +6,7 @@ import { el } from './session-core.js';
 import { sign } from './session-signs.js';
 import { CHOICES, HOLD_KEYS, F_KEYS, KEY_GRID, labelOf, linkNumbers } from './session-actions.js';
 
-const TERMINAL_GRID = [['esc', 'esc', 'Esc'], ['tab', 'tab', 'Tab'], ['stab', 'shift+tab', 'Shift+Tab'], ['cc', 'ctrl+c', 'Ctrl+C'], ['cd', 'ctrl+d', 'Ctrl+D'], ['cz', 'ctrl+z', 'Ctrl+Z'], ['cl', 'ctrl+l', 'Ctrl+L'], ['cr', 'ctrl+r', 'Ctrl+R']];
+const TERMINAL_GRID = [['esc', 'esc', 'Esc'], ['tab', 'tab', 'Tab'], ['stab', 'shift+tab', 'rs.js.keyrows.l_shift_tab'], ['cc', 'ctrl+c', 'rs.js.keyrows.l_ctrl_c'], ['cd', 'ctrl+d', 'rs.js.keyrows.l_ctrl_d'], ['cz', 'ctrl+z', 'rs.js.keyrows.l_ctrl_z'], ['cl', 'ctrl+l', 'rs.js.keyrows.l_ctrl_l'], ['cr', 'ctrl+r', 'rs.js.keyrows.l_ctrl_r']];
 
 /** A button that leaves the focus (and so the soft keyboard) where it is. */
 export function button(cls, run, ...children) {
