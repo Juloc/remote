@@ -43,6 +43,7 @@ rs.empty.title = Noch keine Verbindung
 rs.empty.text = Lege eine Verbindung an, um einen Rechner im Browser zu öffnen.
 rs.none.title = Nichts gefunden
 rs.none.text = Zu dieser Suche gibt es keine Verbindung.
+rs.last_known = JulOS ist gerade nicht erreichbar. Das sind die zuletzt bekannten Rechner.
 rs.hosts_unknown = Die Liste der Rechner von JulOS ist gerade nicht da. Die Verbindungen werden trotzdem gezeigt.
 rs.unreadable = {count} Einträge im Tresor sind keine Verbindungen dieser Version und bleiben unberührt.
 rs.hint.saved = Gespeichert.

@@ -163,7 +163,8 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
             JulOsNotice(page, problem.Code);
             return;
         }
-        if (_list.JulOsProblem is { } missing) JulOsNotice(page, missing);
+        if (_list.LastKnown) page.Add(new Notice("", new T("rs.last_known")));
+        else if (_list.JulOsProblem is { } missing) JulOsNotice(page, missing);
         if (IsStart)
         {
             if (!_list.HostsKnown) page.Add(new Notice("", new T("rs.hosts_unknown")));

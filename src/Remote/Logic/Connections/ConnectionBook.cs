@@ -20,12 +20,14 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
     // ---- reads ----
 
     /// <summary>The list: every connection with the machine it belongs to, and the machines of JulOS that have none. A list of machines that is not there does not stop the list (<see cref="ConnectionList.HostsKnown"/>).</summary>
+    private readonly LastKnownLists _last = new();
+
     public async ValueTask<Result<ConnectionList>> ListAsync(JulOsAccess access, CancellationToken ct)
     {
         var hostsTask = access.Has(JulOsLink.Hosts) ? doors.ListHostsAsync(access, ct) : Task.FromResult(DoorResult<IReadOnlyList<HostRow>>.Fail(DoorFailure.Denied));
         var read = await doors.ReadAllAsync(access, static key => ConnectionJson.IdOf(key) is not null, ct);
         var hosts = await hostsTask;
-        if (!read.Ok) return DoorErrors.Of(read);
+        if (!read.Ok) return _last.Get(access, read.Failure) is { } before ? before : DoorErrors.Of(read);
 
         var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
         var known = read.Value!.Items.Select(e => (Entry: e, ConnectionJson.Read(ConnectionJson.IdOf(e.Key)!.Value, e.Value)?.Connection)).ToList();
@@ -34,7 +36,10 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
         var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
         // on its own Remote has no list of machines, and nothing is missing
         var problem = read.Value.Hub != DoorFailure.None ? DoorErrors.Of(read.Value.Hub).Code : access.Problem;
-        return new ConnectionList(rows, machines, known.Count(k => k.Connection is null), hosts.Ok || access.IsOwn, problem);
+        var list = new ConnectionList(rows, machines, known.Count(k => k.Connection is null), hosts.Ok || access.IsOwn, problem);
+        if (read.Value.Hub != DoorFailure.None) return _last.Get(access, read.Value.Hub, rows) ?? list;
+        if (hosts.Ok) _last.Keep(access, list);
+        return list;
     }
 
     private static ConnectionRow Row(Connection c, long version, DateTimeOffset updated, IReadOnlyDictionary<Guid, HostRow> hosts) =>
@@ -182,7 +187,7 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
             var read = await doors.GetEntryAsync(access, ConnectionJson.KeyOf(id), ct);
             if (!read.Ok) return DoorErrors.Of(read);
             var deleted = await doors.DeleteEntryAsync(access, ConnectionJson.KeyOf(id), read.Value!.Version, ct);
-            if (deleted.Ok) return new None();
+            if (deleted.Ok) { _last.Remove(access, id); return new None(); }
             if (deleted.Failure != DoorFailure.Conflict) return DoorErrors.Of(deleted);
         }
         return DoorErrors.Of(DoorFailure.Conflict);

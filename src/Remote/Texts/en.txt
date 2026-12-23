@@ -43,6 +43,7 @@ rs.empty.title = No connection yet
 rs.empty.text = Add a connection to open a machine in the browser.
 rs.none.title = Nothing found
 rs.none.text = No connection matches this search.
+rs.last_known = JulOS cannot be reached right now. These are the computers known last.
 rs.hosts_unknown = The list of machines from JulOS is not available right now. The connections are shown all the same.
 rs.unreadable = {count} entries in the vault are no connections of this version and are left as they are.
 rs.hint.saved = Saved.

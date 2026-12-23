@@ -62,8 +62,9 @@ public sealed record ConnectionRow(Connection Connection, long Version, DateTime
 /// <param name="Machines">The machines without a connection (empty when the list of machines was not available).</param>
 /// <param name="Unreadable">Entries that are not connections of this version of the app (written by a newer one, or damaged): they are kept as they are and not shown.</param>
 /// <param name="HostsKnown">False when the list of machines could not be had (the right <c>hosts</c> is not granted, or JulOS did not answer); the connections are shown all the same.</param>
+/// <param name="LastKnown">True when JulOS does not answer now and the connections are those it gave last.</param>
 /// <param name="JulOsProblem">The code of what keeps JulOS from adding its connections (<c>julos.…</c>), while the person's own ones are shown; null when nothing is missing.</param>
-public sealed record ConnectionList(IReadOnlyList<ConnectionRow> Connections, IReadOnlyList<HostRow> Machines, int Unreadable, bool HostsKnown, string? JulOsProblem = null);
+public sealed record ConnectionList(IReadOnlyList<ConnectionRow> Connections, IReadOnlyList<HostRow> Machines, int Unreadable, bool HostsKnown, string? JulOsProblem = null, bool LastKnown = false);
 
 /// <summary>The answer of a save: the id and the new version in the vault.</summary>
 public sealed record SavedConnection(Guid Id, long Version);

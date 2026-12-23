@@ -52,6 +52,8 @@ Last update: security review of the vault (below), after vault step 5 (editing, 
 
 ## Now (23 Dec 2026, night): 0.4.0-dev.2, the look of the approved drawing
 
+- **0.4.0-dev.3** (base v2.0.1-dev.84): the second tab of a terminal, a second session in a window of JulOS, the last known list while JulOS is away (52), a machine that vanished is noticed (`SilentLine`, about 25 s; set and tested as options, not tried by pulling a plug).
+
 - **0.4.0-dev.2**: one flat bar with menus, the start with pictures, the phone's row and sheet, files on both sides, the clipboard with search, last pictures also of terminals (decisions 48 to 51). Its look are base parts (`SessionBar`, `SessionPhone`, `SessionFiles`, `SessionClipboard`, `StartTiles`), base branch `feat/remote-look-82`: lift to the tag as soon as the train has it.
 - **Upgrade from dev.1:** one more table of the app (`007_last_pictures.sql`); dev.1 still starts on the database afterwards only when the base's own scripts did not change, so take a dump first.
 - **Looked at:** clicked through at 1440 and 375 px against a throwaway xrdp 0.10.7 and sshd; typing, clipboard and files both ways; the bar's tools pass the filter of the desk that runs now. **Not tried:** a real window of JulOS, a real phone, Mac, Windows.

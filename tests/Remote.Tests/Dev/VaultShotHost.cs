@@ -119,7 +119,8 @@ public sealed class VaultShotHost
                     await book.SaveAsync(access, new ConnectionInput(null, 0, name.Name, name.Kind, Address: $"192.0.2.{60 + i}", User: "admin", Password: "made-up-secret-pw", Colour: name.Colour, Label: name.Label), default);
             }
             await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, desk2, term }));
-            while (!File.Exists(stopFile!)) await Task.Delay(300);
+            // a file named like the stop file with ".down": JulOS does not answer while it is there
+            while (!File.Exists(stopFile!)) { doors.VaultDown = File.Exists(stopFile + ".down"); await Task.Delay(300); }
         }
         finally
         {

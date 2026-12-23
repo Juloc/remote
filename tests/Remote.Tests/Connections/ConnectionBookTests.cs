@@ -52,6 +52,37 @@ public class ConnectionBookTests
     }
 
     [Fact]
+    public async Task While_JulOS_does_not_answer_the_last_list_stays_and_only_for_its_person()
+    {
+        var gone = await Save(Rdp("Old"));
+        var kept = await Save(Rdp());
+        var known = (await _book.ListAsync(A, default)).Value;
+        Assert.False(known.LastKnown);
+        Assert.True((await _book.DeleteAsync(A, gone.Id, default)).Ok);
+
+        _doors.VaultDown = true;
+        var last = (await _book.ListAsync(A, default)).Value;
+        Assert.Equal((true, "julos.unavailable"), (last.LastKnown, last.JulOsProblem));
+        Assert.Equal([kept.Id], last.Connections.Select(r => r.Connection.Id));
+        Assert.All(last.Connections, r => Assert.Null(r.AgentOnline));
+        // another person, or another JulOS, has no such list
+        Assert.Equal("julos.unavailable", (await _book.ListAsync(A with { Sub = "someone-else" }, default)).Error!.Code);
+
+        _doors.VaultDown = false;
+        Assert.False((await _book.ListAsync(A, default)).Value.LastKnown);
+    }
+
+    [Fact]
+    public void A_refused_person_does_not_get_the_last_list()
+    {
+        var lists = new LastKnownLists();
+        lists.Keep(A, new ConnectionList([], [], 0, true));
+        Assert.NotNull(lists.Get(A, DoorFailure.Unavailable));
+        Assert.Null(lists.Get(A, DoorFailure.Denied));
+        Assert.Null(lists.Get(A, DoorFailure.Unavailable));          // and it is gone
+    }
+
+    [Fact]
     public async Task Sound_speed_and_resolution_of_the_form_and_of_the_session_menu_are_one_stored_value()
     {
         // the form saves them
