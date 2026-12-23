@@ -26,8 +26,8 @@ import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
 import { setById, loadFitOn, saveFitOn } from './key-sets.js';
-import { Reattach } from './reattach.js';
-import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
+import { Reattach, onReturn, isDrop } from './reattach.js';
+import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, freeSlot, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
 import { createFilesPanel } from './files-panel.js';
 import { dropZone } from './file-drag.js';
@@ -208,16 +208,18 @@ function TerminalSession(rootEl) {
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
   const cur = () => layout.tabs[layout.current];
   const focusPane = () => panes.get(cur().focus);
-  // The number of a pane is its tmux session on the target (the ticket's tab, 0 to 9). A closed pane leaves its session running there, so a number is handed out once in the life of this page: a new tab never lands on the old one's session.
-  let nextNum = 0;
-  const hasNum = () => nextNum < 10;
   const anyUp = () => [...panes.values()].some((p) => p.view && p.view.connected);
 
   function makePane(id) {
-    const num = nextNum++;
+    const num = freeSlot([...panes.values()].map((q) => q.num));       // the pane's tmux session on the target: a closed number is taken again
     const box = el('div', 'term-pane'), over = el('div', 'rs-overlay'); over.hidden = true; over.setAttribute('role', 'status');
-    box.append(over); frame.stage.append(box);
-    const p = { id, num, sid: num === 0 ? sid : newSid(), box, over, view: null, login: { password: undefined, username: undefined }, reattach: new Reattach(), keep: false, intentional: false, retryTimer: 0, retryText: '', everConnected: false, reconnecting: false, reconnectedAt: 0, title: '' };
+    const wait = el('div', 'term-wait'); wait.hidden = true; wait.setAttribute('role', 'status');
+    const now = el('button', 'rs-btn', t('rs.js.reconnect_now')); now.type = 'button';
+    now.addEventListener('pointerdown', (e) => e.preventDefault());        // the soft keyboard stays as it is
+    wait.append(el('span', '', t('rs.js.reattaching')), now);
+    box.append(over, wait); frame.stage.append(box);
+    const p = { id, num, sid: id === 'p0' ? sid : newSid(), box, over, wait, view: null, login: { password: undefined, username: undefined }, reattach: new Reattach(), keep: false, intentional: false, retryTimer: 0, watchTimer: 0, triedAt: null, dropped: false, wasUp: false, everConnected: false, reconnecting: false, reconnectedAt: 0, title: '' };
+    now.addEventListener('click', () => { p.reattach.reset(); tryAgain(p); });
     box.addEventListener('pointerdown', () => { if (cur().focus !== id && leaves(cur().tree).includes(id)) setFocus(id, false); }, true);
     panes.set(id, p); return p;
   }
@@ -269,13 +271,13 @@ function TerminalSession(rootEl) {
   const limitNote = () => note(t('rs.js.tab_limit', { tabs: MAX_TABS, panes: MAX_PANES }));
   function selectTab(i) { if (i === layout.current || i < 0 || i >= layout.tabs.length) return; layout.current = i; render(); if (view) view.focus(); }
   function newTab() {
-    if (!canAddTab(layout) || !hasNum()) return limitNote();
+    if (!canAddTab(layout)) return limitNote();
     const p = makePane('p' + seq++);
     layout.tabs.push({ tree: leaf(p.id), focus: p.id }); layout.current = layout.tabs.length - 1;
     render(); beginPane(p);
   }
   function splitPane(dir) {
-    if (phone || !canSplit(layout) || !hasNum()) return limitNote();
+    if (phone || !canSplit(layout)) return limitNote();
     const tb = cur(), from = panes.get(tb.focus), d = dir === 'auto' ? autoDir(from.box.clientWidth, from.box.clientHeight) : dir;
     const p = makePane('p' + seq++);
     tb.tree = split(tb.tree, tb.focus, d, p.id); tb.focus = p.id;
@@ -300,7 +302,7 @@ function TerminalSession(rootEl) {
   }
   function dropPane(id) {
     const p = panes.get(id); if (!p) return;
-    p.intentional = true; clearTimeout(p.retryTimer); frame.msg.release('conn:' + id);
+    p.intentional = true; stopTries(p); frame.msg.release('conn:' + id);
     if (p.view) { p.view.disconnect(); p.view.destroy(); p.view = null; }
     p.box.remove(); panes.delete(id);
     if (!anyUp()) agentBar.stop();
@@ -325,16 +327,17 @@ function TerminalSession(rootEl) {
   layoutApi.closePane = () => { const p = focusPane(); if (p) closePane(p.id); }; layoutApi.closeTab = () => closeTab(layout.current);
 
   /* ---------- a pane's connection ---------- */
-  function beginPane(p, { quiet = false } = {}) {
-    clearTimeout(p.retryTimer); p.intentional = false;
+  const stopTries = (p) => { clearTimeout(p.retryTimer); clearTimeout(p.watchTimer); p.triedAt = null; };
+  function beginPane(p) {
+    stopTries(p); p.intentional = false; p.dropped = false; p.wait.hidden = true;
     if (spec.ask && p.login.password === undefined) return askPane(p, '');
     frame.hideMessage(); paneHide(p);
     if (p.view) { p.view.destroy(); p.view = null; }
     agentBar.stop();
-    frame.msg.hold('conn:' + p.id, p.retryText || t('rs.js.connecting'));
-    if (!quiet) paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3); a reattach is quiet: tmux draws the screen again
+    frame.msg.hold('conn:' + p.id, t('rs.js.connecting'));
+    paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3)
     p.view = new TerminalView({
-      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: false,
+      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: matchMedia('(pointer: coarse)').matches,
       context: actions, onEnter: () => { if (p === focusPane()) prompts.entered(); },
       onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => { for (const f of files) if (/^image\//.test(f.type)) clipboard.wire.deviceImage(f); return uploader.upload(files, o); }, onFileResult: (i) => uploader.results(i),
       onCopied: (text) => clipboard.wire.machineText(text), onPasted: (text) => clipboard.wire.deviceText(text),
@@ -342,37 +345,63 @@ function TerminalSession(rootEl) {
       onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(), onCommand: (cmd) => command(p, cmd),
       onState: (state, i) => onPaneState(p, state, i),
       onTitle: (text) => { p.title = text || ''; if (p === focusPane() && text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } renderTabs(); },
-      onAuthExpired: () => { clipboard.share.signOut(); frame.message(t('rs.js.session_ended'), [back()]); },
+      onAuthExpired: () => { stopTries(p); p.wait.hidden = true; clipboard.share.signOut(); frame.message(t('rs.js.session_ended'), [back()]); },
     });
     if (p === focusPane()) view = p.view;
     p.login.password = undefined;       // the view holds it for this one try; a retry asks again
     p.view.connect();
   }
 
+  /** One try to attach to the running tmux session again: the same view connects anew, so the last screen stays until tmux draws it. */
+  function tryAgain(p) {
+    if (p.intentional || !panes.has(p.id) || !p.view) return;
+    stopTries(p); p.triedAt = Date.now(); paneHide(p); p.wait.hidden = false; p.reconnecting = true;
+    p.watchTimer = setTimeout(() => { if (p.view && !p.view.connected) p.view.drop('silence'); }, 20000);     // a try that never answers
+    p.view.connect();
+  }
+  /** The page is back from the background, or the network is. */
+  function comeBack(away) {
+    for (const p of panes.values()) {
+      if (!p.view) continue;
+      const what = onReturn({ connected: p.view.connected, keep: p.keep, everConnected: p.everConnected, dropped: p.dropped, trying: p.triedAt === null ? null : Date.now() - p.triedAt, intentional: p.intentional, canAsk: !!spec.ask });
+      if (what === 'try') { p.reattach.reset(); tryAgain(p); }
+      // a probe that stays unanswered drops the line by itself; a server without pings is given up only where nothing is lost (tmux)
+      else if (what === 'probe' && p.view.probe(away) === 'reconnect' && p.keep && away > 15000) p.view.drop('hidden');
+    }
+  }
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+    comeBack(away);
+  });
+  addEventListener('online', () => comeBack(0));
+
   function onPaneState(p, state, i) {
     const key = 'conn:' + p.id;
     if (state === 'connected') {
       if (p.everConnected) p.reconnectedAt = Date.now();
-      p.everConnected = true; p.reconnecting = false;
-      p.keep = !!i && i.keep === 'tmux'; p.reattach.reset(); p.retryText = '';
-      frame.msg.release(key); frame.hideMessage(); paneHide(p);
+      p.everConnected = true; p.reconnecting = false; p.dropped = false; stopTries(p);
+      p.keep = !!i && i.keep === 'tmux'; p.reattach.reset();
+      frame.msg.release(key); frame.hideMessage(); paneHide(p); p.wait.hidden = true;
       if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); if (!panel.hasFocus()) p.view.focus(); }
       agentBar.start(); return;
     }
-    if (state === 'connecting') { p.reconnecting = p.everConnected; frame.msg.hold(key, p.retryText || t('rs.js.connecting')); return; }
-    if (i && i.dialog) { paneHide(p); return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
+    if (state === 'connecting') { p.reconnecting = p.everConnected; if (!p.dropped) frame.msg.hold(key, t('rs.js.connecting')); return; }     // a reattach has its own line
+    stopTries(p);
+    if (i && i.dialog) { paneHide(p); p.wait.hidden = true; return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
     frame.msg.release(key); rows.releaseMods(); if (!anyUp()) agentBar.stop();
     // another pane could not open (too many sessions, a refusal): the pane closes with a note, the others go on
     if (panes.size > 1 && !p.everConnected) { note(i && i.message ? i.message : t('rs.js.ended'), 6000); closePane(p.id); return; }
-    // the session runs in tmux: the work lives on, so the pane attaches again by itself, a few tries with growing pauses, then the Reconnect button
+    // the session runs in tmux: the work lives on, so the pane attaches again by itself for ten minutes, with growing pauses, then the Reconnect button
+    p.dropped = isDrop(state, i || {});
     const plan = p.everConnected ? p.reattach.next({ keep: p.keep, state, info: i || {}, intentional: p.intentional, canAsk: !!spec.ask }) : null;
     if (plan) {
-      p.retryText = t('rs.js.reattaching', { n: plan.n, max: plan.max });
-      frame.msg.hold(key, p.retryText); p.reconnecting = true;
-      clearTimeout(p.retryTimer); p.retryTimer = setTimeout(() => { if (!p.intentional && panes.has(p.id)) beginPane(p, { quiet: true }); }, plan.delay);
+      p.reconnecting = true; paneHide(p); p.wait.hidden = false;
+      p.retryTimer = setTimeout(() => tryAgain(p), plan.delay);
       return;
     }
-    p.retryText = '';
+    p.wait.hidden = true; p.reconnecting = false;
     const again = { label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true };
     paneMsg(p, i && i.message ? i.message : t('rs.js.ended'), [again, ...(panes.size > 1 ? [{ label: t('rs.js.tab_close'), run: () => closePane(p.id) }] : [back()])]);
   }
@@ -385,18 +414,20 @@ function TerminalSession(rootEl) {
   /** "Reconnect": ends the connection of the pane in front and opens a new one (a connection that asks each time asks again). */
   function reconnect() {
     const p = focusPane(); if (!p) return;
-    rows.releaseMods(); p.reattach.reset(); p.retryText = ''; p.everConnected = false; p.reconnecting = false;
+    rows.releaseMods(); p.reattach.reset(); p.everConnected = false; p.reconnecting = false;
     p.login = { password: undefined, username: undefined };
     beginPane(p);
   }
   /** "Disconnect": every pane ends; the Reconnect button starts one new shell. */
   function end() {
     for (const id of [...panes.keys()]) dropPane(id);
-    layout = newTabs('p0'); seq = 1; nextNum = 0;       // a fresh start: the first shell attaches to its own session again
+    layout = newTabs('p0'); seq = 1;       // a fresh start: the first shell attaches to its own session again
     const p = makePane('p0'); render();
     rows.releaseMods(); agentBar.stop();
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
   }
-  addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.intentional = true; clearTimeout(p.retryTimer); if (p.view) p.view.disconnect(); } });
+  addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });
+  // a page taken out of the back/forward cache: its lines are gone, so they are reported as dropped (tmux attaches again, else the Reconnect button)
+  addEventListener('pageshow', (e) => { if (!e.persisted) return; for (const p of panes.values()) { p.intentional = false; if (p.wasUp && p.view) p.view.drop('hidden'); } });
   const first = makePane('p0'); render(); beginPane(first);
 }
