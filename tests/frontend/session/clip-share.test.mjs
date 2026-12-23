@@ -99,13 +99,13 @@ test('foreign and malformed messages are dropped', async () => {
     { ...e, from: { conn: 'c' } }, { ...e, from: { ...from, more: 1 } }, { ...e, blob: png }, { ...e, kind: 'image', text: undefined }, { id: 'abcdefgh-2', kind: 'image', blob: new Blob(['x'], { type: 'text/html' }), from, at: 5 },
     { id: 'abcdefgh-2', kind: 'image', blob: 'x', from, at: 5 }, { id: 'abcdefgh-3', kind: 'files', name: 'f', gone: 'yes', from, at: 5 }];
   for (const w of wrong) assert.equal(peerEntry(w), null);
-  const g = { salt: new Uint8Array(16), hash: new Uint8Array(32), until: 5 };
-  const bad = [{ t: 'nope' }, { t: 'clear', x: 1 }, { t: 'add', e: { ...e, extra: 1 } }, { t: 'rm', id: 1 }, { t: 'gone', ids: 'x' }, { t: 'skip', g: { ...g, hash: 'x' } }, { t: 'skip', g: { ...g, salt: [] } },
-    { t: 'all', to: 'abcdefgh-9', entries: [e, {}], guards: [] }, { t: 'ask' }];
+  const g = { salt: new Uint8Array(16), hash: new Uint8Array(32), long: false };
+  const bad = [{ t: 'nope' }, { t: 'clear' }, { t: 'clear', at: 'x' }, { t: 'skip', g: { ...g, long: 1 } }, { t: 'add', e: { ...e, extra: 1 } }, { t: 'rm', id: 1 }, { t: 'gone', ids: 'x' }, { t: 'skip', g: { ...g, hash: 'x' } }, { t: 'skip', g: { ...g, salt: [] } },
+    { t: 'all', to: 'abcdefgh-9', entries: [e, {}], guards: [], removed: [], cleared: 0 }, { t: 'all', to: 'abcdefgh-9', entries: [], guards: [], removed: [1], cleared: 0 }, { t: 'ask' }];
   for (const m of bad) assert.equal(peerMessage(m), null);
   const stranger = new Fake(`rs.clip.${ann}`);
   for (const m of bad) stranger.postMessage(m);
-  stranger.postMessage({ t: 'all', to: 'somebody-else', entries: [e], guards: [] });
+  stranger.postMessage({ t: 'all', to: 'somebody-else', entries: [e], guards: [], removed: [], cleared: 0 });
   await wait();
   assert.deepEqual(a.history.list(), []);
   stranger.postMessage({ t: 'add', e }); await wait();
@@ -119,8 +119,8 @@ test('only the first answer is taken', async () => {
   stranger.onmessage = (ev) => { if (ev.data.t === 'ask') asked = ev.data.key; };
   const a = page(); await wait();
   const entry = (n) => ({ id: 'abcdefgh-' + n, kind: 'text', text: 't' + n, from, at: n });
-  stranger.postMessage({ t: 'all', to: asked, entries: [entry(1)], guards: [] });
-  stranger.postMessage({ t: 'all', to: asked, entries: [entry(2)], guards: [] });
+  stranger.postMessage({ t: 'all', to: asked, entries: [entry(1)], guards: [], removed: [], cleared: 0 });
+  stranger.postMessage({ t: 'all', to: asked, entries: [entry(2)], guards: [], removed: [], cleared: 0 });
   await wait();
   assert.deepEqual(a.texts(), ['t1']);
 });
