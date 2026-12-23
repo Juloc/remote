@@ -125,3 +125,24 @@ test('the desk may press clip, files and vault; the panel they open shows as pre
   assert.equal(plain.openTool('vault', 1), false);
   assert.equal(plain.openTool('clip', 1), true);
 });
+
+test('a panel may put its own buttons into the head; they show with that panel only', async () => {
+  const doc = new Fake('document');
+  Object.assign(doc, { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), createTextNode: (text) => ({ text }), getElementById: () => null, documentElement: new Fake('html'), body: new Fake('body'), activeElement: null });
+  globalThis.document = doc; globalThis.addEventListener ??= () => {}; globalThis.innerWidth = 1400;
+  const { createSidePanel } = await import('../../../src/Remote/Pages/Sessions/side-panel.js');
+  const root = new Fake('div'), main = new Fake('div');
+  root.append(main);
+  const panel = createSidePanel({ root, frame: { main, bot: new Fake('footer'), sheetList: [] }, phone: () => false, onLeave: () => {}, storage: store() });
+  const vault = panel.add('vault', { title: 'vault' });
+  panel.add('clip', { title: 'clip' });
+  const lock = new Fake('button');
+  vault.setActions(lock);
+  const box = lock.parentNode;
+  vault.open();
+  assert.equal(box.hidden, false);
+  panel.open('clip');
+  assert.equal(box.hidden, true);
+  vault.setActions();
+  assert.equal(box.children.length, 0);
+});
