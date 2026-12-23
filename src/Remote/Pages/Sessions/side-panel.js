@@ -90,7 +90,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
 
   const slots = new Map(), actions = new Map(), titles = new Map(), buttons = new Map(), badges = new Map(), anchors = new Map(), anchorNodes = new Map();
   const state = createPanelState({ storage, phone, paint });
-  const hasFocus = () => node.contains(document.activeElement);
+  const hasFocus = () => node.contains(document.activeElement) || [...slots.values()].some((s) => s.contains(document.activeElement));
+  let dock = null;          // the sheet of a phone shows the panel inside itself (phone-bars.js): { show(id, slot, actions), hide() }
   /** The keyboard goes back to the machine; on a phone that would open the soft keyboard, so there it only leaves the panel. */
   const toMachine = () => { if (!phone()) onLeave(); else document.activeElement?.blur?.(); };
   function close() {
@@ -114,6 +115,15 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   }
   function paint() {
     const id = state.current(), place = panelPlace({ phone: phone(), width: globalThis.innerWidth });
+    if (dock && place === 'sheet') {
+      node.hidden = scrim.hidden = true;
+      for (const [key, slot] of slots) slot.hidden = key !== id;
+      for (const [key, box] of actions) box.hidden = key !== id;
+      if (id) dock.show(id, slots.get(id), actions.get(id)); else dock.hide();
+      paintButtons();
+      return;
+    }
+    for (const [key, slot] of slots) { if (slot.parentElement !== body) body.append(slot); if (actions.get(key).parentElement !== extras) extras.append(actions.get(key)); }
     node.hidden = !id;
     scrim.hidden = !id || place !== 'sheet';
     node.classList.toggle('sp-sheet', place === 'sheet');
@@ -159,6 +169,9 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   return {
     node, close, hasFocus,
     current: state.current,
+    slot: (id) => slots.get(id),
+    /** The phone's sheet takes the panels in; null gives them back. */
+    setDock(next) { dock = next; paint(); },
     setWide: state.setWide,
     restore: state.restore,
     open: (id) => state.open(id),

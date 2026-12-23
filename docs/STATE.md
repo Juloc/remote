@@ -17,6 +17,8 @@
 6. **Next:** a release (the owner's yes), then the app on its own: tiles or list, tabs at the top or left, a colour and a short label per server; terminals told to the JulOS desk (today only picture sessions are).
 To look at a picture session on a PC without `libopenh264.so.7`, take that file from Remote's image and set `LD_LIBRARY_PATH`; a hidden browser pane slows the page down until the line drops, so measure only in a visible one.
 
+**The phone view of the look (branch `feat/look-phone`, decision 46).** Built and looked at in a headless browser; not on a real phone. The check step "ui guard" is red for its CSS (KIT-07): decide before the merge.
+
 **22 Dec, branch `claude/happy-haslett-bedf9e` (not merged into dev, not released).** The owner's list and the state of each wish: `docs/PLAN-WISHES-2026-12-22.md`. Built since 0.3.0:
 - *JulOS desk (decision 32):* one bar (`desk-feed.js`, `desk-link.js`, `session-peers.js`). The other half is in base, branch `feat/desk-frame-remote` (decision 873 there, last commit 1bdb366b); it comes with the first base dev tag that holds it. Until then the page keeps its own bar in the desk. Not looked at in a real JulOS.
 - *Remote on its own (33), keys on every device (35), big pictures smaller (34), VNC Tight, fewer colours and the monitors engine (36), the Mac sign-in (37), two-finger zoom from the start.*

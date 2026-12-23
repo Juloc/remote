@@ -3,24 +3,65 @@
  * goes to the message line that sits in the top band. Only the box that asks for a login, the certificate question and the connect/disconnect box (when there is no picture) are in the stage, and the sheets and menus the person opened.
  * ===================================================================== */
 import { el } from './session-core.js';
+import { t } from './i18n.js';
 
-/** The message line of the top band: a short note that goes away (say), or one that lasts while something lasts (hold/release, with an optional button). */
-export function createMsgLine() {
+/**
+ * What the message line says, without a DOM (tests/frontend/session/session-frame.test.mjs). A short note goes away by itself; a message that lasts is held under a key and may have one button.
+ * On a phone a message with a button keeps its own line (a short note stands beside it, never over it) and can be put away; put away it stays away until it is released or its button is another one.
+ */
+export function createMsgState() {
+  const holds = new Map(), away = new Map();
+  let flash = '';
+  return {
+    note(text) { flash = String(text || ''); },
+    hold(key, text, button) { holds.set(key, { key, text, button }); },
+    release(key) { away.delete(key); return holds.delete(key); },
+    dismiss(key) { away.set(key, holds.get(key)?.button?.label); },
+    /** The lines to show, in order: { text, key?, button? }. */
+    lines(phone) {
+      const held = [...holds.values()].filter((h) => !(away.has(h.key) && away.get(h.key) === h.button?.label));
+      if (!phone) { const last = held.pop(); return flash ? [{ text: flash }] : last && last.text ? [last] : []; }
+      const asks = held.filter((h) => h.button && h.text), plain = held.filter((h) => !h.button && h.text).pop();
+      const short = flash ? { text: flash } : plain;
+      return [...(short ? [short] : []), ...asks];
+    },
+  };
+}
+
+/** The message line: in the top band of a computer, directly above the key row of a phone (phone-bars.js). A short note goes away (say), or one that lasts while something lasts (hold/release, with an optional button). */
+export function createMsgLine(phone = () => false) {
   const node = el('div', 'rs-msgline'); node.hidden = true; node.setAttribute('role', 'status');
-  const holds = new Map(); let flash = '', timer = 0;
+  const state = createMsgState();
+  let timer = 0;
   const render = () => {
+    const lines = state.lines(phone());
     node.replaceChildren();
-    const last = [...holds.values()].pop(), text = flash || (last && last.text);
-    node.hidden = !text;
-    if (!text) return;
-    node.append(el('span', '', text));
-    if (!flash && last && last.cancel) { const b = el('button', 'btn sm', last.cancel.label); b.type = 'button'; b.addEventListener('click', last.cancel.run); node.append(b); }
+    node.hidden = !lines.length;
+    for (const line of lines) {
+      const row = phone() ? el('div', 'ph-line') : node;
+      row.append(el('span', '', line.text));
+      if (line.button) {
+        const b = el('button', 'btn sm', line.button.label); b.type = 'button';
+        b.addEventListener('pointerdown', (e) => e.preventDefault());          // the soft keyboard stays as it is
+        b.addEventListener('click', () => { const run = line.button.run; if (phone()) { state.dismiss(line.key); render(); } run(); });
+        row.append(b);
+        if (phone()) {
+          const x = el('button', 'btn sm ph-x', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.close'));
+          x.addEventListener('pointerdown', (e) => e.preventDefault());
+          x.addEventListener('click', () => { state.dismiss(line.key); render(); });
+          row.append(x);
+        }
+      }
+      if (row !== node) node.append(row);
+    }
   };
   return {
     node,
-    say(text, ms = 3500) { flash = String(text || ''); clearTimeout(timer); timer = setTimeout(() => { flash = ''; render(); }, ms); render(); },
-    hold(key, text, cancel) { holds.set(key, { text, cancel }); render(); },
-    release(key) { if (holds.delete(key)) render(); },
+    say(text, ms = 3500) { state.note(text); clearTimeout(timer); timer = setTimeout(() => { state.note(''); render(); }, ms); render(); },
+    hold(key, text, button) { state.hold(key, text, button); render(); },
+    release(key) { if (state.release(key)) render(); },
+    /** The layout changed: the same messages, drawn for the other one. */
+    redraw: render,
   };
 }
 
@@ -57,7 +98,7 @@ export function buildSessionFrame(root, { phone }) {
   stage.append(view, overlay);
   keepFromStage(overlay);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
-  const msg = createMsgLine();
+  const msg = createMsgLine(() => api.phone);
   let bands = new AbortController();      // what the bands of one layout listen to on the document (aborted by reset, so a layout switch leaves no handler behind)
   const api = {
     top, bot, main, stage, view, overlay, sheets, perf, msg, phone,
@@ -73,6 +114,7 @@ export function buildSessionFrame(root, { phone }) {
       api.sheetList = (api.sheetList || []).filter((s) => s.persist);
       api.phone = nextPhone; layout(nextPhone);
       top.replaceChildren(); bot.replaceChildren(); bot.hidden = false;
+      msg.redraw();
     },
     /** A message with buttons in the stage (only when there is no picture to show, or a question that needs an answer). */
     message(text, buttons = [], busy = false) {
