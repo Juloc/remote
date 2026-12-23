@@ -304,43 +304,10 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .tip span { color: var(--text-2); }
 .rs2 .tb-wrap:hover .tip { display: flex; }
 .rs2 .tbpop { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-height: 60dvh; overflow: auto; z-index: 60; }
-/* phone: info line 20 px, chip row 52 px, keys row 44 px */
-.rs2 .phinfo { height: 20px; padding: 0 10px; justify-content: space-between; position: relative; }
-.rs2 .phinfo .rs-msgline { position: absolute; inset: 0; background: var(--surface); z-index: 2; padding: 0 10px; }
-.rs2 .phinfo .micl { height: 18px; min-height: 0; padding: 0 8px; gap: 4px; font-size: 11px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent); }
 .sheet-diag .diag-lines { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-s); }
 .sheet-diag .diag-mark { display: inline-block; width: 1.2em; text-align: center; }
 .sheet-diag .diag-line.ok .diag-mark { color: var(--accent); }
-.rs2 .phinfo .micl svg { width: 12px; height: 12px; }
-.rs2 .phchips { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; }
-.rs2 .phchips::-webkit-scrollbar { display: none; }
-.rs2 .keysrow { display: flex; align-items: center; gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; }
-.rs2 .keysrow::-webkit-scrollbar { display: none; }
-.rs2 .keysrow .btn { flex: 1 0 auto; min-width: 34px; height: 44px; min-height: 44px; padding: 0 6px; border-radius: 22px; font-size: 13px; }
-.rs2 .keysrow .btn .icon { width: 20px; height: 20px; }
-.rs2 .keysrow .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
-.rs2 .keysrow .btn.once { background: transparent; border-color: var(--accent); color: var(--accent-ink); }
-.rs2 .keysrow .btn.lock { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
-.rs2 .rows { padding: 10px 10px 0; display: flex; flex-direction: column; gap: 8px; max-height: 40dvh; overflow-y: auto; }
-.rs2 .kgrid { display: flex; flex-wrap: wrap; gap: 6px; }
-.rs2 .kgrid .btn { height: 36px; min-height: 36px; min-width: 36px; padding: 0 10px; border-radius: 12px; font-size: 13px; }
-.rs2 .kgrid .btn.once { background: transparent; border-color: var(--accent); color: var(--accent-ink); }
-.rs2 .kgrid .btn.lock { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
-.rs2 .kgrid .btn.edit { flex: 1 0 100%; justify-content: center; gap: 8px; }
-.rs2 .kgrid .btn.add { border-style: dashed; }
-.rs2 .editsign { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 8px; border-radius: var(--r-m); background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent); }
-.rs2 .editsign .icon { flex: none; width: 20px; height: 20px; }
-.rs2 .editsign .edwords { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.3; }
-.rs2 .editsign .btn { flex: none; height: 36px; min-height: 36px; }
-.rs2 .keysrow.editing { outline: 2px dashed var(--accent); outline-offset: -3px; }
-.rs2 .chip.round { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; justify-content: center; position: relative; }
-.rs2 .chip.round .icon { width: 20px; height: 20px; }
-.rs2 .chip.round img { width: 22px; height: 22px; object-fit: contain; }
-.rs2 .chip.round.dim { opacity: 0.55; }
-.rs2 .chip.round.modechip { color: var(--accent-ink); }
-.rs2 .chip.round .cnt { top: -3px; right: -3px; }
 .rs2 .ltr { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font: 600 14px/1 var(--font); }
-.rs2 .chip.round .ltr { width: 30px; height: 30px; font-size: 15px; }
 /* sheets: only while the person has them open; above the bottom band on a phone */
 .rs2 .sheet { z-index: 30; }
 .rs2.rs-phone .sheet { translate: none; width: 100%; inset: auto 0 var(--bb, 60px) 0; max-height: 64dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 1px solid var(--hair); }
@@ -389,11 +356,7 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .cacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .cacts .btn { flex: 1 1 auto; }
 .rs2 .sheet .textarea, .rs2 .rs-panel .textarea { min-height: 52px; height: 52px; }
-.rs2 .winrow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 4px; }
-.rs2 .winrow .g { flex: 1 1 auto; min-width: 0; }
-.rs2 .btn.edit-mode { border-style: dashed; }
 dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
-.rs2.rs-phone .rs-bot > .rows { position: absolute; left: 0; right: 0; bottom: 100%; background: var(--surface); border-top: 1px solid var(--hair); padding-bottom: 10px; z-index: 6; }
 /* the connect, login and certificate boxes in the stage (only while there is no picture to show) in the kit's colours */
 .rs2 .rs-overlay { background: color-mix(in oklab, var(--bg) 85%, transparent); color: var(--text); }
 .rs2 .rs-overlay.busy .rs-msg::before { border-color: var(--text-3); border-top-color: var(--text); }
@@ -457,27 +420,14 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .rs-top.rs-intitle .menu { visibility: visible; }
 .rs2 .rs-top.rs-intitle .menu-wrap { position: static; }
 .rs2 .rs-top.rs-intitle .menu-wrap > .menu { top: 4px; right: auto; }
-/* the phone's one bar: back, remote icon, session pill, message, windows, more (the owner's reference of 18 Dec) */
-.rs2 .phbar { height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 6px; position: relative; }
-.rs2 .phbar .btn { height: 40px; min-height: 40px; background: transparent; box-shadow: none; border-color: transparent; color: var(--text); }
-.rs2 .phbar .ibtn { width: 40px; padding: 0; justify-content: center; }
-.rs2 .phbar .ibtn .icon { width: 20px; height: 20px; }
-.rs2 .phbar .phback .icon { rotate: -90deg; }
-.rs2 .phbar .rs-ricon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; }
-.rs2 .phbar .rs-ricon img { width: 26px; height: 26px; border-radius: 7px; }
-.rs2 .phbar .phpill { flex: 0 0 auto; max-width: 52%; padding: 0 8px; gap: 6px; border-radius: var(--r-full); min-width: 0; }      /* the name of the session keeps its place, a message beside it is cut */
-.rs2 .phbar .phpill .cname { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
-.rs2 .phbar .phpill .icon { width: 12px; height: 12px; opacity: .65; }
-.rs2 .phbar .msgwrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
 .rs2 .rs-top.rs-intitle .msgwrap { visibility: visible; position: absolute; top: 6px; left: 0; right: 0; pointer-events: none; }      /* a message ("reconnecting") stays readable over the top of the picture */
 .rs2 .rs-top.rs-intitle .msgwrap .btn { pointer-events: auto; }
 .rs2 .rs-top.rs-intitle ~ .rs-main .sheet, .rs2:has(.rs-intitle).rs-pc .sheet { inset-block-start: 4px; }
 /* the same flat buttons when the system is dark and the person chose no scheme (the kit's rule then sits in a media query) */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) .rs2 .pcrow .btn, :root:not([data-scheme="light"]) .rs2 .phbar .btn { background: transparent !important; box-shadow: none !important; }
+  :root:not([data-scheme="light"]) .rs2 .pcrow .btn { background: transparent !important; box-shadow: none !important; }
   :root:not([data-scheme="light"]) .rs2 .pcrow .btn:hover, :root:not([data-scheme="light"]) .rs2 .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft) !important; }
 }
-:root[data-scheme="dark"] .rs2 .phbar .btn { background: transparent !important; box-shadow: none !important; }
 
 /* ---- the side panel of a session (side-panel.js, docs/DECISIONS.md 38): beside the picture on a computer, over it on a narrow page, a sheet from below on a phone ---- */
 .rs-main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
@@ -508,20 +458,6 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .pcrow .pbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 @media (max-width: 1099px) { .rs2 .pcrow .pbtn .mlabel { display: none; } }
 .sp-badge { min-width: 16px; height: 16px; padding: 0 var(--s1); border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-label); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.rs2 .quick { display: flex; gap: 2px; padding: 0 6px calc(4px + env(safe-area-inset-bottom)); }
-.rs2.rs-phone.kb-open .quick, .rs2.rs-phone.kb-open .rs-bot > .keysfor { display: none; }      /* while the person types the picture gets this height; the panel's buttons come back with the keyboard gone */
-.rs2 .quick .qbtn { position: relative; flex: 1 1 0; min-width: 0; height: auto; min-height: 50px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border-color: transparent; box-shadow: none; border-radius: var(--r-m); font-size: 11.5px; font-weight: 600; }
-.rs2 .quick .qbtn .icon { width: 21px; height: 21px; }
-.rs2 .quick .qbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
-.rs2 .quick .sp-badge { position: absolute; top: 2px; left: calc(50% + 6px); }
-.rs2.rs-phone .keysrow { padding-bottom: 4px; }
-/* the kit's dark rule for .btn again (see above): the five buttons stay flat, the pressed one shows */
-:root[data-scheme="dark"] .rs2 .quick .qbtn { background: transparent !important; box-shadow: none !important; }
-:root[data-scheme="dark"] .rs2 .quick .qbtn[aria-pressed="true"] { background: var(--accent-soft) !important; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-scheme="light"]) .rs2 .quick .qbtn { background: transparent !important; box-shadow: none !important; }
-  :root:not([data-scheme="light"]) .rs2 .quick .qbtn[aria-pressed="true"] { background: var(--accent-soft) !important; }
-}
 
 /* ---- the file lists (files-panel.js, file-list.js, docs/DECISIONS.md 42): one or two lists, rows with one button for the actions, the transfers below, the sign over a drop target ---- */
 .sp-slot.sp-files { overflow: hidden; }
@@ -591,7 +527,156 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2.rs-phone .fl-more, .rs2.rs-phone .fl-tool, .rs2.rs-phone .f-job-x { width: 44px; min-height: 44px; }
 .rs2.rs-phone .fl-row { contain-intrinsic-size: auto 44px; }
 @media (max-width: 640px) { .f-menu .f-menu-row, .f-ask .btn, .f-pick .btn, .f-pick .fl-main, .f-pick .fl-crumb { min-height: 44px; } .f-pick .fl-tool { width: 44px; min-height: 44px; } }
-/* The keys that fit the program in front (key-sets.js, docs/DECISIONS.md 43): the small line above the row and the arrow to the other page. */
-.rs2 .keysfor { margin: 0; padding: 4px 12px 0; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rs2 .keysfor[hidden] { display: none; }
-.rs2 .keysrow .btn.keyspage { flex: 0 0 auto; min-width: 44px; }
+
+/* ======== The phone view of a session (phone-bars.js, the approved plan of the look, parts 3 and 4): the picture fills the screen, one flat row at the bottom edge, one sheet directly above it. Sizes are the plan's; colours the kit's. ======== */
+.rs2.rs-phone > .rs-top, .rs2.rs-phone > .term-tabs { display: none; }
+.rs2.rs-phone > .rs-bot { background: var(--surface); border: 0; padding: 0; }
+.rs2 .xi { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.rs2 .prow, .rs2 .psh, .rs2 .pmap { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+.rs2 .prow { position: relative; display: flex; align-items: center; height: calc(38px + env(safe-area-inset-bottom)); padding: 0 2px calc(4px + env(safe-area-inset-bottom)) 3px; }
+.rs2 .pright { position: relative; flex: none; display: flex; width: 76px; }
+.rs2 .prow .pk { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: calc(32px + var(--ex, 0px)); padding: 0 calc(6px + var(--ex, 0px) / 2); border-radius: 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.rs2 .prow .pk::after { content: ""; position: absolute; inset: -4px 0 -6px; }
+.rs2 .prow .pk:active { background: var(--accent-soft); }
+.rs2 .prow .pk.ar { font-size: 18px; }
+.rs2 .prow .pk.on { background: var(--accent-soft); color: var(--accent-ink); }
+.rs2 .prow .pk.on.fix { background: var(--accent); color: var(--on-accent); }
+.rs2 .prow .pright .pk { width: 38px; min-width: 38px; padding: 0; }
+.rs2 .prow .pright .a-more.mic::before { content: ""; position: absolute; top: 4px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.rs2 .prow .pwho { width: 38px; min-width: 38px; height: 34px; padding: 0; }
+.rs2 .pwho .mk { --s: 28px; margin: 0; }
+.rs2 .psc { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; --a: 0px; --b: 0px; mask-image: linear-gradient(90deg, transparent, black var(--a), black calc(100% - var(--b)), transparent); }
+.rs2 .psc::-webkit-scrollbar { display: none; }
+.rs2 .psc.more-l { --a: 14px; }
+.rs2 .psc.more-r { --b: 14px; }
+.rs2 .prow .pend { display: none; position: absolute; inset: 0 2px; height: 30px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 13.5px; font-weight: 650; }
+.rs2 .pedit .pend { display: block; }
+.rs2 .pedit .pright .pk { visibility: hidden; }
+.rs2 .pedit .psc { touch-action: none; }
+.rs2 .pedit .psc .pk:not(.padd) { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--surface); }
+.rs2 .pedit .psc .pk.lift { background: var(--accent-soft); }
+.rs2 .pk .px { position: absolute; top: -7px; right: -3px; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: var(--surface); }
+.rs2 .pk .px .xi { width: 10px; height: 10px; stroke-width: 3.2; }
+@media (prefers-reduced-motion: no-preference) {
+  .rs2 .pedit .psc .pk:not(.padd) { animation: ph-wiggle .34s ease-in-out infinite alternate; }
+  .rs2 .pedit .psc .pk:nth-child(2n) { animation-delay: -.17s; }
+  .rs2 .pedit .psc .pk.lift { animation: none; }
+}
+@keyframes ph-wiggle { from { rotate: -1.3deg; } to { rotate: 1.3deg; } }
+
+/* the sheet: as high as its content, at most everything above the row; the strip stays directly above the row */
+.rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: var(--bb, 38px); max-height: calc(100% - var(--bb, 38px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
+.rs2 .psh[hidden] { display: none; }
+.rs2 .psb { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 12px 10px 8px; font-size: 14px; }
+.rs2 .pst { flex: none; display: flex; margin: 0 10px 6px; padding: 3px; border-radius: 12px; background: var(--side-fill); }
+.rs2 .psh .pst button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 11px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.rs2 .psh .pst button.on { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+.rs2 .psh .pst button:disabled { opacity: .3; }
+.rs2 .psh .pst button.mic { position: relative; }
+.rs2 .psh .pst button.mic::after { content: ""; position: absolute; top: 6px; right: calc(50% - 16px); width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.rs2 .xmn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.rs2 .xmn hr { border: 0; height: 1px; margin: 5px 10px; background: var(--surface-2); }
+.rs2 .psh .mr { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 38px; padding: 0 10px; border-radius: 10px; font-weight: 550; text-align: left; }
+.rs2 .psh .mr:active { background: var(--accent-soft); }
+.rs2 .psh .mr > .xi { width: 18px; height: 18px; color: var(--text-2); }
+.rs2 .psh .mr > .xi.s { width: 15px; height: 15px; }
+.rs2 .mr .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs2 .mr small { color: var(--text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.rs2 .psh .mr.danger, .rs2 .psh .mr.danger > .xi { color: var(--danger); }
+.rs2 .psh .mr:disabled { opacity: .6; }
+.rs2 .mr .sw { transform: scale(.65); transform-origin: right center; margin-left: -19px; pointer-events: none; }
+.rs2 .mr[aria-checked="true"] > .sw { background: var(--switch-on); }
+.rs2 .mr[aria-checked="true"] > .sw::after { transform: translateX(22px); background: var(--accent); }
+.rs2 .mc { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.rs2 .ml { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 4px 3px 10px; font-weight: 550; }
+.rs2 .psh .mini { min-width: 0; margin: 2px 0; }
+.rs2 .psh .mini > button { height: 30px; padding: 0 4px; font-size: 13px; white-space: nowrap; color: var(--text-2); }
+.rs2 .psh .mini > button[aria-pressed="true"] { color: var(--accent-ink); }
+.rs2 .mkg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 3px 2px; }
+.rs2 .mkg.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.rs2 .psh .xmn .mkg button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 36px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rs2 .psh .xmn .mkg.six button { height: 32px; }
+.rs2 .psh .xmn .mkg button.on { background: var(--accent-soft); color: var(--accent-ink); }
+.rs2 .psh .xmn .mkg button.on.fix { background: var(--accent); color: var(--on-accent); }
+.rs2 .mkg .xi { width: 14px; height: 14px; }
+.rs2 .mkg small { font-size: 10.5px; opacity: .85; }
+.rs2 .mz { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.rs2 .mz b { min-width: 64px; text-align: center; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.rs2 .psh .mz button { display: grid; place-items: center; width: 36px; height: 34px; border-radius: 10px; background: var(--key-fill); box-shadow: var(--raised); }
+.rs2 .psh .mz button:disabled { opacity: .4; }
+.rs2 .mch { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 2px 6px; }
+.rs2 .psh .mch button { flex: 1; height: 30px; padding: 0 4px; border-radius: 9px; font-size: 13px; font-weight: 550; white-space: nowrap; }
+.rs2 .psh .mch button.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.rs2 .psh .mch button:disabled { opacity: .4; }
+.rs2 .msl { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-width: 0; }
+.rs2 .msl input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.rs2 .msl b { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.rs2 .mnum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 2px 10px 6px; color: var(--text-2); font-size: 12.5px; }
+.rs2 .mnum b { margin-right: 4px; font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.rs2 .mnum .slow b { color: var(--danger); }
+.rs2 .psb > .xmn .rbars { padding: 0 10px 6px; }
+.rs2 .mout { padding: 4px 10px; font-size: 12.5px; color: var(--text-2); }
+.rs2 .mp { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.rs2 .psh .mp button, .rs2 .psh .mx { display: grid; place-items: center; width: 36px; height: 34px; border-radius: 9px; }
+.rs2 .mown { display: grid; gap: 2px; }
+.rs2 .mo { display: flex; align-items: center; gap: 4px; border-radius: 9px; }
+.rs2 .mo.lift { background: var(--accent-soft); }
+.rs2 .mo .gr { display: grid; place-items: center; width: 34px; height: 36px; color: var(--text-2); touch-action: none; cursor: grab; }
+.rs2 .psh .mo .grow { flex: 1; min-width: 0; min-height: 36px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.rs2 .mf { display: flex; gap: 6px; padding: 6px 4px; }
+.rs2 .mfi { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--set-in-fill); box-shadow: var(--shadow-field); color: var(--text); font: 600 16px var(--font); }
+.rs2 .psh .mb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-weight: 600; font-size: 13px; }
+.rs2 .psh .mp .mb, .rs2 .psh .mz .mb { padding: 0; }
+.rs2 .pe, .rs2 .pmk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 4px; }
+.rs2 .psh .pek { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-width: 36px; padding: 0 10px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 13.5px; font-weight: 600; }
+.rs2 .psh .pek.sel { background: var(--accent); color: var(--on-accent); }
+.rs2 .pek .xi { width: 16px; height: 16px; }
+.rs2 .pmk .mfi { flex: none; width: 56px; }
+.rs2 .xsw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rs2 .psh .xsw button { display: grid; gap: 6px; justify-items: center; padding: 10px 6px 6px; border-radius: 16px; text-align: center; min-width: 0; }
+.rs2 .psh .xsw button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.rs2 .xsw .mk { --s: 64px; margin: 0; }
+.rs2 .xsw .n { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; font-weight: 600; }
+.rs2 .xsw .n small { color: var(--text-2); font-weight: 500; font-size: 12px; }
+.rs2 .xsw .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* the clipboard, the files and the vault stand inside the sheet */
+.rs2 .mdock .sp-slot { flex: none; overflow: visible; padding: 0 2px; }
+.rs2 .mdock[data-dock="files"] { display: flex; flex-direction: column; height: min(56dvh, 26rem); }
+.rs2 .mdock[data-dock="files"] .sp-slot { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.rs2.rs-phone .psh .clip-auto { display: none; }
+.rs2 .mdock .btn { min-height: 44px; height: auto; }
+
+/* over the picture: the numbers (off unless switched on), a message of the session, the small map while zoomed */
+.rs2 .pnet { position: absolute; z-index: 4; left: 50%; top: 6px; translate: -50% 0; padding: 3px 10px; border-radius: 99px; background: color-mix(in oklab, var(--surface) 60%, transparent); color: var(--text); font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rs2 .pnet[hidden] { display: none; }
+.rs2 .pnet.amb, .rs2 .pnet.red { color: var(--danger); }
+.rs2 .phmsg { position: absolute; z-index: 6; left: 8px; right: 8px; top: 32px; display: flex; justify-content: center; pointer-events: none; }
+.rs2 .phmsg .rs-msgline:not([hidden]) { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-3); font-size: 13px; pointer-events: auto; }
+.rs2 .pmap { position: absolute; z-index: 4; right: 8px; top: 8px; overflow: hidden; border-radius: 7px; box-shadow: 0 0 0 2px var(--surface), var(--shadow-3); pointer-events: none; }
+.rs2 .pmap[hidden] { display: none; }
+.rs2 .pmap canvas { display: block; width: 100%; height: 100%; }
+.rs2 .pmap i { position: absolute; border-radius: 3px; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* sideways: the same row as a column at the right, beside the picture; the sheet lies left of it with the strip between */
+.rs2.rs-phone.ph-land { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+.rs2.rs-phone.ph-land > .rs-main { grid-area: 1 / 1 / 3 / 2; }
+.rs2.rs-phone.ph-land > .rs-perf { grid-area: 3 / 1; }
+.rs2.rs-phone.ph-land > .rs-bot { grid-area: 1 / 2 / 4 / 3; display: flex; min-height: 0; }
+.rs2.ph-land .prow { flex-direction: column; width: 44px; height: auto; min-height: 0; padding: 16px 2px 14px; }
+.rs2.ph-land .pright { flex-direction: column; width: 40px; height: 72px; }
+.rs2.ph-land .prow .pright .pk { width: 40px; height: 36px; }
+.rs2.ph-land .prow .pwho { width: 40px; height: 40px; padding-bottom: 6px; }
+.rs2.ph-land .psc { flex-direction: column; width: 100%; height: auto; min-height: 0; overflow: hidden auto; touch-action: pan-y; mask-image: linear-gradient(transparent, black var(--a), black calc(100% - var(--b)), transparent); }
+.rs2.ph-land .prow .psc .pk { width: 40px; min-width: 0; height: calc(31px + var(--ex, 0px)); padding: 0; font-size: 12.5px; white-space: normal; line-height: 1.05; }
+.rs2.ph-land .prow .pk::after { inset: 0 -2px; }
+.rs2.ph-land .prow .pend { inset: 20px 0 auto; font-size: 11.5px; }
+.rs2.ph-land .pedit .psc { touch-action: none; }
+.rs2.ph-land .psh { left: auto; right: 44px; top: 0; bottom: 0; max-height: none; flex-direction: row; align-items: flex-end; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
+.rs2.ph-land .psb, .rs2.ph-land .pst { pointer-events: auto; }
+.rs2.ph-land .psb { width: 400px; max-width: calc(100vw - 100px); max-height: 100%; padding: 12px 14px; border-radius: 18px 0 0 0; background: var(--surface); box-shadow: var(--shadow-3); }
+.rs2.ph-land .pst { flex-direction: column; align-self: stretch; width: 46px; margin: 0; padding: 14px 3px; border-radius: 0; }
+.rs2.ph-land .psh .pst button { flex: 1 1 0; height: auto; }
+.rs2.ph-land .pst .wd span { display: none; }
+.rs2.ph-land .xsw { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -1,243 +1,382 @@
 /* =====================================================================
- * The bands of a phone (docs/PLAN-SESSION-UI.md, Version 2): at the top the info line of 20 px and under it, with an agent, the window chips as icons only (40 px round, long press = names and windows); at the bottom the grid of keys that unfolds
- * and the row of 44 px keys (key-rows.js). The ⋮ sheet is plain rows without section labels (session-parts.js, phoneSheetKeys). Built from the kit's classes like docs/mockups/session-ui.html (SEC-05: text only as textContent, an icon of the machine only as the src of an image).
+ * The phone view of a session (the approved plan of the look, parts 3 and 4): the picture fills the screen, there is no bar at the top. One flat row lies at the bottom edge, directly above the soft keyboard
+ * when it is open (phone-row.js). The three dots open one sheet directly above the row: the strip of the parts (signs only, all the same size) lies at its bottom and never moves, the content is as high as it is,
+ * up to the top, then it scrolls. What a part holds comes from the one list of the session (session-actions.js), drawn by phone-menu.js; what an entry does is the provider below. The mark at the left opens the
+ * machines in the same kind of sheet. Nothing here writes markup from text (SEC-05): words are text, signs are constants.
  * ===================================================================== */
-import { el } from './session-core.js';
-import { icon } from './sicons.js';
-import { appChoices, windowsSignature } from './remote-apps.js';
-import { programButton } from './program-button.js';
-import { createSheet } from './session-frame.js';
-import { phoneSheetKeys } from './session-parts.js';
+import { el, door } from './session-core.js';
+import { sign } from './session-signs.js';
+import { menusOf, entriesOf, HOLD_KEYS } from './session-actions.js';
+import { serverMark } from '../c/ServerMark.js';
+import { drawMenu, button, row } from './phone-menu.js';
+import { createRow } from './phone-row.js';
+import { CHOOSER, ROW_ID, ownKey, identity } from './phone-keys.js';
+import { DEFAULT_ROWS } from './key-rows.js';
+import { keepFromStage } from './session-frame.js';
+import { appChoices } from './remote-apps.js';
+import { sideways } from './phone-land.js';
 
-export const LONG_PRESS_MS = 480;
-const KEYS_SHOWN = 'rs.keysrow';
-const loadKeysShown = () => { try { return localStorage.getItem(KEYS_SHOWN) === '1'; } catch { return false; } };
-const saveKeysShown = (on) => { try { localStorage.setItem(KEYS_SHOWN, on ? '1' : '0'); } catch { /* this page only */ } };
+const LAST = 'rs.ph.part', NUMBERS = 'rs.numbers';
+const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* this page only */ } };
+/** The panels of side-panel.js and the part of the sheet each one stands in. */
+const PANEL_PART = { clip: 'clip', files: 'files', vault: 'net' };
 
 /**
- * @param {object} a  { t, kind, info, rows (KeyRows), settings: { rows() } (setting rows with an id: sound, volume, performance, resolution, frameRate, touchMode, touchSettings (kind 'action'), keyboardFollows), font?, openUrl?, vault, panel (side-panel.js), quick: {paste(), keyboard()}, reconnect, fullscreen, end, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
+ * @param {object} a  { t, kind, rows (KeyRows), panel (side-panel.js), name, machine, vault, reconnect, extra?, end, back, diag?: {audio, clip}, sessions, fitKeys?, taskbar, ph } and ph (the page's own things):
+ * { numbers(): [ms, fps, kbps, level], keyboard: {toggle(), shown()}, touch: {mode(), setMode(m), speed(), setSpeed(v), settings()} (a picture), zoom: {percent(), fixed(), step(d), set(p)}, res, picture, fps, kbMove, kbKind, autoKb,
+ *   perfLine, sound, sender, font, term: {search, copy, paste, openUrl, layout}, show, fullscreen, quick, land(): boolean, mark: {colour, label, sign, key} }
  */
 export function buildPhoneBars(frame, a) {
-  const t = a.t;
-  const mk = (opts) => createSheet(frame, opts);
-  const only = (s) => { for (const x of frame.sheetList || []) if (x !== s) x.close(); };
-  const toggle = (s, fill) => { if (s.isOpen()) return s.close(); only(s); if (fill) fill(); s.open(); };
+  const t = a.t, rows = a.rows, ph = a.ph, terminal = a.kind === 'ssh', root = frame.bot.parentElement;
+  const signal = frame.bandSignal;
+  const state = { part: null, page: null, choose: false, groups: [], apps: null, last: read(LAST) || 'keys', own: [], tabs: null };
 
-  // top: ONE bar (the owner's reference of 18 Dec, DECISIONS 32): back, the remote icon, the session pill (dot, name, arrow), the message line, the windows of the machine (with an agent), ⋮.
-  // The info line (connection text and load bars) shows under it only while the performance display is on.
-  const ibtn = (name, label) => { const b = el('button', 'btn ibtn'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.append(icon(name)); return b; };
-  const bar = el('div', 'phbar');
-  const backBtn = ibtn('up', t('rs.js.back')); backBtn.classList.add('phback');
-  backBtn.addEventListener('click', () => { if (a.back) a.back(); });
-  const ricon = el('span', 'rs-ricon');
-  const fav = document.querySelector('link[rel~="icon"]');
-  if (fav && fav.getAttribute('href')) { const img = el('img'); img.alt = ''; img.src = fav.getAttribute('href'); img.draggable = false; ricon.append(img); }
-  const pill = el('button', 'btn cbtn phpill'); pill.type = 'button'; pill.setAttribute('aria-haspopup', 'dialog');
-  pill.append(a.info.dot, el('b', 'cname', a.name || ''), icon('down'));
-  const msgwrap = el('div', 'msgwrap'); msgwrap.append(frame.msg.node);
-  const winBtn = ibtn('grid', t('rs.js.m_windows')); winBtn.hidden = true;
-  const moreBtn = ibtn('more', t('rs.js.menu'));
-  // the microphone is on: a small button that says so and ends it with a tap (0.37 micLive)
-  const micLive = el('button', 'btn micl'); micLive.type = 'button'; micLive.hidden = true; micLive.title = t('rs.js.mic_stop'); micLive.setAttribute('aria-label', t('rs.js.mic_stop'));
-  micLive.append(icon('volume'), el('span', '', t('rs.js.mic_on')));
-  micLive.addEventListener('click', () => { if (a.micStop) a.micStop(); });
-  bar.append(backBtn, ricon, pill, msgwrap, micLive, winBtn, moreBtn);
-  const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars);
-  const paintInfo = () => { infoRow.hidden = !(a.perf && a.perf.on()); };
-  paintInfo();
-  const chips = el('div', 'phchips'); chips.hidden = true;
-  frame.top.append(bar, infoRow);
+  /* ---------- sideways the row is a column at the right ---------- */
+  const placed = () => root.classList.toggle('ph-land', sideways({ width: innerWidth, height: innerHeight, orientation: screen.orientation?.type }));
+  placed();
 
-  // bottom: the grid, the key row and the five buttons under it (docs/DECISIONS.md 38)
-  const quick = el('div', 'quick'); quick.setAttribute('role', 'toolbar');
-  const qbtn = (name, label, run) => {
-    const b = el('button', 'btn qbtn'); b.type = 'button'; b.append(icon(name), el('span', '', label));
-    b.addEventListener('pointerdown', (e) => e.preventDefault());          // the soft keyboard stays as it is
-    if (run) b.addEventListener('click', run);
-    quick.append(b); return b;
-  };
-  qbtn('clipboard', t('rs.js.paste'), () => { a.panel.close(); a.quick.paste(); });
-  a.panel.bind('clip', qbtn('copy', t('rs.js.q_clip')));
-  if (a.kind === 'ssh') a.panel.bind('files', qbtn('folder', t('rs.js.files')));
-  if (a.vault) a.panel.bind('vault', qbtn('key', t('rs.js.vault')));
-  qbtn('keyboard', t('rs.js.q_keyboard'), () => { a.panel.close(); a.quick.keyboard(); });
-  frame.bot.append(a.rows.gridRoot, a.rows.fitLabel, a.rows.barRoot, quick);
-  // a picture gets the height: its key row is there while the person types, or for good when they want it ("Tasten", kept on this device); a terminal is worked with these keys all the time
-  let typing = false, wanted = a.kind === 'ssh' || loadKeysShown();
-  const showKeys = () => { const on = wanted || typing; a.rows.barRoot.hidden = !on; if (!on) a.rows.setExpanded(false); a.rows.fitLabel.classList.toggle('sr-only', !on); keysBtn?.setAttribute('aria-pressed', String(wanted)); frame.syncBand(); };
-  const keysBtn = a.kind === 'ssh' ? null : qbtn('grid', t('rs.js.keys'), () => { wanted = !wanted; saveKeysShown(wanted); showKeys(); });
-  showKeys();
+  /* ---------- the row ---------- */
+  const mark = serverMark({ key: ph.mark.key, name: a.name, sign: ph.mark.sign, colour: ph.mark.colour, label: ph.mark.label, small: true }, root);
+  const bar = createRow({
+    t, rows, terminal, mark,
+    has: (action) => !!rows.o.actions[action], touchMode: () => (ph.touch ? ph.touch.mode() : 'pad'), land: () => root.classList.contains('ph-land'),
+    onMark: () => (state.part === 'machines' ? shut() : machines()),
+    onMore: () => (state.part && state.part !== 'machines' ? shut() : open(state.last)),
+    onKeyboard: () => ph.keyboard.toggle(), onAdd: () => { open('keys'); state.choose = true; draw(); },
+    onEdit: (on) => { if (!on && state.choose) shut(); }, onUsed: () => ph.used?.(),
+  });
+  frame.bot.append(bar.node);
 
-  // ⋮ sheet: five lines
-  const menu = mk({ title: t('rs.js.menu') });
-  const mrow = (ic, label, run, cls = '') => { const b = el('button', 'btn mrow ' + cls); b.type = 'button'; b.append(icon(ic), document.createTextNode(label)); b.addEventListener('click', () => { menu.close(); run(); }); return b; };
-  const fillMenu = () => {
-    const sg = el('div', 'sg'), rowsById = a.settings ? a.settings.rows() : [];
-    const known = {
-      copy: () => mrow('copy', t('rs.js.copy'), a.edit.copy), paste: () => mrow('clip', t('rs.js.paste'), a.edit.paste),
-      files: () => mrow('folder', t('rs.js.files_open'), a.layout.files),
-      newTab: () => mrow('plus', t('rs.js.tab_new'), a.layout.add, a.layout.canAdd() ? '' : 'dis'), closeTab: () => mrow('x', t('rs.js.tab_close'), a.layout.closeTab),
-      reconnect: () => mrow('refresh', t('rs.js.reconnect'), a.reconnect), fullscreen: () => mrow('monitor', t('rs.js.fullscreen'), a.fullscreen),
-      extra: () => mrow('plus', t('rs.js.extra'), a.extra),
-      diagAudio: () => mrow('volume', t('rs.js.diag_audio'), a.diag.audio), diagClip: () => mrow('clip', t('rs.js.diag_clip'), a.diag.clip),
-      fontSmaller: () => mrow('zoom-out', t('rs.js.font_smaller'), a.font.smaller), fontLarger: () => mrow('zoom-in', t('rs.js.font_larger'), a.font.larger), fontReset: () => mrow('refresh', t('rs.js.font_reset'), a.font.reset),
-      search: () => mrow('search', t('rs.js.search'), a.font.search), openUrl: () => mrow('globe', t('term.openUrl'), a.openUrl),
-      vault: () => mrow('key', t('rs.js.vault_pw'), a.vault), disconnect: () => mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'),
-    };
-    for (const key of phoneSheetKeys({ kind: a.kind, vault: !!a.vault })) {
-      // the switch of the keys that fit stands above the last row (only where a set can come: a terminal, or a machine with an agent)
-      if (key === 'disconnect' && a.fitKeys && (a.kind === 'ssh' || a.machine)) sg.append(settingRow({ kind: 'switch', label: t('rs.js.fit.switch'), ...a.fitKeys }));
-      if ((key === 'copy' || key === 'paste') && !a.edit) continue;
-      if (key === 'files' && !(a.layout && a.layout.files)) continue;
-      if ((key === 'newTab' || key === 'closeTab') && (!a.layout || (key === 'closeTab' && a.layout.count() < 2))) continue;
-      if (known[key]) { sg.append(known[key]()); continue; }
-      const r = rowsById.find((x) => x.id === key);
-      if (r) sg.append(settingRow(r));
+  /* ---------- the sheet ---------- */
+  const sheet = el('div', 'psh'); sheet.hidden = true;
+  const body = el('div', 'psb'), strip = el('div', 'pst');
+  body.addEventListener('pointerdown', (e) => { if (!e.target.closest('input,textarea,select,summary,[data-dock]')) e.preventDefault(); });          // the soft keyboard stays
+  sheet.append(body, strip); root.append(sheet);
+  keepFromStage(sheet);
+
+  const parts = menusOf({ kind: a.kind, device: 'phone' });
+  const entries = (id) => entriesOf(id, { kind: a.kind, device: 'phone', can });
+
+  function drawStrip() {
+    if (state.part === 'machines') {
+      strip.replaceChildren(button('wd', () => a.back(), sign('grid'), el('span', '', t('rs.js.ph.all_machines'))), button('wd', () => { shut(); a.end(); }, sign('x'), el('span', '', t('rs.js.sm.disconnect'))));
+      return;
     }
-    menu.setBody(sg);
-  };
-  /** A setting row of the sheet: a switch, a value row that lists its choices, or a plain action. */
-  const settingRow = (r) => {
-    if (r.kind === 'switch') {
-      const lv = el('div', 'lv'), rn = el('div', 'rn'); rn.style.cssText = 'display:flex;gap:8px;align-items:center'; rn.append(document.createTextNode(r.label));
-      const sw = el('button', 'sw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', r.label); sw.setAttribute('aria-checked', String(!!r.on()));
-      sw.addEventListener('click', async () => { await r.toggle(); sw.setAttribute('aria-checked', String(!!r.on())); });
-      lv.append(rn, sw); return lv;
+    // the same six buttons stay in place while the parts change: only the pressed one moves
+    if (strip.firstElementChild?.dataset.part !== parts[0].id) {
+      strip.replaceChildren(...parts.map((m) => {
+        const b = button('', () => (state.part === m.id && !state.choose && !state.page ? shut() : open(m.id)), sign(m.sign));
+        b.dataset.part = m.id; b.title = t(m.text); b.setAttribute('aria-label', t(m.text)); b.disabled = m.off;
+        return b;
+      }));
     }
-    const b = el('button', 'btn mrow'); b.type = 'button';
-    if (r.kind === 'action') { b.append(document.createTextNode(r.label)); b.addEventListener('click', () => { menu.close(); r.run(); }); return b; }
-    b.append(document.createTextNode(r.label), el('span', 'menu-value', r.value));
-    b.addEventListener('click', () => fillChoice(r)); return b;
-  };
-  /** A setting with a few values: the sheet shows them (the first row leads back); a choice closes the sheet. */
-  const fillChoice = (r) => {
-    const sg = el('div', 'sg'), back = el('button', 'btn mrow'); back.type = 'button'; back.textContent = '\u2039 ' + r.label; back.addEventListener('click', fillMenu); sg.append(back);
-    for (const it of r.items) { const b = el('button', 'btn mrow'); b.type = 'button'; b.textContent = it.label + (it.checked ? '  \u2713' : ''); b.addEventListener('click', () => { menu.close(); it.run(); }); sg.append(b); }
-    menu.setBody(sg);
-  };
-
-  moreBtn.addEventListener('click', () => toggle(menu, fillMenu));
-
-  // the session pill: the open sessions of this browser, this one ticked, and "End session"
-  const sesSheet = mk({ title: t('rs.js.sessions') });
-  const fillSessions = () => {
-    const sg = el('div', 'sg'); sg.style.margin = '0';
-    for (const x of a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]) {
-      const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon((x.href || '').includes('/terminal') || (x.self && a.kind === 'ssh') ? 'terminal' : 'monitor'), el('span', 'rn', String(x.name).slice(0, 60)));
-      if (x.self) { b.setAttribute('aria-current', 'true'); b.append(icon('check')); }
-      b.addEventListener('click', () => { sesSheet.close(); if (!x.self && a.sessions) a.sessions.open(x); });
-      sg.append(b);
-    }
-    const end = el('button', 'btn mrow dgo'); end.type = 'button'; end.append(icon('logout'), document.createTextNode(t('rs.js.session_end')));
-    end.addEventListener('click', () => { sesSheet.close(); a.end(); });
-    sg.append(end);
-    sesSheet.setBody(sg);
-  };
-  pill.addEventListener('click', async () => { toggle(sesSheet, fillSessions); if (a.sessions && sesSheet.isOpen()) { await a.sessions.ask(); if (sesSheet.isOpen()) fillSessions(); } });
-
-  // window chips
-  let sig = '';
-  const winSheet = mk({ title: t('rs.js.m_windows') });
-  let lastGroups = [], lastState = null;
-  /** Every window of the machine, by program: a tap brings it, the cross closes it; the mode and "Start a program" below. */
-  function showAll() {
-    only(winSheet);
-    const sg = el('div', 'sg'); sg.style.margin = '0';
-    for (const g of lastGroups) {
-      sg.append(el('p', 'plabel', String(g.name).slice(0, 60)));
-      if (!g.windows.length && g.appId) {          // pinned, not running
-        const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon('plus'), document.createTextNode(t('rs.js.bar_start')));
-        b.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(g.appId); }); sg.append(b);
-      }
-      for (const w of g.windows.slice(0, 20)) {
-        const row = el('div', 'winrow');
-        const main = el('button', 'btn mrow'); main.type = 'button'; main.style.flex = '1 1 auto';
-        main.append(el('span', 'rn', String(w.title || g.name).slice(0, 60) + (w.minimized ? ' · ' + t('rs.js.win_min') : '')));
-        if (w.active && !w.minimized) main.append(icon('check'));
-        main.addEventListener('click', () => { winSheet.close(); a.taskbar.activate(w); });
-        const x = el('button', 'btn ghost icon-only'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.wb_close')); x.append(icon('x'));
-        x.addEventListener('click', () => { winSheet.close(); a.taskbar.close(w); });
-        row.append(main, x); sg.append(row);
-      }
-    }
-    const apps = lastState && lastState.mode === 'apps';
-    const mode = el('button', 'btn mrow'); mode.type = 'button'; mode.append(icon(apps ? 'monitor' : 'app'), document.createTextNode(apps ? t('rs.js.win_mode_desktop') : t('rs.js.win_mode_apps')));
-    mode.addEventListener('click', () => { winSheet.close(); a.taskbar.setMode(apps ? 'desktop' : 'apps'); });
-    const add = el('button', 'btn mrow'); add.type = 'button'; add.append(icon('plus'), document.createTextNode(t('rs.js.wb_add')));
-    add.addEventListener('click', showApps);
-    sg.append(el('div', 'menu-sep'), mode, add);
-    winSheet.setBody(sg); winSheet.open();
+    for (const b of strip.children) { const on = b.dataset.part === state.part; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('mic', b.dataset.part === 'sound' && !!ph.sound?.mic.on()); }
   }
-  winBtn.addEventListener('click', () => { if (winSheet.isOpen()) winSheet.close(); else showAll(); });
-  const chip = (g) => {
-    const b = programButton(g, 'chip round', 40); b.title = String(g.name).slice(0, 80);
-    let timer = 0, fired = false;
-    b.addEventListener('pointerdown', () => { fired = false; clearTimeout(timer); timer = setTimeout(() => { fired = true; navigator.vibrate?.(8); showWindows(g); }, LONG_PRESS_MS); });
-    const stop = () => clearTimeout(timer);
-    b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop); b.addEventListener('pointercancel', stop);
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    b.addEventListener('click', () => { if (fired) { fired = false; return; } a.taskbar.click(g); });
-    return b;
-  };
-  /** The names and windows of a program: a tap activates, the cross closes, "new window" starts it again. */
-  function showWindows(g) {
-    only(winSheet);
-    const sg = el('div', 'sg'); sg.style.margin = '0';
-    sg.append(el('p', 'plabel', String(g.name).slice(0, 60)));
-    for (const w of g.windows.slice(0, 20)) {
-      const row = el('div', 'winrow');
-      const main = el('button', 'btn mrow'); main.type = 'button'; main.style.flex = '1 1 auto'; main.append(el('span', 'rn', String(w.title || g.name).slice(0, 60)));
-      main.addEventListener('click', () => { winSheet.close(); a.taskbar.activate(w); });
-      const x = el('button', 'btn ghost icon-only'); x.type = 'button'; x.setAttribute('aria-label', t('rs.js.wb_close')); x.append(icon('x'));
-      x.addEventListener('click', () => { winSheet.close(); a.taskbar.close(w); });
-      row.append(main, x); sg.append(row);
+
+  function open(id) {
+    const known = parts.find((m) => m.id === id && !m.off) ? id : 'keys';
+    if (state.part !== known) leave();
+    state.part = known; state.page = null; state.choose = false; state.last = known; write(LAST, known);
+    draw(); body.scrollTop = 0;
+  }
+  function machines() { leave(); state.part = 'machines'; state.page = null; state.choose = false; draw(); loadMachines(); }
+  /** What a panel of the side panel showed in the sheet goes back to it. */
+  function leave() {
+    const id = a.panel.current();
+    if (!id || !PANEL_PART[id]) return;
+    const part = state.part;
+    state.part = null; a.panel.close(); state.part = part;          // (the panel tells the sheet it went: not the part that closes it)
+  }
+  function shut() {
+    if (!state.part) return;
+    leave(); state.part = null; state.page = null; state.choose = false;
+    sheet.hidden = true; body.replaceChildren(); bar.open(null);
+  }
+
+  const title = (text, back) => { const d = el('div', 'mp'); const b = button('mb', back, sign('left')); b.setAttribute('aria-label', t('rs.js.ph.back')); d.append(b, el('b', '', text)); return d; };
+
+  function draw() {
+    if (!state.part) return;
+    const at = body.scrollTop, box = el('div', 'xmn m-' + state.part);
+    if (state.part === 'machines') box.append(machineTiles());
+    else if (state.choose) box.append(...chooser());
+    else if (state.page) box.append(title(state.page.title, () => { state.page = null; draw(); }), ...state.page.build());
+    else {
+      box.append(...drawMenu({ t, terminal, entries: entries(state.part), p: provider, done: shut, again: draw, page: (name, build) => { state.page = { title: name, build }; draw(); } }));
+      if (state.part === 'term') box.prepend(...tabChips());
+      if (state.part === 'keys') box.append(...fitSection());
     }
-    if (g.appId) { const nw = el('button', 'btn wide'); nw.type = 'button'; nw.style.marginTop = '8px'; nw.append(icon('plus'), document.createTextNode(t('rs.js.wb_new'))); nw.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(g.appId); }); sg.append(nw); }
-    winSheet.setBody(sg); winSheet.open();
+    if (state.part === 'net' && !state.page && a.info.bars) box.querySelector('.mnum')?.after(a.info.bars);
+    body.replaceChildren(box);
+    sheet.hidden = false; drawStrip(); bar.open(state.part);
+    dock(); body.scrollTop = at;
   }
-  async function showApps() {
-    only(winSheet);
-    const apps = await a.taskbar.loadApps();
-    const sg = el('div', 'sg'); sg.style.margin = '0';
-    sg.append(el('p', 'plabel', t('rs.js.wb_add')));
-    const list = appChoices(apps);
-    if (!list.length) sg.append(el('p', 'rm', t('rs.js.wb_none')));
-    for (const p of list) { const b = el('button', 'btn mrow'); b.type = 'button'; b.append(el('span', '', p.label)); b.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(p.id); }); sg.append(b); }
-    winSheet.setBody(sg); winSheet.open();
+  /** The clipboard, the files and the vault are the panels of side-panel.js: their places stand in the sheet. */
+  function dock() {
+    for (const hole of body.querySelectorAll('[data-dock]')) {
+      const id = hole.dataset.dock === 'clips' ? 'clip' : hole.dataset.dock;
+      if (id === 'transfers') continue;
+      if (a.panel.current() === id) hole.append(a.panel.slot(id)); else a.panel.open(id);
+    }
   }
-  function renderWindows(groups, st) {
-    const available = !!(st && st.available);
-    lastGroups = available ? groups : []; lastState = st;
-    winBtn.hidden = !available;
-    chips.hidden = true;          // the windows are behind the windows button now (one bar); the chips stay built for showWindows
-    const s = available ? st.mode + '|' + windowsSignature(groups) : '';
-    if (s === sig) return;
-    sig = s; const keep = chips.scrollLeft;
-    chips.replaceChildren();
-    if (!available) return;
-    const mode = el('button', 'chip round modechip'); mode.type = 'button';
-    const apps = st.mode === 'apps';
-    mode.setAttribute('aria-label', apps ? t('rs.js.wb_apps') : t('rs.js.wb_desktop')); mode.title = mode.getAttribute('aria-label'); mode.append(icon(apps ? 'app' : 'monitor'));
-    mode.addEventListener('click', () => a.taskbar.setMode(apps ? 'desktop' : 'apps'));
-    chips.append(mode);
-    for (const g of groups) chips.append(chip(g));
-    const add = el('button', 'chip round'); add.type = 'button'; add.setAttribute('aria-label', t('rs.js.wb_add')); add.title = t('rs.js.wb_add'); add.append(icon('plus'));
-    add.addEventListener('click', showApps);
-    chips.append(add); chips.scrollLeft = keep;
+  a.panel.setDock({
+    show(id, slot) {
+      const hole = body.querySelector(`[data-dock="${id === 'clip' ? 'clips' : id}"]`);
+      if (hole) { if (slot.parentElement !== hole) hole.append(slot); return; }
+      const part = PANEL_PART[id];
+      if (!part) return;
+      if (state.part !== part) { state.part = part; state.page = null; state.choose = false; state.last = part; }
+      if (id === 'vault') state.page = { title: t('rs.js.vault'), build: () => { const h = el('div', 'mdock'); h.dataset.dock = 'vault'; return [h]; } };
+      draw();
+    },
+    hide() { if (state.part && body.querySelector('[data-dock]')) shut(); },
+  });
+
+  // a tap on the picture closes the sheet and does nothing else there; while the row is being changed it ends that
+  const onPicture = (e) => {
+    if (!state.part && !bar.editing()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === 'touchstart' || (e.type === 'pointerdown' && e.pointerType === 'mouse')) { bar.stopEdit(); shut(); }
+  };
+  for (const type of ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'click']) frame.stage.addEventListener(type, onPicture, { capture: true, passive: false, signal });
+
+  /* ---------- the parts that draw themselves ---------- */
+  const can = (id) => {
+    switch (id) {
+      case 'numbersTop': case 'reconnect': case 'disconnect': case 'editRow': case 'grid': case 'fkeys': case 'hold': case 'own': case 'texts': case 'fullscreen': return true;
+      case 'numbers': return true;
+      case 'extra': return !!a.extra && !terminal;
+      case 'programs': return !!a.machine;
+      case 'password': return !!a.vault;
+      case 'edit': return !!ph.editHref;
+      case 'diag': return !!a.diag;
+      case 'kbMove': case 'kbKind': case 'autoKb': return !!ph.kbMove;
+      case 'fitKeys': return !!a.fitKeys && (terminal || !!a.machine);
+      case 'finger': return !!ph.touch;
+      case 'touchSettings': return !!ph.touch;
+      case 'zoom': case 'zoomSteps': return !!ph.zoom;
+      case 'resolution': return !!ph.res;
+      case 'fixedSizes': return !!ph.res && !!ph.res.value();
+      case 'picture': return !!ph.picture;
+      case 'fps': return !!ph.fps;
+      case 'show': return !!ph.show && !!ph.show.state()?.available;
+      case 'perfLine': return !!ph.perfLine;
+      case 'search': return !!ph.term;
+      case 'font': return !!ph.font;
+      case 'newTab': return !!ph.term?.layout && ph.term.layout.canAdd();
+      case 'closePane': return !!ph.term?.layout && ph.term.layout.count() > 1;
+      case 'copy': case 'paste': case 'openUrl': return !!ph.term;
+      case 'sound': case 'volume': case 'diagSound': return !!ph.sound;
+      case 'mic': return !!ph.sound?.mic.can();
+      case 'files': return !!ph.files;
+      case 'sendFile': return !!ph.sender?.files;
+      case 'sendFolder': return !!ph.sender?.folder;
+      case 'photo': return !!ph.sender?.photo;
+      case 'clips': return true;
+      case 'autoPaste': return !!ph.sender?.autoPaste;
+      default: return false;
+    }
+  };
+
+  const provider = {
+    numbers: () => ph.numbers(),
+    on: (id) => ({ numbersTop: numbersOn, autoKb: () => ph.autoKb.on(), fitKeys: () => a.fitKeys.on(), perfLine: () => ph.perfLine.on(), sound: () => ph.sound.on(), mic: () => ph.sound.mic.on(), autoPaste: () => ph.sender.autoPaste.on() }[id] || (() => false))(),
+    value: (id) => ({
+      finger: () => ph.touch.mode(), speed: () => ph.touch?.speed(), zoom: () => ph.zoom.percent(), zoomSteps: () => (ph.zoom.fixed() ? null : ph.zoom.percent()), font: () => ph.font.size(),
+      resolution: () => (ph.res.value() ? 'fixed' : 'window'), fixedSizes: () => ph.res.value(), picture: () => (ph.picture.value() ? 'fast' : 'sharp'), fps: () => ph.fps.value(), show: () => ph.show.state().mode,
+      kbMove: () => ph.kbMove.value(), kbKind: () => ph.kbKind.value(), volume: () => ph.sound.volume(),
+    }[id] || (() => undefined))(),
+    choices: (id) => ({
+      zoomSteps: () => [75, 100, 125, 150, 200].map((v) => [v, v + ' %', ph.zoom.fixed()]),
+      fixedSizes: () => ph.res.list().map((v) => [v, v.replace('x', ' \u00d7 ')]),
+      fps: () => ph.fps.list(),
+      kbKind: () => [['normal', t('rs.js.ph.kbk_normal')], ['rich', t('rs.js.ph.kbk_rich')], ['direct', t('rs.js.ph.kbk_direct')]],
+    }[id]?.()),
+    fixed: () => ph.zoom.fixed(),
+    set(id, v) {
+      ({
+        numbersTop: () => setNumbers(v), autoKb: () => ph.autoKb.set(v), fitKeys: () => a.fitKeys.toggle(), perfLine: () => ph.perfLine.toggle(), sound: () => ph.sound.toggle().then(draw), mic: () => ph.sound.mic.toggle().then(draw), autoPaste: () => ph.sender.autoPaste.set(v),
+        finger: () => { ph.touch.setMode(v); bar.draw(); }, speed: () => ph.touch.setSpeed(v), zoomStep: () => ph.zoom.step(v), zoomSteps: () => ph.zoom.set(v), fontStep: () => ph.font.step(v),
+        resolution: () => ph.res.set(v === 'fixed' ? ph.res.list()[0] : '').then(draw), fixedSizes: () => ph.res.set(v).then(draw), picture: () => ph.picture.set(v === 'fast').then(draw), fps: () => ph.fps.set(v), show: () => ph.show.set(v),
+        kbMove: () => ph.kbMove.set(v), kbKind: () => ph.kbKind.set(v), volume: () => ph.sound.setVolume(v),
+      }[id] || (() => {}))();
+    },
+    run(id) {
+      ({
+        reconnect: () => a.reconnect(), extra: () => a.extra(), disconnect: () => a.end(), edit: () => { location.href = ph.editHref; }, password: () => a.vault(), editRow: () => bar.startEdit(),
+        touchSettings: () => ph.touch.settings(), fullscreen: () => ph.fullscreen(),
+        search: () => ph.term.search(), newTab: () => ph.term.layout.add(), closePane: () => ph.term.layout.closeTab(), copy: () => ph.term.copy(), paste: () => ph.term.paste(), openUrl: () => ph.term.openUrl(),
+        sendFile: () => ph.sender.files(), sendFolder: () => ph.sender.folder(), photo: () => ph.sender.photo(),
+      }[id] || (() => {}))();
+    },
+    press: (chordText) => rows.run({ type: 'chord', value: chordText }),
+    hold: (mod) => rows.sticky.get(mod),
+    tapHold: (mod) => rows.run({ type: 'mod', value: mod }),
+    page(id) {
+      if (id === 'programs') return programsPage();
+      if (id === 'texts') return textsPage();
+      if (id === 'diag' || id === 'diagSound') return [...(ph.sound && a.diag.audio ? [row('vol', t('rs.js.diag_audio'), () => { shut(); a.diag.audio(); })] : []), ...(id === 'diag' && a.diag.clip ? [row('clip', t('rs.js.diag_clip'), () => { shut(); a.diag.clip(); })] : [])];
+      return [];
+    },
+    own: () => ownKeys(),
+  };
+
+  /** The person's own keys and texts (the grid "keys" of key-rows.js; what the default already holds is not theirs). */
+  const standard = new Set(DEFAULT_ROWS.find((r) => r.id === 'keys').items.map((k) => identity(k) + '|' + (k.scope || '')));
+  const gridRow = () => rows.rows.find((r) => r.id === 'keys');
+  const mine = (types) => gridRow().items.filter((k) => types.includes(k.type) && !standard.has(identity(k) + '|' + (k.scope || '')));
+  function saveGrid(items) { rows.rows = rows.rows.map((r) => (r.id === 'keys' ? { ...r, items } : r)); rows.save(); rows.paint(); }
+  function ownKeys() {
+    const list = mine(['chord', 'seq']), box = el('div', 'mown');
+    for (const def of list) {
+      const o = el('div', 'mo'); o.dataset.id = identity(def);
+      const grip = el('span', 'gr'); grip.title = t('rs.js.ph.move'); grip.append(sign('grip'));
+      const run = button('grow', () => { shut(); rows.run(def); }, document.createTextNode(rows.labelOf(def)));
+      const x = button('mx', () => { saveGrid(gridRow().items.filter((k) => k !== def)); draw(); }, sign('x')); x.setAttribute('aria-label', t('rs.js.keyrows.delete'));
+      o.append(grip, run, x); box.append(o);
+      drag(grip, o, box, () => { const order = [...box.children].map((n) => list.find((k) => identity(k) === n.dataset.id)).filter(Boolean); const rest = gridRow().items.filter((k) => !list.includes(k)); saveGrid([...rest, ...order]); draw(); });
+    }
+    return list.length ? [box] : [el('p', 'mout', t('rs.js.ph.no_own'))];
   }
+  function drag(grip, node, box, done) {
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      try { grip.setPointerCapture(e.pointerId); } catch { /* a drawn event */ }
+      node.classList.add('lift');
+      const move = (v) => { const over = document.elementsFromPoint(v.clientX, v.clientY).map((n) => n.closest('.mo')).find((n) => n && n !== node && n.parentElement === box); if (over) { const l = [...box.children]; box.insertBefore(node, l.indexOf(node) < l.indexOf(over) ? over.nextSibling : over); try { grip.setPointerCapture(v.pointerId); } catch { /* none */ } } };
+      const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); node.classList.remove('lift'); done(); };
+      grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    });
+  }
+  const input = (placeholder, max) => { const i = el('input', 'mfi'); i.type = 'text'; i.placeholder = placeholder; i.maxLength = max; i.autocomplete = 'off'; i.autocapitalize = 'off'; i.spellcheck = false; i.setAttribute('aria-label', placeholder); i.addEventListener('keydown', (e) => e.stopPropagation()); return i; };
+  function textsPage() {
+    const list = mine(['text']);
+    const out = list.map((def) => row('text', rows.labelOf(def), () => { shut(); rows.run(def); }));
+    const field = input(t('rs.js.ph.new_text'), 200);
+    const add = button('mb', () => { const v = field.value.trim(); if (!v) return; saveGrid([...gridRow().items, { label: v.slice(0, 24), type: 'text', value: v }]); draw(); }, document.createTextNode(t('rs.js.ph.add')));
+    const form = el('div', 'mf'); form.append(field, add);
+    return [...out, form];
+  }
+  /** The programs of the machine (with an agent): the open windows, and what can be started. */
+  function programsPage() {
+    const out = [];
+    for (const g of state.groups) for (const w of g.windows.slice(0, 20)) {
+      const line = el('div', 'mo');
+      const go = button('grow', () => { shut(); a.taskbar.activate(w); }, document.createTextNode(String(w.title || g.name).slice(0, 60)));
+      const x = button('mx', () => { a.taskbar.close(w); shut(); }, sign('x')); x.setAttribute('aria-label', t('rs.js.wb_close'));
+      line.append(go, x); out.push(line);
+    }
+    out.push(el('div', 'mc', t('rs.js.wb_add')));
+    if (!state.apps) { out.push(el('p', 'mout', t('rs.js.files_loading'))); a.taskbar.loadApps().then((apps) => { state.apps = appChoices(apps); if (state.page) draw(); }); }
+    else if (!state.apps.length) out.push(el('p', 'mout', t('rs.js.wb_none')));
+    else for (const p of state.apps) out.push(row('play', p.label, () => { shut(); a.taskbar.launch(p.id); }));
+    return out;
+  }
+  /** The keys that fit the program in front (key-sets.js): their own block in "Keys", so the row does not change under the finger. */
+  function fitSection() {
+    const fit = rows.fit;
+    if (!fit || !rows.fitOn || !a.fitKeys) return [];
+    const box = el('div', 'pe');
+    for (const def of fit.items) box.append(button('pek', () => { shut(); rows.run(def); }, document.createTextNode(rows.labelOf(def))));
+    return [el('div', 'mc', t('rs.js.fit.for', { name: fit.name })), box];
+  }
+  function tabChips() {
+    const l = ph.term?.tabs;
+    if (!l || l.list().length < 2) return [];
+    const box = el('div', 'mch');
+    for (const tab of l.list()) box.append(button(tab.on ? 'on' : '', () => { l.select(tab.index); draw(); }, document.createTextNode(tab.name)));
+    return [box];
+  }
+
+  /* ---------- changing the row: the choice behind "+" ---------- */
+  function chooser() {
+    let held = [];
+    const chosen = new Set(bar.items().map(identity));
+    const chip = (def, text, name) => { const on = chosen.has(identity(def)); const b = button('pek' + (on ? ' sel' : ''), () => { bar.toggle(def); draw(); }, name ? sign(name) : null, document.createTextNode(text)); b.setAttribute('aria-pressed', String(on)); return b; };
+    const SIGN = { pastetext: 'paste', touchmode: ph.touch && ph.touch.mode() === 'pad' ? 'pad' : 'tap', photo: 'image', sendfile: 'upload', sendfolder: 'folder', clip: 'clip' };
+    const WORD = { pastetext: 'rs.js.paste', touchmode: 'rs.js.touch_mode', photo: 'rs.js.l_photo_send', sendfile: 'rs.js.l_file_send', sendfolder: 'rs.js.l_folder_send', clip: 'rs.js.clipboard' };
+    const NAMES = { 'chord|delete': 'rs.js.ph.k_del', 'chord|ctrl+c': 'rs.js.ph.k_ctrlc', 'mod|ctrl': 'rs.js.ph.k_ctrl', 'mod|shift': 'rs.js.ph.k_shift' };
+    const make = el('div', 'pmk');
+    for (const [mod, label] of HOLD_KEYS) {
+      const b = button('pek', () => { held = held.includes(mod) ? held.filter((x) => x !== mod) : [...held, mod]; b.classList.toggle('sel', held.includes(mod)); }, document.createTextNode(label.startsWith('rs.') ? t(label) : label));
+      make.append(b);
+    }
+    const field = input('T', 12); field.setAttribute('aria-label', t('rs.js.ph.key'));
+    const add = button('mb', () => {
+      const def = ownKey(held, field.value);
+      if (!def) return;
+      if (def.value.includes('+') && !gridRow().items.some((k) => identity(k) === identity(def))) saveGrid([...gridRow().items, def]);
+      if (!bar.items().some((k) => identity(k) === identity(def))) bar.toggle(def);
+      draw();
+    }, sign('plus'), document.createTextNode(t('rs.js.ph.add')));
+    make.append(field, add);
+    const own = mine(['chord', 'seq', 'text']);
+    const group = (head, list) => { const box = el('div', 'pe'); box.append(...list); return [el('div', 'mc', t(head)), box]; };
+    const reset = button('mb', () => { rows.rows = rows.rows.filter((r) => r.id !== ROW_ID); rows.save(); bar.draw(); draw(); }, document.createTextNode(t('rs.js.ph.reset')));
+    const label = (def) => (def.type === 'action' ? t(WORD[def.value] || def.label) : NAMES[identity(def)] ? t(NAMES[identity(def)]) : def.label);
+    return [el('div', 'mc', t('rs.js.sm.own')), make, ...(own.length ? [(() => { const box = el('div', 'pe'); box.append(...own.map((def) => chip(def, rows.labelOf(def)))); return box; })()] : []),
+      ...group('rs.js.keys', CHOOSER.keys.map((def) => chip(def, label(def)))), ...group('rs.js.ph.combos', CHOOSER.combos.map((def) => chip(def, label(def)))),
+      ...group('rs.js.ph.functions', CHOOSER.actions.filter((d) => !!rows.o.actions[d.value] && !(terminal && d.value === 'touchmode')).map((def) => chip(def, label(def), SIGN[def.value]))), reset];
+  }
+
+  /* ---------- the machines ---------- */
+  let machineList = null;
+  async function loadMachines() {
+    const r = await door('GET', '/api/remote/machines');
+    machineList = r.ok && Array.isArray(r.data.machines) ? r.data.machines : [];
+    if (state.part === 'machines') draw();
+  }
+  function machineTiles() {
+    const box = el('div', 'xsw');
+    const open = new Set(a.sessions.list().map((s) => String(s.href || '').split('?')[0]));
+    const list = machineList || [{ id: ph.mark.key, name: a.name, kind: a.kind }];
+    for (const m of list) {
+      const href = `/session/${m.id}` + (m.kind === 'ssh' ? '/terminal' : ''), here = m.id === ph.mark.key;
+      const icon = serverMark({ key: m.id, name: m.name, sign: m.icon || (m.kind === 'ssh' ? 'terminal' : 'monitor'), colour: m.colour, label: m.label }, root);
+      const name = el('span', 'n'); name.append(el('span', 'cut', m.name), here || open.has(href) ? el('small', '', t('rs.js.ph.open')) : '');
+      const b = button(here ? 'on' : '', () => { shut(); if (!here) a.sessions.open({ href, name: m.name }); }, icon, name); b.title = m.name;
+      box.append(b);
+    }
+    return box;
+  }
+
+  /* ---------- the numbers and the message over the picture ---------- */
+  const net = el('div', 'pnet'), msgBox = el('div', 'phmsg'); msgBox.append(frame.msg.node); keepFromStage(msgBox);
+  frame.stage.append(net, msgBox);
+  let numbers = read(NUMBERS) === '1';
+  const numbersOn = () => numbers;
+  function setNumbers(on) { numbers = !!on; write(NUMBERS, numbers ? '1' : '0'); paintNumbers(); }
+  function paintNumbers() {
+    net.hidden = !numbers;
+    if (!numbers) return;
+    const [ms, fps, kbps, level] = ph.numbers();
+    net.className = 'pnet ' + (level === 'bad' ? 'red' : level === 'warn' ? 'amb' : '');
+    net.textContent = ph.line(ms, fps, kbps);
+  }
+  const tick = setInterval(() => {
+    paintNumbers();
+    if (state.part === 'net' && !state.page) { const old = body.querySelector('[data-live]'); if (old) { const fresh = drawMenu({ t, terminal, entries: entries('net').filter((e) => e.type === 'numbers'), p: provider, done: shut, again: draw, page() {} })[0]; old.replaceWith(fresh); } }
+  }, 1000);
+  paintNumbers();
+
+  /* ---------- what follows the state of the page ---------- */
+  rows.onPaint = () => bar.draw();
+  const resize = () => { placed(); bar.fit(); };
+  addEventListener('resize', resize, { signal });
+  screen.orientation?.addEventListener('change', resize, { signal });
+  signal.addEventListener('abort', () => { clearInterval(tick); rows.onPaint = () => {}; a.panel.setDock(null); sheet.remove(); net.remove(); msgBox.remove(); root.classList.remove('ph-land'); });
+  bar.draw(); bar.keyboard(false);
+  requestAnimationFrame(() => bar.draw());
 
   return {
     /** The keyboard of the phone opened or closed. */
-    typing(on) { typing = on; showKeys(); },
-    menu,
-    renderWindows, showWindows,
-    setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },
-    /** The performance display was switched (the ⋮ sheet): the info line under the bar follows. */
-    paintInfo: () => { paintInfo(); frame.syncBand(); },
-    toggleMenu: () => toggle(menu, fillMenu),
-    closeSheets: () => only(null),
-    only,
-    // keeps the key row's pressed state of the unfold in step
+    typing(on) { bar.keyboard(on); requestAnimationFrame(() => bar.fit()); },
+    renderWindows(groups, st) { state.groups = st && st.available ? groups : []; if (state.part && state.page === null) draw(); },
+    setMicLive(on) { bar.mic(on); if (state.part) drawStrip(); },
+    paintInfo() { if (state.part) draw(); },
+    toggleMenu: () => (state.part ? shut() : open(state.last)),
+    closeSheets: shut, only() {},
     bandChanged: () => frame.syncBand(),
   };
 }

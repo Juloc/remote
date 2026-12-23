@@ -64,6 +64,7 @@ const SHAPES = {
   laptop: '<rect fill="var(--icon-area,none)" x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
   more: '<circle fill="currentColor" stroke="none" cx="12" cy="5" r="1.4"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="1.4"/><circle fill="currentColor" stroke="none" cx="12" cy="19" r="1.4"/>',
   archive: '<rect fill="var(--icon-area,none)" x="3" y="4" width="18" height="4" rx="1"/><path fill="var(--icon-area,none)" d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M10 12h4"/>',
+  kbdown: '<rect x="2.500" y="3.500" width="19" height="11" rx="2.500"/><path d="M6.500 7.500h.01M10 7.500h.01M13.500 7.500h.01M17 7.500h.01M8 11h8M9 18l3 3 3-3"/>',
   bookmark: '<path fill="var(--icon-area,none)" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/>',
 };
 

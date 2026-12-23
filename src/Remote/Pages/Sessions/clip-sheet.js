@@ -158,7 +158,7 @@ export function buildClipSheet(a) {
     box.append(send);
     if (x.selection) box.append(btn('copy', t('rs.js.clip_copy_selection'), 'togl', () => { const text = x.selection(); if (text) a.copyText(text); else a.say(t('rs.js.clip_selected_none')); }));
     if (x.autoPaste) {                                                       // a photo that went to the machine is pasted there at once (kept on this device)
-      const sw = el('button', 'btn togl'); sw.type = 'button';
+      const sw = el('button', 'btn togl clip-auto'); sw.type = 'button';
       const label = () => { const on = x.autoPaste.on(); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); sw.replaceChildren(icon(on ? 'check' : 'x'), document.createTextNode(t('rs.js.photo_autopaste') + ': ' + t(on ? 'rs.js.set_on' : 'rs.js.set_off'))); };
       sw.addEventListener('click', () => { x.autoPaste.set(!x.autoPaste.on()); label(); });
       label(); box.append(sw);

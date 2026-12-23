@@ -22,6 +22,7 @@ import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
+import { linkNumbers } from './session-actions.js';
 import { createClipboard } from './clip-page.js';
 import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
@@ -73,7 +74,7 @@ function TerminalSession(rootEl) {
   const note = (text, ms) => frame.msg.say(text, ms);
   /* the keyboard of a phone: the page stays above it, and one closed with the back gesture lets go of its field, so the next tap opens it again (phone-area.js) */
   const typing = () => !!document.activeElement && document.activeElement.classList.contains('term-kb');
-  const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); } }) : null;
+  const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); ui?.typing?.(open); } }) : null;
   const toggleKeyboard = () => { if (!view) return; if (typing() && area && area.open()) document.activeElement.blur(); else view.focusInput(); };
   followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { desk.full(on); if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
   /* all keys are the shell's while the session is in front (keys-grab.js): the browser's own answer to a shortcut is stopped, copy and paste stay (term-keys.js); in full screen the system keys come too (kb-lock.js) */
@@ -139,9 +140,28 @@ function TerminalSession(rootEl) {
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const inDesk = inDeskWindow(readDeskPage());
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
+  /** What the phone view asks of this page (phone-bars.js). */
+  function phoneThings() {
+    return {
+      mark: { key: spec.id, sign: rootEl.dataset.sign, colour: rootEl.dataset.colour, label: rootEl.dataset.label },
+      editHref: rootEl.dataset.quick === '1' ? null : `/connections/${spec.id}`,
+      numbers: () => [view && view.connected ? view.rtt : null, 0, 0, level],
+      line: (ms) => linkNumbers({ ms, fps: 0, kbps: 0 }, { terminal: true, t, num: (n, d) => fmtNumber(n, d) }),
+      keyboard: { toggle: () => toggleKeyboard() },
+      font: { size: () => (view ? view.fontSize : 0), step: (d) => zoom(d) },
+      term: {
+        search: () => font.search(), copy: () => edit.copy(), paste: () => edit.paste(), openUrl: () => openUrl(), layout: layoutApi,
+        tabs: { list: () => layout.tabs.map((tb, i) => ({ index: i, on: i === layout.current, name: tabLabel(tb, i) })), select: (i) => selectTab(i) },
+      },
+      files: true,
+      sender: { files: () => { if (view) view.pickFiles(); } },
+      fullscreen: () => fullscreen(),
+    };
+  }
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows, fitKeys })
+    ? buildPhoneBars(frame, { ...common, ...top, panel, rows, fitKeys, ph: phoneThings() })
     : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
+  let level = 'bad';          // the last level of the line, for the numbers of the phone view
   let ui = buildBands();
   /* the JulOS desk (desk-link.js, docs/DECISIONS.md 32), as a picture session: the shell and the programs of its machine stand in the desk's taskbar, the bar in the title bar of the window */
   const desk = createDeskLink({
@@ -195,7 +215,7 @@ function TerminalSession(rootEl) {
   /* the info: the dot and the latency every second (no frame rate: there is no picture; the machine's load comes from the agent poll) */
   function updateInfo() {
     const now = Date.now(), connected = !!view && view.connected, fp = panes.get(layout.tabs[layout.current].focus);
-    const level = connLevel({ connected, reconnecting: !!fp && fp.reconnecting, ms: connected ? view.rtt : null, reconnectedAt: fp ? fp.reconnectedAt : 0, now });
+    level = connLevel({ connected, reconnecting: !!fp && fp.reconnecting, ms: connected ? view.rtt : null, reconnectedAt: fp ? fp.reconnectedAt : 0, now });
     info.setConn(level, connText({ fps: 0, ms: connected ? view.rtt : null, kbps: 0 }, (n) => fmtNumber(n, 1), { phone: phone, terminal: true }));
     info.tick(now);
   }

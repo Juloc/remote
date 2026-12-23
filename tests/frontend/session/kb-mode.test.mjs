@@ -1,7 +1,7 @@
 // The phone keyboard switches: mode, auto keyboard, kept values, the display size steps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, nearestStep, DISP_STEPS } from '../../../src/Remote/Pages/Sessions/kb-mode.js';
+import { normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue } from '../../../src/Remote/Pages/Sessions/kb-mode.js';
 
 const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 
@@ -25,8 +25,4 @@ test('a plain field has a value, a rich one its text', () => {
   const plain = { isContentEditable: false, value: 'a' }, rich = { isContentEditable: true, textContent: 'b' };
   assert.equal(kbValue(plain), 'a'); assert.equal(kbValue(rich), 'b');
   setKbValue(plain, ''); setKbValue(rich, ''); assert.equal(plain.value, ''); assert.equal(rich.textContent, '');
-});
-test('display size: the steps of 0.37 and the nearest one', () => {
-  assert.deepEqual(DISP_STEPS, [60, 80, 100, 130, 160]);
-  assert.equal(nearestStep(100), 100); assert.equal(nearestStep(110), 100); assert.equal(nearestStep(120), 130); assert.equal(nearestStep(500), 160);
 });

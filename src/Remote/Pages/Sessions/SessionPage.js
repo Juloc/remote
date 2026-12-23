@@ -13,9 +13,9 @@ import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, SETTLE_MS, sameArea, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
-import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
-import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, panDrag, normalizeKbMode, kbModeLabel } from './kbpan.js';
-import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
+import { VOLUMES, volumeToGain, loadVolume, saveVolume } from './session-parts.js';
+import { KB_SETTLE_MS, StageBase, effectiveStage, panOffset, panDrag, normalizeKbMode } from './kbpan.js';
+import { settingsOf, patchOf, needsReconnect, resolutionEntries, RESOLUTIONS } from './session-settings.js';
 import { createAgentBar } from './agent-bar.js';
 import { fitFor, loadFitOn, saveFitOn } from './key-sets.js';
 import { panelFromWorkarea } from './remote-apps.js';
@@ -27,6 +27,8 @@ import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
+import { createPictureMap } from './phone-map.js';
+import { linkNumbers } from './session-actions.js';
 import { createClipboard } from './clip-page.js';
 import { topLevel } from './clip-incoming.js';
 import { createSidePanel } from './side-panel.js';
@@ -52,7 +54,7 @@ import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
 import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
-import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
+import { INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue } from './kb-mode.js';
 import { createDiagSheet } from './diag-sheet.js';
 import { audioLines, micPermission } from './audiodiag.js';
 import { ClipDiag } from './clipdiag.js';
@@ -101,7 +103,10 @@ function RemoteSession(rootEl) {
   const clipDiag = new ClipDiag();
   let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
-  const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => shown.schedule() });
+  const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; if (firstTap()) return; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => { shown.schedule(); pictureMap?.draw(); } });
+  let pictureMap = null, tapped = false, last = null;          // the small map of a zoomed picture; the first tap opens the keyboard; the last reading of the line
+  /** "The keyboard is open from the start" (the plan): a browser lets a page open it only inside a touch, so the first tap on the picture does. */
+  function firstTap() { if (tapped || !phone) return false; tapped = true; if (!autoKb || kbShown()) return false; openKeyboard(); return true; }
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
   const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
     goes: async (what) => order.sent(what.picture ? await signatureOf(what.picture) : itemSig(what.files)) });
@@ -142,7 +147,7 @@ function RemoteSession(rootEl) {
     return r.rest / dy;
   }
   let kbTimer = 0;
-  const kbChanged = () => { if (ui && ui.typing) ui.typing(kbOpen()); clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
+  const kbChanged = () => { if (ui && ui.typing) ui.typing(kbShown()); clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
   // how much of the picture is wanted (window x zoom): the server makes a machine that keeps its size smaller for it (docs/DECISIONS.md, 34)
   const shown = new ViewReport(
@@ -194,6 +199,7 @@ function RemoteSession(rootEl) {
       rows: () => rows.setExpanded(!rows.expanded),
       zoomin: () => zoom.step('in'), zoomout: () => zoom.step('out'),
       sendfile: () => sender.pickFiles(), sendfolder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), pasteimg: () => pasteImageKey(), fullscreen,
+      touchmode: () => { const next = touch.config().mode === 'pad' ? 'direct' : 'pad'; touch.setConfig({ mode: next }); note(t(next === 'pad' ? 'rs.js.ph.mode_pad' : 'rs.js.ph.mode_direct'), 1500); rows.paint(); },
     },
   });
 
@@ -216,7 +222,7 @@ function RemoteSession(rootEl) {
   const sessions = sessionList({ name: spec.name, inDesk });
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, panel, quick, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, fitKeys, taskbar })
+    ? buildPhoneBars(frame, { ...common, panel, name: spec.name, back: toConnections, sessions, rows, fitKeys, taskbar, ph: phoneThings() })
     : buildComputerBars(frame, {
       ...common, panel, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar,
       view: { zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
@@ -224,6 +230,7 @@ function RemoteSession(rootEl) {
       windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: taskbar.setMode, loadApps: taskbar.loadApps, launch: taskbar.launch, activate: taskbar.activate },
     }));
   let ui = buildBands();
+  if (phone) pictureMap = createPictureMap({ stage: frame.stage, display: () => display, zoom: () => touch.zoom(), width: () => (rootEl.classList.contains('ph-land') ? 96 : 62) });
   /* the JulOS desk (desk-link.js, DECISIONS 32): the machine's programs go to the desk's taskbar, the bar into the title bar, and the desk's asks come back bound to this session and its windows */
   const desk = createDeskLink({
     conn: spec.id, name: spec.name, t, kind: spec.kind, vault: hasVault, ui: () => ui,
@@ -240,6 +247,7 @@ function RemoteSession(rootEl) {
     info.setPhone(phone);
     frame.reset(phone);
     ui = buildBands();
+    pictureMap?.remove(); pictureMap = phone ? createPictureMap({ stage: frame.stage, display: () => display, zoom: () => touch.zoom(), width: () => (rootEl.classList.contains('ph-land') ? 96 : 62) }) : null;
     panel.layout();
     if (!phone) { panOff = 0; frame.view.style.translate = ''; }
     if (ui.setMicLive && client && client.audio) ui.setMicLive(!!client.audio.micOn);
@@ -299,6 +307,7 @@ function RemoteSession(rootEl) {
     const now = Date.now(), c = client;
     const sample = c && c.perf ? c.perf.sample(performance.now()) : { fps: 0, kbps: 0, reaction: null };
     const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
+    last = { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps, level };
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }));
     info.tick(now);
   }
@@ -396,18 +405,36 @@ function RemoteSession(rootEl) {
     const resName = (v) => (v ? v.replace('x', ' \u00d7 ') : t('rs.js.res_window'));
     if (has.resolution) rows.push({ id: 'resolution', kind: 'choice', label: t('rs.js.set_res'), value: resName(stored.resolution), items: resolutionEntries(stored.resolution, resName).map((e) => ({ label: e.label, checked: e.checked, run: () => setResolution(e.value) })) });
     if (has.frameRate) rows.push({ id: 'frameRate', kind: 'choice', label: t('rs.js.set_quality'), value: QUALITIES.find((q) => q.id === quality)?.label || '', items: QUALITIES.map((q) => ({ label: q.label, checked: q.id === quality, run: () => setQuality(q.id) })) });
-    if (phone) {
-      // the touch control and the keyboard of a phone (the sheet; the settings dialog is touch-settings.js)
-      const tm = touchModeRow(touch.config().mode, t);
-      rows.push({ id: 'touchMode', kind: 'choice', label: t('rs.js.touch_mode'), value: tm.value, items: tm.items.map((m) => ({ label: m.label, checked: m.checked, run: () => { touch.setConfig({ mode: m.id }); note(t('rs.js.set_saved'), 1200); } })) });
-      rows.push({ id: 'touchSettings', kind: 'action', label: t('rs.js.touch_settings'), run: () => touch.openSettings() });
-      rows.push({ id: 'keyboardMode', kind: 'choice', label: t('rs.js.kbm_title'), value: t(INPUT_MODE_TEXT[inputMode]), items: INPUT_MODES.map((m) => ({ label: t(INPUT_MODE_TEXT[m]), checked: m === inputMode, run: () => setInputMode(m) })) });
-      rows.push({ id: 'autoKb', kind: 'switch', label: t('rs.js.autokb'), on: () => autoKb, toggle: () => setAutoKb(!autoKb) });
-      if (!(fixed || spec.resolution)) { const now = nearestStep(zoomPercent(k)); rows.push({ id: 'dispSize', kind: 'choice', label: t('rs.js.dispsize'), value: now + ' %', items: DISP_STEPS.map((p) => ({ label: p + ' %', checked: p === now, run: () => setK(kForPercent(p)) })) }); }
-      rows.push({ id: 'perfLine', kind: 'switch', label: t('rs.js.perf_line'), on: () => perfOn, toggle: () => setPerfLine(!perfOn) });
-      rows.push({ id: 'keyboardFollows', kind: 'choice', label: t('rs.js.kb_follows'), value: kbModeLabel(kbMode), items: KB_MODES.map((m) => ({ label: kbModeLabel(m), checked: m === kbMode, run: () => setKbMode(m) })) });
-    }
     return rows;
+  }
+  /** What the phone view asks of this page (phone-bars.js). */
+  function phoneThings() {
+    const has = settingsOf(spec.kind);
+    return {
+      mark: { key: spec.id, sign: rootEl.dataset.sign, colour: rootEl.dataset.colour, label: rootEl.dataset.label },
+      editHref: rootEl.dataset.quick === '1' ? null : `/connections/${spec.id}`,
+      numbers: () => [last?.ms ?? null, last?.fps ?? 0, last?.kbps ?? 0, last?.level ?? 'bad'],
+      line: (ms, fps, kbps) => linkNumbers({ ms, fps, kbps }, { t, num: (n, d) => fmtNumber(n, d) }),
+      used: () => {},
+      keyboard: { toggle: () => toggleKeyboard() },
+      touch: {
+        mode: () => touch.config().mode, setMode: (m) => { touch.setConfig({ mode: m }); rows.paint(); },
+        speed: () => (touch.config().mode === 'pad' ? touch.config().padSpeed : undefined), setSpeed: (v) => touch.setConfig({ padSpeed: v }), settings: () => touch.openSettings(),
+      },
+      zoom: { percent: () => zoomPercent(k), fixed: () => ownSize(), step: (d) => setK(stepK(k, d > 0 ? 'in' : 'out')), set: (p) => setK(kForPercent(p)) },
+      res: has.resolution ? { value: () => stored.resolution || '', set: (v) => setResolution(v), list: () => RESOLUTIONS.slice(1) } : null,
+      picture: has.performance ? { value: () => !!stored.performance, set: (v) => keepSetting('performance', v) } : null,
+      fps: has.frameRate ? { value: () => quality, set: (v) => setQuality(v), list: () => QUALITIES.map((q) => [q.id, t('rs.js.ph.fps_' + q.id)]) } : null,
+      show: spec.machine ? { state: () => agentBar.wb.state, set: (m) => taskbar.setMode(m) } : null,
+      kbMove: { value: () => kbMode, set: (v) => setKbMode(v) }, kbKind: { value: () => inputMode, set: (v) => setInputMode(v) }, autoKb: { on: () => autoKb, set: (v) => setAutoKb(v) },
+      perfLine: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) },
+      sound: has.sound ? {
+        on: () => soundOn(), toggle: () => toggleSound(), volume: () => loadVolume(localStorage), setVolume,
+        mic: { can: () => !!(client && client.audio && client.audio.micSupported), on: () => !!(client && client.audio && client.audio.micOn), toggle: () => toggleMic() },
+      } : null,
+      sender: { files: () => sender.pickFiles(), folder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } } },
+      fullscreen: () => fullscreen(),
+    };
   }
   /** A short note goes to the message line of the top band (nothing lies over the picture). */
   function note(text, ms) { frame.msg.say(text, ms); }
