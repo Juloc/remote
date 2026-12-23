@@ -13,6 +13,8 @@ import { TerminalView } from './terminal.js';
 import { readDeviceText } from './clipperm.js';
 import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
+import { followVisibleArea } from './phone-area.js';
+import { followFullScreen } from './full-picture.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
@@ -62,6 +64,11 @@ function TerminalSession(rootEl) {
 
   /** A short note goes to the message line of the top band (nothing lies over the terminal). */
   const note = (text, ms) => frame.msg.say(text, ms);
+  /* the keyboard of a phone: the page stays above it, and one closed with the back gesture lets go of its field, so the next tap opens it again (phone-area.js) */
+  const typing = () => !!document.activeElement && document.activeElement.classList.contains('term-kb');
+  const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); } }) : null;
+  const toggleKeyboard = () => { if (!view) return; if (typing() && area && area.open()) document.activeElement.blur(); else view.focusInput(); };
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); } });
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   const zoom = (d) => { if (view) view.zoom(d); };
 
@@ -70,9 +77,9 @@ function TerminalSession(rootEl) {
     kind: 'terminal', connId: spec.id, say: note,
     down: (sym) => { if (view) view.sendKeyEvent(true, sym); }, up: (sym) => { if (view) view.sendKeyEvent(false, sym); },
     actions: {
-      keyboard: () => { if (view) view.focusInput(); },
+      keyboard: () => toggleKeyboard(),
       // the one paste: the device's clipboard, else the newest of the history; never both
-      pastetext: async () => { if (!view || !view.ready) return; await clipboard.wire.paste({ read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => view.paste(text), problem: (key) => { if (key) note(t(key), 4000); } }); if (!panel.hasFocus()) view.focus(); },
+      pastetext: async () => { if (!view || !view.ready) return; await clipboard.wire.paste({ read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => view.paste(text), problem: (key) => { if (key) note(t(key), 4000); }, refused: (key) => { panel.open('clip'); if (key) note(t(key), 6500); } }); if (!panel.hasFocus()) view.focus(); },
       clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu && ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
@@ -91,7 +98,7 @@ function TerminalSession(rootEl) {
   const clipPane = panel.add('clip', { title: t('rs.js.clipboard') });
   const filesPane = panel.add('files', { title: t('rs.js.files') });
   const vaultPane = hasVault ? panel.add('vault', { title: t('rs.js.vault') }) : null;
-  const quick = { paste: () => edit.paste(), keyboard: () => { if (view) view.focusInput(); } };
+  const quick = { paste: () => edit.paste(), keyboard: () => toggleKeyboard() };
 
   const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
   /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */
