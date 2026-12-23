@@ -102,7 +102,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     // Only the server can make a key picture of its own stream, and only at the start of a connection: a browser that needs one (it came back after a break) gets it
     // by a new connection with RDPGFX. Asked again within this time, something else is wrong and the own encoder takes over.
-    private const int GfxAgainMs = 15_000;
+    private const int GfxAgainMs = 5000;
 
     // A key picture that went out this short a time ago answers the request: a browser that takes a session back asks for one as soon as it hears the size.
     private const int GfxKeyFreshMs = 1500;
@@ -1268,6 +1268,18 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         }
 
         Volatile.Write(ref _paused, false);
+        if (Volatile.Read(ref _passthrough))
+        {
+            // The new browser has no key picture, and it hears nothing it could ask after: the server waits for the answers of the one before.
+            // That may happen as often as the line breaks; GfxAgainMs is for a browser that asks again although it had one.
+            lock (_gfxGate)
+            {
+                _gfxAgainAt = 0;
+            }
+
+            GfxFallbackRequested("ein Browser ist zurueck und braucht ein Schluesselbild", remember: false, again: true);
+        }
+
         Wake();
     }
 

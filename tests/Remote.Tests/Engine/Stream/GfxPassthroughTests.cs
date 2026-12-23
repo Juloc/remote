@@ -171,6 +171,11 @@ public sealed class GfxPassthroughTests
 
         Assert.False(session.IsCancellationRequested);
         Assert.True(stream.GfxState.Passthrough);
+
+        // a browser is back: it gets its key picture by a new connection, and the pipeline is not given up
+        stream.Resume();
+        Assert.True(session.IsCancellationRequested);
+        Assert.Null(stream.GfxState.Left);
     }
 
     [Fact]

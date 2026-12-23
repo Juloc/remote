@@ -11,7 +11,7 @@ The limits (all in `ScreenStream`):
 - A server that gave no H.264 is not asked again for 30 minutes (`GfxSettings.AvoidFor`), because every try costs a second connection.
 - The certificate of the target is checked again at that second handshake against what was saved by the first one (`CertificateTrust`).
 
-A browser that comes back to a kept session needs a key picture, and RDPGFX cannot ask the server for one: the engine connects to the same desktop again, with the pipeline, because every connection starts with a key picture (well under a second against xrdp). Asked for again within 15 s (`GfxAgainMs`) the own encoder takes over. While no browser is there, pictures that are not confirmed end nothing.
+A browser that comes back to a kept session needs a key picture, and RDPGFX cannot ask the server for one: the engine connects to the same desktop again, with the pipeline, because every connection starts with a key picture (well under a second against xrdp). A browser that asks again within 5 s of such a connection (`GfxAgainMs`) gets the own encoder. While no browser is there, pictures that are not confirmed end nothing.
 
 Which Linux machines send H.264 (looked at 23 Dec 2026): the xrdp of Debian 13 (0.10.1) does not, it codes the desktop in RemoteFX, so the setting changes nothing there. xrdp 0.10.7 with xorgxrdp 0.10.5 from `trixie-backports` does (x264, in software on that machine), without any change to its configuration.
 
