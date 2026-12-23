@@ -45,7 +45,7 @@ const menuItem = (it, close) => {
  * @param {object} frame  buildSessionFrame()
  * @param {object} a      { t, kind ('rdp'|'vnc'|'ssh'), machine, info, name, vault, reconnect, fullscreen, back, end, openUrl? (terminal), rows (KeyRows: the hold keys, the combinations, the editor),
  *                          view: { zoom: {percent(), fixed(), step, set, fit}, rows(): setting rows, perf: {on, toggle}, font: {smaller, larger, reset, search} }, sound: { rows() }, windows: { state(), refresh(), setMode, loadApps, launch, activate },
- *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
+ *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: of agent-bar.js (click, activate, close, minimise, closeAll, minimiseAll, launch, loadApps, togglePin, movePin; drawn by bar-programs.js) }
  */
 export function buildComputerBars(frame, a) {
   const t = a.t, pop = createPopups(frame.bandSignal);

@@ -23,10 +23,12 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
   host.append(...tail);
 
   const pinned = () => groups.filter((g) => g.pinned);
+  const tipShown = (key, on) => { const tip = items.get(key)?.wrap.querySelector('.tip'); if (tip) tip.hidden = !on; };
   const front = (g) => { const w = frontWindow(g); if (w) taskbar.activate(w); };
 
   /* ---------- the list and the menu over a button ---------- */
-  const node = () => (open && pop.has(open.node) ? open : (open = null));
+  /** The open one, or null; one that something else closed (a tap outside, another menu) is cleared away. */
+  const node = () => { if (open && !pop.has(open.node)) { open.node.remove(); tipShown(open.key, true); open = null; } return open; };
   function close(refocus = false) {
     clearTimeout(hoverTimer); clearTimeout(leaveTimer);
     const o = open; open = null;
@@ -34,7 +36,8 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     if (pop.has(o.node)) pop.close();
     o.node.remove();
     const x = items.get(o.key);
-    if (x) { x.wrap.classList.remove('popped'); if (refocus) x.b.focus(); }
+    tipShown(o.key, true);
+    if (x && refocus) x.b.focus();
   }
 
   /** kind 'list' | 'menu' | 'ask' (the question before all windows close); how 'hover' | 'click' | 'key'. */
@@ -42,23 +45,23 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     const x = items.get(key);
     if (!x) return;
     close();
-    const box = el('div', 'menu tbpop tb' + kind); box.setAttribute('role', 'menu');
+    const box = el('div', 'menu tbpop'); box.setAttribute('role', 'menu');
     box.setAttribute('aria-label', kind === 'list' ? t('rs.js.bar_list', { name: x.g.name }) : String(x.g.name));
     box.addEventListener('keydown', onKey);
     open = { key, kind, how, node: box, sig: '' };
     fill(x.g);
-    x.wrap.classList.add('popped'); x.wrap.append(box); pop.show(box, x.b);
+    tipShown(key, false); x.wrap.append(box); pop.show(box, x.b);
     if (how === 'key') box.querySelector('button:not(:disabled)')?.focus();
   }
 
-  const row = (it) => menuItem(it, () => close());
+  const row = (it) => menuItem(it, () => close(open?.how === 'key'));          // by the keys: the focus goes back to the button
   function windowRow(g, w) {
     const title = String(w.title || g.name).slice(0, 80), here = w.active && !w.minimized;
-    const line = el('div', 'tbrow' + (here ? ' on' : ''));
-    const go = row({ label: title, trail: w.minimized ? t('rs.js.win_min') : undefined, run: () => taskbar.activate(w) });
+    const line = el('div', 'winrow');
+    const go = row({ checked: here, label: title, trail: w.minimized ? t('rs.js.win_min') : undefined, run: () => taskbar.activate(w) });
     go.title = title;
-    if (here) go.setAttribute('aria-current', 'true');
-    const x = el('button', 'btn ghost icon-only tbx'); x.type = 'button'; x.setAttribute('role', 'menuitem');
+    go.setAttribute('role', 'menuitemradio'); go.setAttribute('aria-checked', String(here));          // the front window gets the menu's tick
+    const x = el('button', 'btn ghost icon-only'); x.type = 'button'; x.setAttribute('role', 'menuitem');
     x.setAttribute('aria-label', t('rs.js.bar_close_one', { title })); x.title = t('rs.js.wb_close'); x.append(icon('x'));
     x.addEventListener('pointerdown', (e) => e.preventDefault());
     x.addEventListener('click', () => taskbar.close(w));          // the list stays: the next window can be closed too
@@ -71,7 +74,7 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     minimise: (g) => ({ label: t('rs.js.bar_minimise'), run: () => taskbar.minimiseAll(g.windows.filter((w) => !w.minimized)) }),
     new: (g) => ({ label: t('rs.js.wb_new'), icon: 'plus', run: () => taskbar.launch(g.appId) }),
     start: (g) => ({ label: t('rs.js.bar_start'), icon: 'plus', run: () => taskbar.launch(g.appId) }),
-    pin: (g) => ({ label: t('rs.js.bar_pin'), run: () => taskbar.togglePin(g.appId) }),
+    pin: (g) => ({ label: t(pinned().length >= MAX_BAR_PINS ? 'rs.js.bar_pin_full' : 'rs.js.bar_pin'), run: () => taskbar.togglePin(g.appId) }),
     unpin: (g) => ({ label: t('rs.js.bar_unpin'), run: () => taskbar.togglePin(g.appId) }),
     left: (g) => ({ label: t('rs.js.bar_left'), run: () => taskbar.movePin(g.appId, pinned().findIndex((p) => p.key === g.key) - 1) }),
     right: (g) => ({ label: t('rs.js.bar_right'), run: () => taskbar.movePin(g.appId, pinned().findIndex((p) => p.key === g.key) + 1) }),
@@ -106,8 +109,8 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     e.preventDefault(); e.stopPropagation();
     const at = e.target;
     // left and right: between a window and its close button; up and down: from row to row
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { at.closest('.tbrow')?.querySelector(e.key === 'ArrowRight' ? '.tbx' : '.menu-item')?.focus(); return; }
-    const list = [...open.node.querySelectorAll(at.classList.contains('tbx') ? '.tbx' : 'button.menu-item:not(:disabled)')];
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { at.closest('.winrow')?.querySelector(e.key === 'ArrowRight' ? '.icon-only' : '.menu-item')?.focus(); return; }
+    const list = [...open.node.querySelectorAll(at.classList.contains('icon-only') ? '.icon-only' : 'button.menu-item:not(:disabled)')];
     list[(list.indexOf(at) + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus();
   }
 
@@ -124,8 +127,9 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     items.set(key, x);
     wrap.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse' || drag) return;
-      clearTimeout(leaveTimer); clearTimeout(hoverTimer);
-      if (node()?.key === key || x.g.windows.length < 2) return;
+      clearTimeout(hoverTimer);
+      if (node()?.key === key) { clearTimeout(leaveTimer); return; }          // another program's list still goes
+      if (x.g.windows.length < 2) return;
       hoverTimer = setTimeout(() => show(key, 'list', 'hover'), HOVER_MS);
     });
     wrap.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') leave(); });
@@ -175,6 +179,7 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
     if (g.windows.length < 2) {
       const tip = el('div', 'tip menu'); tip.setAttribute('aria-hidden', 'true'); tip.append(el('b', '', String(g.name).slice(0, 80)));
       if (g.windows.length) tip.append(el('span', '', String(g.windows[0].title || g.name).slice(0, 80)));
+      tip.hidden = open?.key === g.key;
       x.wrap.append(tip);
     }
   }
@@ -204,7 +209,7 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
       if (!x) return;
       if (!drag) {
         if (Math.abs(e.clientX - from) < DRAG_PX) return;
-        drag = { key }; close(); x.wrap.classList.add('drag');
+        drag = { key }; close();
       }
       const others = pinned().filter((g) => g.key !== key).map((g) => items.get(g.key).wrap);
       const to = dropIndex(others.map((w) => { const r = w.getBoundingClientRect(); return r.left + r.width / 2; }), e.clientX);
@@ -216,7 +221,7 @@ export function createProgramBar({ t, host, tail, pop, menuItem, taskbar }) {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (!drag) return;
       const x = items.get(key), to = drag.to, was = pinned().findIndex((g) => g.key === key);
-      drag = null; x?.wrap.classList.remove('drag');
+      drag = null;
       swallow = true; setTimeout(() => { swallow = false; }, 0);          // the click that ends a drag starts nothing
       const next = pending || groups; pending = null;
       render(next);          // back to the order known; a moved pin draws the new one

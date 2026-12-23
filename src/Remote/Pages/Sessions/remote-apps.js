@@ -1,7 +1,7 @@
 /* =====================================================================
  * The windows and programs of the remote machine for the window bar: computing only, no DOM. The window list and the program list of the agent (/v1/windows, /v1/apps) become
  * the entries of the bar, one per program with its windows; the work area the agent reports tells where the machine's own panel lies, so it can be cut out of the picture.
- * Moved from JulOS 0.37 (remote-apps.js, without the pinned programs: they were kept by the server of JulOS). Everything that comes from the agent is foreign text:
+ * Moved from JulOS 0.37 (remote-apps.js; the pinned programs are kept by bar-pins.js). Everything that comes from the agent is foreign text:
  * set with textContent, an icon only as the src of an image (iconSrc). Tests: tests/frontend/session/remote-apps.test.mjs.
  * ===================================================================== */
 
