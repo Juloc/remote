@@ -134,7 +134,7 @@ public sealed class GfxPassthroughTests
     }
 
     [Fact]
-    public async Task A_key_frame_request_cannot_be_served_by_the_server_and_ends_the_pipeline_for_this_session()
+    public async Task A_key_frame_request_makes_a_new_connection_with_the_servers_pictures_once_and_then_the_own_encoder()
     {
         var (stream, gfx, _, session) = Attached();
         await using var _ = stream;
@@ -143,11 +143,59 @@ public sealed class GfxPassthroughTests
         stream.RequestKeyFrame();
         Assert.False(session.IsCancellationRequested);
 
+        // a key picture that has just gone out is the answer already
         gfx.Receive(GfxServer.AvcFrame(1, GfxServer.KeyBitstream));
         stream.RequestKeyFrame();
+        Assert.False(session.IsCancellationRequested);
 
+        await Task.Delay(1700, TestContext.Current.CancellationToken);
+        stream.RequestKeyFrame();
+
+        // the first time the pipeline is not given up: the new connection starts with a key picture
         Assert.True(session.IsCancellationRequested);
-        Assert.Contains("Schluesselbild", stream.GfxState.Left);
+        Assert.Null(stream.GfxState.Left);
+    }
+
+    [Fact]
+    public async Task A_browser_that_is_away_does_not_end_the_pipeline_by_not_answering()
+    {
+        var (stream, gfx, _, session) = Attached();
+        await using var _ = stream;
+
+        gfx.Receive(GfxServer.AvcFrame(1, GfxServer.KeyBitstream));
+        stream.Park();
+        for (uint frame = 2; frame <= ScreenStream.MaxGfxPending + 5; frame++)
+        {
+            gfx.Receive(GfxServer.AvcFrame(frame, GfxServer.DeltaBitstream));
+        }
+
+        Assert.False(session.IsCancellationRequested);
+        Assert.True(stream.GfxState.Passthrough);
+
+        // a browser is back: it gets its key picture by a new connection, and the pipeline is not given up
+        stream.Resume();
+        Assert.True(session.IsCancellationRequested);
+        Assert.Null(stream.GfxState.Left);
+    }
+
+    [Fact]
+    public async Task In_the_background_the_server_waits_for_its_answers_and_gets_them_when_the_view_is_in_front_again()
+    {
+        var (stream, gfx, toServer, session) = Attached();
+        await using var _ = stream;
+        gfx.Receive(GfxServer.AvcFrame(1, GfxServer.KeyBitstream));
+        stream.Acknowledge(1);
+        Assert.Single(toServer);
+
+        stream.SetPaused(true);
+        gfx.Receive(GfxServer.AvcFrame(2, GfxServer.DeltaBitstream));
+        gfx.Receive(GfxServer.AvcFrame(3, GfxServer.DeltaBitstream));
+        stream.Acknowledge(3);
+        Assert.Single(toServer);
+
+        stream.SetPaused(false);
+        Assert.Equal([1u, 2u, 3u], toServer.Select(message => GfxServer.Read32(message, 12)));
+        Assert.False(session.IsCancellationRequested);
     }
 
     [Fact]
@@ -175,11 +223,11 @@ public sealed class GfxPassthroughTests
         var (stream, gfx, toServer, session) = Attached();
         await using var _ = stream;
 
-        // The planar codec, as the xrdp of Debian 13 sends it
-        gfx.Receive(GfxServer.Container(GfxServer.StartFrame(1), GfxServer.Wire(0, 0x000A, [1, 2, 3, 4, 5, 6, 7, 8]), GfxServer.EndFrame(1)));
+        // RemoteFX, as the xrdp of Debian 13 sends the desktop
+        gfx.Receive(GfxServer.Container(GfxServer.Pdu(0x0002, new byte[16])));
 
         Assert.True(session.IsCancellationRequested);
-        Assert.Contains("0x000A", stream.GfxState.Left);
+        Assert.Contains("RemoteFX", stream.GfxState.Left);
         Assert.False(stream.GfxState.Passthrough);
         Assert.Empty(Drain(stream));
         Assert.Empty(toServer);

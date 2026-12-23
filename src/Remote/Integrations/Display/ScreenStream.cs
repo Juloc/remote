@@ -78,6 +78,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // So long a desktop that can follow the window gets to take the asked size before the picture is scaled instead.
     private const int FollowGraceMs = 5000;
     private const int SharpenGapMs = 30;
+
+    // A GPU encoder takes up to eight repeats to make a still picture sharp. The first two follow at once, the others take their time: one after the other they
+    // kept the line and the browser's decoder busy for a quarter of a second after every small change (28 pictures a second for a click every 250 ms, now 14).
+    private const int SharpenQuick = 2;
+    private const int SharpenLaterMs = 150;
     private const int IdleWaitMs = 250;
 
     // Verlustfreie Nachbesserung ruhender Teile (REMOTE_STREAM_REFINE=off schaltet sie ab, zum Vergleichen): hoechstens dieser Teil der Bitrate,
@@ -96,6 +101,16 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // darauf, bevor sie ohne RDPGFX neu verbindet; und so lange darf der Browser mit der Bestaetigung eines Bildes ausbleiben.
     private const int GfxKeyWaitMs = 4000;
     private const int GfxAckStallMs = 5000;
+
+    // So long a server may paint its own way (xrdp: the sign-in window, while the desktop starts) before its first H.264 picture; then the person sees it through the own encoder.
+    private const int GfxPaintWaitMs = 10_000;
+
+    // Only the server can make a key picture of its own stream, and only at the start of a connection: a browser that needs one (it came back after a break) gets it
+    // by a new connection with RDPGFX. Asked again within this time, something else is wrong and the own encoder takes over.
+    private const int GfxAgainMs = 5000;
+
+    // A key picture that went out this short a time ago answers the request: a browser that takes a session back asks for one as soon as it hears the size.
+    private const int GfxKeyFreshMs = 1500;
 
     // Bilder des Servers lassen sich nicht auslassen (jedes haengt am vorigen) und nicht stauen: kommt der Browser (oder die Leitung) so weit
     // hinterher, ist der eigene Kodierer mit seinem Fenster und der Messung der Leitung (LinkPacer) besser.
@@ -176,10 +191,17 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private GfxChannel? _gfx;
     private bool _passthrough;
     private bool _gfxNeedKey = true;
+
+    // Die Ansicht ist im Hintergrund: was der Browser bis dahin gezeichnet hat, wird dem Server erst beim Weitermachen bestaetigt. Er hoert nach wenigen Bildern
+    // auf zu senden (xrdp nach zweien) und macht danach ohne Luecke weiter; auslassen koennte man seine Bilder nicht.
+    private readonly List<uint> _gfxHeld = [];
     private long _gfxFirstAt;
     private (int Width, int Height) _gfxSize;
     private string? _gfxFallback;
     private bool _gfxFallbackRemember;
+    private bool _gfxAgain;
+    private long _gfxAgainAt;
+    private long _gfxKeyAt;
     private CancellationTokenSource? _sessionStop;
     private string? _gfxLeft;
 
@@ -281,7 +303,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             {
                 // RDPGFX ging nicht (der Server liefert kein H.264, der Browser braucht ein Schluesselbild, das nur der eigene Kodierer macht ...):
                 // dieselbe Verbindung noch einmal, mit dem eigenen Kodierer. Die Sitzung auf dem Server laeuft weiter, nur das Bild kommt dann anders.
-                useGfx = false;
+                // Fehlte nur ein Schluesselbild, bleibt es bei RDPGFX: jede neue Verbindung beginnt mit einem.
+                useGfx = Interlocked.Exchange(ref _gfxAgain, false);
             }
         }
         finally
@@ -471,6 +494,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _gfxNeedKey = true;
             _gfxFirstAt = 0;
             _gfxPending.Clear();
+            _gfxHeld.Clear();
             _gfxFallback = null;
             _sessionStop = session;
         }
@@ -478,7 +502,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     // Die Sitzung soll ohne RDPGFX neu aufgebaut werden. Remember: der Server liefert grundsaetzlich kein durchreichbares H.264 (nicht: der Browser
     // hat nur ein Schluesselbild verlangt), dann wird er eine Weile gar nicht erst gefragt.
-    private void GfxFallbackRequested(string reason, bool remember)
+    // again: nur ein Schluesselbild fehlt, die neue Verbindung soll wieder RDPGFX benutzen.
+    private void GfxFallbackRequested(string reason, bool remember, bool again = false)
     {
         CancellationTokenSource? session;
         lock (_gfxGate)
@@ -488,13 +513,28 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 return;
             }
 
+            again = again && (_gfxAgainAt == 0 || Environment.TickCount64 - _gfxAgainAt > GfxAgainMs);
+            if (again)
+            {
+                _gfxAgainAt = Environment.TickCount64;
+            }
+
+            _gfxAgain = again;
             _gfxFallback = reason;
             _gfxFallbackRemember = remember;
             session = _sessionStop;
         }
 
-        _gfxLeft = reason;
-        _log?.LogWarning("RDPGFX: {Reason}; die Sitzung verbindet neu und kodiert selbst.", reason);
+        if (again)
+        {
+            _log?.LogInformation("RDPGFX: {Reason}; die Sitzung verbindet neu, das Bild kommt weiter vom Server.", reason);
+        }
+        else
+        {
+            _gfxLeft = reason;
+            _log?.LogWarning("RDPGFX: {Reason}; die Sitzung verbindet neu und kodiert selbst.", reason);
+        }
+
         try { session?.Cancel(); }
         catch (ObjectDisposedException) { /* die Sitzung endet ohnehin */ }
     }
@@ -524,6 +564,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _gfx = null;
             _passthrough = false;
             _gfxPending.Clear();
+            _gfxHeld.Clear();
             _gfxFallback = null;
             _sessionStop = null;
         }
@@ -578,6 +619,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 }
 
                 _gfxNeedKey = false;
+                if (picture.IsKey)
+                {
+                    Volatile.Write(ref _gfxKeyAt, Environment.TickCount64);
+                }
+
                 last = Interlocked.Increment(ref _sequence);
                 _events.Writer.TryWrite(new ScreenPicture(last, picture.IsKey, picture.Data, VideoCodec.H264));
             }
@@ -591,7 +637,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
             _gfxPending.Enqueue((last, frame.FrameId, Environment.TickCount64));
             Volatile.Write(ref _lastSentAt, Environment.TickCount64);
-            overloaded = _gfxPending.Count > MaxGfxPending;
+            overloaded = _gfxPending.Count > MaxGfxPending && !Volatile.Read(ref _paused);
         }
 
         if (overloaded)
@@ -650,11 +696,17 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                     {
                         reason = "der Server sendet kein Schluesselbild";
                     }
-                    else if (_passthrough && _gfxPending.TryPeek(out var oldest) && now - oldest.At > GfxAckStallMs
+                    else if (_passthrough && !Volatile.Read(ref _paused) && _gfxPending.TryPeek(out var oldest) && now - oldest.At > GfxAckStallMs
                         && now - Volatile.Read(ref _lastAckAt) > GfxAckStallMs)
                     {
                         reason = "der Browser bestaetigt seit langem kein Bild";
                     }
+                }
+
+                if (reason is null && _gfx?.Painting is { } painting && Environment.TickCount64 - painting.Since > GfxPaintWaitMs)
+                {
+                    GfxFallbackRequested(painting.How, remember: true);
+                    return;
                 }
 
                 if (reason is not null)
@@ -693,12 +745,41 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             }
         }
 
+        if (frames is not null && Volatile.Read(ref _paused))
+        {
+            lock (_gfxGate)
+            {
+                _gfxHeld.AddRange(frames);
+            }
+
+            return;
+        }
+
+        ReleaseGfx();      // in order: what was held back goes first
         if (frames is not null)
         {
             foreach (var frame in frames)
             {
                 gfx.Acknowledge(frame);
             }
+        }
+    }
+
+    // The view is in front again: the server hears of what was drawn while it was not, and goes on.
+    private void ReleaseGfx()
+    {
+        uint[] held;
+        GfxChannel? gfx;
+        lock (_gfxGate)
+        {
+            held = [.. _gfxHeld];
+            _gfxHeld.Clear();
+            gfx = _gfx;
+        }
+
+        foreach (var frame in held)
+        {
+            gfx?.Acknowledge(frame);
         }
     }
 
@@ -986,6 +1067,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         Volatile.Write(ref _paused, paused);
         if (was && !paused)
         {
+            Volatile.Write(ref _lastAckAt, Environment.TickCount64);      // the silence was wanted: WatchGfxAsync does not count it
+            ReleaseGfx();
             Wake();
         }
     }
@@ -1042,10 +1125,14 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     /// <summary>Ein Schluesselbild als naechstes (der Browser hat den Faden verloren).</summary>
     public void RequestKeyFrame()
     {
-        // Ein Schluesselbild kann nur der eigene Kodierer machen, nicht der Server (RDPGFX kennt keine Anforderung): dann geht es ohne weiter.
+        // RDPGFX kennt keine Anforderung eines Schluesselbilds; eine neue Verbindung zum selben Desktop beginnt mit einem (GfxAgainMs).
         if (Volatile.Read(ref _passthrough))
         {
-            GfxFallbackRequested("der Browser verlangt ein Schluesselbild", remember: false);
+            if (Environment.TickCount64 - Volatile.Read(ref _gfxKeyAt) > GfxKeyFreshMs)
+            {
+                GfxFallbackRequested("der Browser verlangt ein Schluesselbild", remember: false, again: true);
+            }
+
             return;
         }
 
@@ -1186,6 +1273,18 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         }
 
         Volatile.Write(ref _paused, false);
+        if (Volatile.Read(ref _passthrough))
+        {
+            // The new browser has no key picture, and it hears nothing it could ask after: the server waits for the answers of the one before.
+            // That may happen as often as the line breaks; GfxAgainMs is for a browser that asks again although it had one.
+            lock (_gfxGate)
+            {
+                _gfxAgainAt = 0;
+            }
+
+            GfxFallbackRequested("ein Browser ist zurueck und braucht ein Schluesselbild", remember: false, again: true);
+        }
+
         Wake();
     }
 
@@ -1199,6 +1298,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         long lastEncodedAt = 0;
         var needKey = true;
         var encodedAny = false;
+        var repeats = 0;
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -1207,6 +1307,14 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 // Das Bild kommt vom Server (RDPGFX); hier gibt es nichts zu kodieren. Groesse und Codec stehen dort im Strom.
                 TakePendingSize(out _);
                 TakeCodecChange();
+                try { await _wake.WaitAsync(IdleWaitMs, cancellationToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
+                continue;
+            }
+
+            if (_gfx is not null)
+            {
+                // Noch offen, ob der Server H.264 liefert: bis dahin gibt es nichts zu zeigen (in diesem Bild steht nichts, es waere schwarz)
                 try { await _wake.WaitAsync(IdleWaitMs, cancellationToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
                 continue;
@@ -1293,6 +1401,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                             ClearRefinements();
                             encodedAny |= Send(encoder, frame, needKey);
                             needKey = false;
+                            repeats = 0;
                             lastEncodedAt = Environment.TickCount64;
                         }
 
@@ -1316,11 +1425,12 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 }
                 else if (encodedAny && !encoder.IsSharp)
                 {
-                    var due = lastEncodedAt + SharpenGapMs;
+                    var due = lastEncodedAt + (encoder.IsHardware && repeats >= SharpenQuick ? SharpenLaterMs : SharpenGapMs);
                     if (now >= due)
                     {
                         Send(encoder, frame, needKey);
                         needKey = false;
+                        repeats++;
                         lastEncodedAt = Environment.TickCount64;
                         wait = 0;
                     }

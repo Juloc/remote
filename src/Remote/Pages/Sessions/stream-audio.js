@@ -12,7 +12,7 @@
  * ===================================================================== */
 
 import { t } from './i18n.js';
-import { micDeniedHint, micPermission } from './audiodiag.js';
+import { micPermission } from './audiodiag.js';
 
 const TO_SERVER = { audio: 20, microphone: 21 };
 const WORKLET = new URL('./stream-audio-worklet.js', import.meta.url).href;       // served beside this file (the build id is in the address)
@@ -21,6 +21,12 @@ const WORKLET = new URL('./stream-audio-worklet.js', import.meta.url).href;     
 let micOwner = null;
 const micWatchers = new Set();
 const notifyMic = () => { for (const fn of micWatchers) { try { fn(micOwner); } catch { /* egal */ } } };
+
+/** Ob dieses Fenster nach dem Mikrofon fragen darf: ein Rahmen darf es nur, wenn die Seite darum es ihm weitergibt (der Browser fragt sonst gar nicht erst und lehnt ab). */
+export function micAllowedHere(doc = globalThis.document) {
+  const p = doc && (doc.permissionsPolicy || doc.featurePolicy);
+  try { return !p || p.allowsFeature('microphone'); } catch { return true; }
+}
 
 export class StreamAudio {
   /** Meldet jede Aenderung, wer das Mikrofon hat (die Sitzung oder null); gibt eine Funktion zum Abmelden zurueck. */
@@ -44,6 +50,7 @@ export class StreamAudio {
     this.mic = null;                    // { stream, source, node, ctx } solange das Mikrofon an ist
     this.micLevel = 0; this.micChunks = 0;
     this.onchange = null; this.onmicwait = null;
+    this.micAtClose = false;            // ob das Mikrofon an war, als die Verbindung endete (dann geht es nach einem kurzen Abriss von selbst weiter, mic-keeper.js)
     this.closed = false;
     this.createdAt = Date.now();        // Beginn der Verbindung (die Diagnose wartet nach dem Verbinden etwas, bevor sie fehlenden Ton benennt)
     this.lastOn = null;
@@ -154,6 +161,7 @@ export class StreamAudio {
   /* ---- Mikrofon ---- */
   micProblem() {
     if (!this.micSupported) return t('stream.micNeedsHttps');
+    if (!micAllowedHere()) return t('stream.micFrame');
     return '';
   }
 
@@ -176,13 +184,14 @@ export class StreamAudio {
       const name = e && e.name;
       // Die Namen der Fehler sind je Browser verschieden (abgelehnt, weggeklickt, ohne Oberflaeche fuer die Frage): wo der Browser den Zustand "verweigert" nennt, gilt er
       if (name === 'NotAllowedError' || name === 'SecurityError' || (name !== 'NotFoundError' && name !== 'OverconstrainedError' && name !== 'NotReadableError' && await micPermission() === 'denied')) {
-        throw new Error(t('stream.micDenied') + ' ' + micDeniedHint());
+        throw new Error(t('stream.micDenied'));
       }
       if (name === 'NotFoundError' || name === 'OverconstrainedError') throw new Error(t('stream.micNotFound'));
       if (name === 'NotReadableError') throw new Error(t('stream.micInUse'));
       throw new Error(t('stream.micOpenFailed', { reason: name || (e && e.message) || '?' }));
     }
     try {
+      if (this.closed) throw new Error(t('stream.connectionEnded'));      // die Verbindung endete, waehrend der Browser fragte: nichts aufnehmen
       const rate = this.remote.micRate || 16000;
       if (!ctx) ctx = new AudioContext({ latencyHint: 'interactive' });
       await ctx.audioWorklet.addModule(WORKLET);
@@ -231,6 +240,7 @@ export class StreamAudio {
   /** Die Verbindung endet. */
   close() {
     this.closed = true; this.wanted = false;
+    this.micAtClose = this.micAtClose || !!this.mic;
     this.stopMic();
     document.removeEventListener('visibilitychange', this.visible);
     for (const type of ['pointerdown', 'keydown', 'touchend']) document.removeEventListener(type, this.resume);
