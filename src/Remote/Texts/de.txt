@@ -565,6 +565,7 @@ err.julos.unavailable = JulOS ist gerade nicht erreichbar. Versuche es gleich no
 err.julos.bad_answer = JulOS hat eine Antwort gegeben, die diese App nicht versteht.
 err.connections.conflict = Diese Verbindung wurde inzwischen woanders geändert. Öffne sie neu und mache deine Änderung noch einmal.
 err.connections.not_found = Diese Verbindung gibt es nicht (mehr).
+err.connections.quick_off = Schnellverbinden geht hier nicht.
 err.connections.full = Es gibt zu viele Verbindungen. Lösche zuerst eine.
 err.connections.too_large = Diese Verbindung ist zu groß zum Speichern. Kürze die Notizen oder den Schlüssel.
 err.connections.unreadable = Diese Verbindung wurde von einer anderen Version der App gespeichert und lässt sich hier nicht ändern.

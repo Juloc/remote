@@ -565,6 +565,7 @@ err.julos.unavailable = JulOS cannot be reached right now. Try again in a moment
 err.julos.bad_answer = JulOS gave an answer this app does not understand.
 err.connections.conflict = This connection was changed elsewhere in the meantime. Open it again and make your change once more.
 err.connections.not_found = This connection does not exist (any more).
+err.connections.quick_off = Quick connect is not available here.
 err.connections.full = There are too many connections. Delete one first.
 err.connections.too_large = This connection is too large to save. Shorten the notes or the key.
 err.connections.unreadable = This connection was saved by another version of the app and cannot be changed here.
