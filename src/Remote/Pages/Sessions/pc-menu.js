@@ -122,7 +122,7 @@ export function createMenu(o) {
         const paint = () => {
           const s = x.sample(), cls = s.level === 'bad' ? 'red' : s.level === 'warn' ? 'amb' : '';
           const one = (v, unit) => { const n = span(cls); n.append(el('b', '', v), document.createTextNode(unit)); return n; };
-          box.replaceChildren(...[s.ms === null || s.ms === undefined ? null : one(o.num(s.ms, 0), 'ms'), kind === 'ssh' || !(s.fps > 0) ? null : one(o.num(s.fps, 0), t('rs.js.sm.frames') + '/s'), kind === 'ssh' || !(s.kbps >= 50) ? null : one(o.num(s.kbps / 1000, s.kbps >= 10000 ? 0 : 1), 'Mbit/s')].filter(Boolean));
+          box.replaceChildren(...[s.ms === null || s.ms === undefined ? null : one(o.num(s.ms, 0), 'ms'), kind === 'ssh' || !(s.fps >= 2) ? null : one(o.num(s.fps, 0), t('rs.js.sm.frames') + '/s'), kind === 'ssh' || !(s.kbps >= 50) ? null : one(o.num(s.kbps / 1000, s.kbps >= 10000 ? 0 : 1), 'Mbit/s')].filter(Boolean));
           box.hidden = !box.childElementCount;
         };
         live.push(paint); paint();

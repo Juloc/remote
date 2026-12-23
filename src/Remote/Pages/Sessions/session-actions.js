@@ -159,8 +159,8 @@ export function entriesOf(menu, { kind, device = 'pc', can = () => true }) {
 
 /** The numbers of the link: "18 ms · 60 Bilder · 12 Mbit/s", short "18 ms"; a terminal has only the time; '' while there is none. */
 export function linkNumbers({ ms, fps, kbps }, { short = false, terminal = false, t, num }) {
-  // only what there is: a picture that stands still has no pictures a second, and a time that was not measured yet is no dash
+  // only what there is: a picture that stands still has no pictures a second (one now and then, the clock, is none), and a time that was not measured yet is no dash
   const parts = [ms === null || ms === undefined ? '' : num(ms, 0) + ' ms'];
-  if (!short && !terminal) parts.push(fps > 0 ? `${num(fps, 0)} ${t('rs.js.sm.frames')}` : '', kbps >= 50 ? `${num(kbps / 1000, kbps >= 10000 ? 0 : 1)} Mbit/s` : '');
+  if (!short && !terminal) parts.push(fps >= 2 ? `${num(fps, 0)} ${t('rs.js.sm.frames')}` : '', kbps >= 50 ? `${num(kbps / 1000, kbps >= 10000 ? 0 : 1)} Mbit/s` : '');
   return parts.filter(Boolean).join(' · ');
 }

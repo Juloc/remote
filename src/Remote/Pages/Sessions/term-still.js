@@ -3,7 +3,7 @@
  * from its canvas, which a browser may have emptied. Never while the shell asks for a password; what a password is typed into shows no letters anyway. still.js sends it, the server keeps it sealed.
  * Tests of the choice of lines: tests/frontend/session/term-still.test.mjs.
  * ===================================================================== */
-export const COLS = 62, ROWS = 17, CELL_W = 8, CELL_H = 16;
+export const COLS = 62, ROWS = 17, CELL_W = 16, CELL_H = 32;
 
 /** The rows of the buffer that are drawn: up to `rows` lines that end with the last one that holds something (or the cursor). length: the lines of the buffer, text(i): a line, cursor: its line. */
 export function lastRows({ length, text, cursor }, rows = ROWS) {
@@ -36,7 +36,7 @@ export function drawTerminal(term, theme, make = () => document.createElement('c
       const cell = line.getCell(x), chars = cell?.getChars(); if (!chars || chars === ' ') continue;
       const c = cell.getFgColor();
       g.fillStyle = cell.isFgRGB() ? '#' + c.toString(16).padStart(6, '0') : cell.isFgPalette() ? colourOfIndex(c, theme) : theme.foreground;
-      g.font = `${cell.isBold() ? '700 ' : ''}13px ui-monospace, "DejaVu Sans Mono", monospace`;
+      g.font = `${cell.isBold() ? '700 ' : ''}26px ui-monospace, "DejaVu Sans Mono", monospace`;
       g.fillText(chars, (x + 0.5) * CELL_W, (y - from + 0.55) * CELL_H);
     }
   }
