@@ -33,6 +33,7 @@ import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
 import { setById, loadFitOn, saveFitOn } from './key-sets.js';
 import { Reattach, onReturn, isDrop } from './reattach.js';
+import { openExtra } from './extra-session.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, freeSlot, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
 import { createFilesPanel } from './files-panel.js';
@@ -145,8 +146,14 @@ function TerminalSession(rootEl) {
   let ui = buildBands();
   /* the JulOS desk (desk-link.js, docs/DECISIONS.md 32), as a picture session: the shell and the programs of its machine stand in the desk's taskbar, the bar in the title bar of the window */
   const desk = createDeskLink({
-    conn: spec.id, name: spec.name, t, kind: 'ssh', vault: hasVault, ui: () => ui,
-    act: (action, id) => { const bar = agentBar.taskbar; if (action === 'launch') { bar.launch(id); return; } const w = { id: Number(id) }; if (action === 'activate') bar.activate(w); else if (action === 'minimise') bar.minimise(w); else if (action === 'close') bar.close(w); },
+    conn: spec.id, name: spec.name, t, kind: 'ssh', vault: hasVault, ui: () => ui, path: location.pathname, colour: spec.colour, label: spec.label,
+    act: (action, what) => {
+      if (action === 'end') return end();
+      if (action === 'again') { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); return undefined; }
+      const tab = layout.tabs.findIndex((tb) => tabId(tb) === what);          // its tabs are its programs in the desk's taskbar
+      if (tab < 0) return agentBar.taskbar.fromDesk(action, what);
+      return action === 'activate' ? selectTab(tab) : action === 'close' ? closeTab(tab) : undefined;
+    },
   });
   let toldUp = false;          // one session for the whole page, however many tabs of the shell it has
   const tellDesk = () => { const up = anyUp(); if (up === toldUp) return; toldUp = up; if (up) desk.connected(); else desk.lost(); };
@@ -291,7 +298,11 @@ function TerminalSession(rootEl) {
     setFocus(tb.focus, false);
     renderTabs();
   }
+  /** A tab for the desk: a name that stays while the tab lives, whatever pane is in front. */
+  const tabIds = new WeakMap();
+  function tabId(tb) { if (!tabIds.has(tb)) tabIds.set(tb, 'tab' + seq++); return tabIds.get(tb); }
   function renderTabs() {
+    desk.tabs(layout.tabs.map((tb, i) => ({ id: tabId(tb), title: tabLabel(tb, i) })), tabId(cur()));
     tabsEl.hidden = layout.tabs.length < 2;
     tabsEl.replaceChildren();
     layout.tabs.forEach((tb, i) => {

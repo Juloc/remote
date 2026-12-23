@@ -12,7 +12,7 @@ function fakeDesk({ can = ['session', 'bar'] } = {}) {
     win.baseDesk = {
       hello: () => queueMicrotask(() => on.hello && on.hello({ can })),
       on: (type, fn) => { on[type] = fn; return () => {}; },
-      session: (id, name, windows) => { told.set(id, { name, windows }); log.push(['session', id, windows.map((w) => w.id).join(',')]); },
+      session: (id, name, windows, pins, more) => { told.set(id, { name, windows, ...(more ? { pins, ...more } : {}) }); log.push(['session', id, windows.map((w) => w.id).join(',')]); },
       forget: (id) => { told.delete(id); log.push(['forget', id]); },
       front: (id, w) => log.push(['front', id, w]),
       bar: (tools) => log.push(['bar', tools.map((x) => x.id + (x.count !== undefined ? x.count : '')).join(',')]),
@@ -121,4 +121,44 @@ test('in full screen of the page the bar stands in the page, afterwards in the t
   await tick(); assert.equal(u.title, true);
   link.full(true); assert.equal(u.title, false);
   link.full(false); assert.equal(u.title, true);
+});
+
+const PNG = 'iVBORw0KGgo=';
+test('groups: the desk gets the way back, the mark, names and pictures; pinned programs first; the asks for the whole session', async () => {
+  const desk = fakeDesk({ can: ['session', 'bar', 'groups'] }), win = desk.frame(), acts = [];
+  let pins = ['calc.desktop'];
+  const link = createDeskLink({ conn: 'c', name: 'Studio-PC', t: (k) => k, kind: 'rdp', ui: () => ui(), path: '/session/c', colour: '4', label: 'SP', pins: () => pins, act: (...x) => acts.push(x) }, win);
+  await tick(); link.connected();
+  assert.deepEqual(desk.told.get('c.1').mark, { colour: 4, label: 'SP', kind: 'desktop' });
+  const apps = [{ id: 'thunar.desktop', name: 'Dateien', wmclass: 'Thunar', icon: PNG }, { id: 'calc.desktop', name: 'Rechner', icon: 'no picture' }, { id: 'a.desktop', name: 'Ablage' }];
+  link.windows({ available: true, apps, windows: [{ id: 7, class: 'Thunar', title: 'Bilder', active: true }] });
+  const m = desk.told.get('c.1');
+  assert.equal(m.path, '/session/c'); assert.deepEqual(m.windows, [{ id: '7', app: 'thunar.desktop', title: 'Bilder', min: false }]);
+  assert.deepEqual(m.pins, [{ app: 'calc.desktop', title: 'Rechner' }]);
+  assert.deepEqual(m.programs, [{ app: 'calc.desktop', name: 'Rechner' }, { app: 'thunar.desktop', name: 'Dateien', icon: 'data:image/png;base64,' + PNG }, { app: 'a.desktop', name: 'Ablage' }]);
+  const ask = (x) => win.baseDesk.ask({ session: 'c.1', ...x });
+  ask({ action: 'cad' }); ask({ action: 'again' }); ask({ action: 'end' }); ask({ action: 'pin', app: 'a.desktop', on: true }); ask({ action: 'order', apps: ['a.desktop', 'made.up', 'calc.desktop'] });
+  ask({ action: 'pin', app: 'made.up', on: true }); ask({ action: 'pin', app: 'a.desktop' }); win.baseDesk.ask({ action: 'cad', session: 'other.1' });
+  assert.deepEqual(acts, [['cad', { action: 'cad' }], ['again', { action: 'again' }], ['end', { action: 'end' }], ['pin', { action: 'pin', app: 'a.desktop', on: true }], ['order', { action: 'order', apps: ['a.desktop', 'calc.desktop'] }]]);
+});
+
+test('groups: a lost line leaves the mark, and the same session comes back; only its end takes it away', async () => {
+  const desk = fakeDesk({ can: ['session', 'groups'] }), win = desk.frame(), acts = [];
+  const link = createDeskLink({ conn: 'c', name: 'n', t: (k) => k, kind: 'rdp', ui: () => ui(), path: '/session/c', colour: '', label: '', act: (...x) => acts.push(x) }, win);
+  await tick(); link.connected(); link.windows(st([1], 1)); link.lost();
+  assert.deepEqual(desk.told.get('c.1').windows, []); assert.deepEqual(desk.told.get('c.1').mark, { label: '', kind: 'desktop' });
+  win.baseDesk.ask({ action: 'close', session: 'c.1', id: '1' }); assert.deepEqual(acts, []);
+  link.connected(); link.windows(st([1], 1)); assert.deepEqual([...desk.told.keys()], ['c.1']);
+  link.ended(); assert.equal(desk.told.size, 0);
+  link.connected(); assert.deepEqual([...desk.told.keys()], ['c.2']);
+});
+
+test('groups: a terminal shows its tabs from two on, not the windows of its machine', async () => {
+  const desk = fakeDesk({ can: ['session', 'groups'] }), win = desk.frame(), acts = [];
+  const link = createDeskLink({ conn: 't', name: 'n', t: (k) => k, kind: 'ssh', ui: () => ui(), path: '/session/t', colour: '1', label: 'n', act: (...x) => acts.push(x) }, win);
+  await tick(); link.tabs([{ id: 'tab1', title: 'bash' }], 'tab1'); link.connected(); link.windows(st([1], 1));
+  assert.deepEqual(desk.told.get('t.1').windows, []); assert.equal(desk.told.get('t.1').mark.kind, 'terminal');
+  link.tabs([{ id: 'tab1', title: 'bash' }, { id: 'tab2', title: 'top' }], 'tab2');
+  assert.deepEqual(desk.told.get('t.1').windows.map((w) => w.id + w.title), ['tab1bash', 'tab2top']); assert.deepEqual(desk.log.at(-1), ['front', 't.1', 'tab2']);
+  win.baseDesk.ask({ action: 'activate', session: 't.1', id: 'tab1' }); assert.deepEqual(acts, [['activate', 'tab1']]);
 });

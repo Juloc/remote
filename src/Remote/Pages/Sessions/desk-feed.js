@@ -8,11 +8,16 @@
  * closed, a session of another window, a made-up id) is dropped.
  * ===================================================================== */
 
+import { iconSrc } from './remote-apps.js';
+
 /** The shape of every id the desk takes (session, window, program). */
 export const ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 export const MAX_WINDOWS = 64;
 export const MAX_TEXT = 120;
-export const ACTIONS = ['activate', 'minimise', 'close', 'launch'];
+export const MAX_PROGRAMS = 80;
+/** What the desk may ask about the session as a whole, without a window: the page decides whether it can (a lost line takes no Ctrl+Alt+Del). */
+const WHOLE = ['end', 'again', 'cad'];
+export const ACTIONS = ['activate', 'minimise', 'close', 'launch', 'pin', 'order', ...WHOLE];
 
 const cut = (s) => { const c = Array.from(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim()); return c.length > MAX_TEXT ? c.slice(0, MAX_TEXT).join('').trim() : c.join(''); };
 
@@ -62,23 +67,55 @@ export function launchable(groups, apps) {
   return out;
 }
 
+/**
+ * What stands beside the windows for the group of this session in the taskbar (base decision 969): { path, mark, programs, pins }. programs: name and picture of every program that runs or is pinned, then the others of the
+ * machine for the menu; a picture only as a small PNG (iconSrc). Everything here comes from the machine and is plain text for the desk.
+ * @param a { path, colour, label, terminal, groups (groupWindows with the pins), apps (the agent's program list) }
+ */
+export function deskGroup(a) {
+  const programs = [], pins = [], seen = new Set();
+  const add = (key, name, icon) => {
+    const app = programId(key);
+    if (seen.has(app) || programs.length >= MAX_PROGRAMS) return;
+    seen.add(app);
+    const src = iconSrc(icon);
+    programs.push({ app, name: cut(name || ''), ...(src ? { icon: src } : {}) });
+  };
+  for (const g of a.groups || []) { add(g.key, g.name, g.icon); if (g.pinned && !pins.some((x) => x.app === programId(g.key))) pins.push({ app: programId(g.key), title: cut(g.name || '') }); }
+  for (const x of [...(Array.isArray(a.apps) ? a.apps : [])].filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string').sort((x, y) => x.name.localeCompare(y.name))) add(x.id, x.name, x.icon);
+  const colour = Number(a.colour);
+  return {
+    path: a.path, programs, pins,
+    mark: { ...(a.colour !== '' && Number.isInteger(colour) && colour >= 0 && colour <= 9 ? { colour } : {}), label: String(a.label || ''), kind: a.terminal ? 'terminal' : 'desktop' },
+  };
+}
+
+/** The tabs of a terminal as windows of its group, from two on (one alone is the session itself): tabs [{ id, title }], front: the id of the one that is seen. */
+export function tabWindows(tabs, front) {
+  if (!Array.isArray(tabs) || tabs.length < 2) return { windows: [], front: '' };
+  const windows = tabs.slice(0, MAX_WINDOWS).map((x) => ({ id: String(x.id), app: 'terminal', title: cut(x.title || ''), min: false }));
+  return { windows, front: windows.some((w) => w.id === String(front)) ? String(front) : '' };
+}
+
 /** A signature of what the desk was told, so the same list is not sent again every 2 s. */
-export function feedSignature(session, name, list) {
-  return JSON.stringify([session, name, list.windows, list.front]);
+export function feedSignature(session, name, list, more = null) {
+  return JSON.stringify([session, name, list.windows, list.front, ...(more ? [more.path, more.mark, more.pins, more.programs.map((p) => [p.app, p.name, (p.icon || '').length])] : [])]);
 }
 
 /**
  * What the desk asks, or null (drop it): { action, id } when the ask is for the current session and a window of the list the desk was told last; { action: 'launch', app } for a program the agent named.
+ * { action: 'pin', app, on } and { action: 'order', apps } name the agent's own ids too; end, again and cad mean the session as a whole.
  * @param ask      { action, session, id } as the desk sent it
  * @param current  { session: the current session id or '' while not connected, windows: the ids of the list told last, apps: launchable() of the last answer }
  */
 export function acceptAsk(ask, current) {
   if (!ask || typeof ask !== 'object' || !current || !current.session) return null;
   if (!ACTIONS.includes(ask.action) || ask.session !== current.session) return null;
-  if (ask.action === 'launch') {
-    const app = typeof ask.app === 'string' && ID_RE.test(ask.app) && current.apps ? current.apps.get(ask.app) : undefined;
-    return app ? { action: 'launch', app } : null;
-  }
+  if (WHOLE.includes(ask.action)) return { action: ask.action };
+  const known = (x) => (typeof x === 'string' && ID_RE.test(x) && current.apps ? current.apps.get(x) : undefined);
+  if (ask.action === 'launch') { const app = known(ask.app); return app ? { action: 'launch', app } : null; }
+  if (ask.action === 'pin') { const app = known(ask.app); return app && typeof ask.on === 'boolean' ? { action: 'pin', app, on: ask.on } : null; }
+  if (ask.action === 'order') { const apps = Array.isArray(ask.apps) ? ask.apps.slice(0, MAX_PROGRAMS).map(known).filter(Boolean) : []; return apps.length ? { action: 'order', apps } : null; }
   if (typeof ask.id !== 'string' || !ID_RE.test(ask.id) || !current.windows.includes(ask.id)) return null;
   return { action: ask.action, id: ask.id };
 }

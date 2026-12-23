@@ -25,7 +25,7 @@ export function createAgentBar(o) {
   };
   const wb = new WindowBar({ call: agent, connected: o.connected, visible: () => !document.hidden, onChange: (st) => { changed(st); sysSync(st); if (st.available) know(st); } });
   const changed = (st) => { render(st); if (o.onState) o.onState(st); };
-  const pins = createBarPins({ request: door, connection: spec.id, onChange: () => render(wb.state) });
+  const pins = createBarPins({ request: door, connection: spec.id, onChange: () => { if (wb.state.available) changed(wb.state); } });
   /** The pins, and the program list (names and icons, also of a pinned program that does not run): read once the agent answers; a failed read is tried again half a minute later. */
   let asked = 0;
   const know = (st) => {
@@ -54,7 +54,15 @@ export function createAgentBar(o) {
     loadApps, launch: (app) => winCall('launch', { app }), setMode: (mode) => winCall('mode', { mode }),
     activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }), minimise: (w) => winCall('minimize', { id: String(w.id) }),
     closeAll: (windows) => winCalls('close', windows), minimiseAll: (windows) => winCalls('minimize', windows),
-    togglePin: (app) => pins.toggle(app), movePin: (app, to) => pins.move(app, to),
+    togglePin: (app) => pins.toggle(app), pinned: () => pins.ids, orderPins: (apps) => pins.order(apps), movePin: (app, to) => pins.move(app, to),
+    /** What the desk's taskbar asks (desk-link.js) about the programs of this machine. */
+    fromDesk(action, what) {
+      if (action === 'launch') return taskbar.launch(what);
+      if (action === 'order') return pins.order(what.apps);
+      if (action === 'pin') return pins.ids.includes(what.app) === what.on ? undefined : pins.toggle(what.app);
+      const w = { id: Number(what) };
+      return action === 'activate' ? taskbar.activate(w) : action === 'minimise' ? taskbar.minimise(w) : action === 'close' ? taskbar.close(w) : undefined;
+    },
     /** A tap on an icon does what a click in the old dock did: start, bring to the front, minimize, or list the windows (a computer lists them itself, bar-programs.js). */
     click(g) {
       const w = g.windows[0];

@@ -12,5 +12,5 @@ docker rm -f "$name" "$name-db" >/dev/null 2>&1 || true
 docker run -d --name "$name-db" --label "agent.chat=${AGENT_CHAT:-dev}" --network "$net" -m 400m --tmpfs /var/lib/postgresql -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -e POSTGRES_DB=base postgres:18 >/dev/null
 for _ in $(seq 60); do docker exec "$name-db" pg_isready -U base -h 127.0.0.1 >/dev/null 2>&1 && break; sleep .5; done
 docker run --name "$name" --label "agent.chat=${AGENT_CHAT:-dev}" --network "$net" -m 900m -p "127.0.0.1:$port:$port" -v "${OWN_NET_BIN:-$PWD/tests/Remote.Tests/bin/Debug/net10.0}:/t:ro" -v "$dir:/w" -w /t \
-  -e DOTNET_RUNNING_IN_CONTAINER=true -e REMOTE_DEV_REALNET=1 -e REMOTE_DEV_BIND=0.0.0.0 -e "REMOTE_DEV_PORT=$port" -e REMOTE_DEV_HOST=/w/host.json -e REMOTE_DEV_STOP=/w/stop -e "REMOTE_DEV_RDP=$rdp" \
+  -e DOTNET_RUNNING_IN_CONTAINER=true -e DOTNET_hostBuilder__reloadConfigOnChange=false -e REMOTE_DEV_REALNET=1 -e REMOTE_DEV_BIND=0.0.0.0 -e "REMOTE_DEV_PORT=$port" -e REMOTE_DEV_HOST=/w/host.json -e REMOTE_DEV_STOP=/w/stop -e "REMOTE_DEV_RDP=$rdp" \
   -e "BASE_TEST_DB=Host=$name-db;Database=base;Username=base;Password=test-throwaway" --entrypoint dotnet "${OWN_NET_IMAGE:-ghcr.io/juloc/remote:0.3.0}" /t/Remote.Tests.dll -class Remote.Tests.Dev.VaultShotHost > "$dir/host.log" 2>&1

@@ -46,6 +46,8 @@ export function createBarPins({ request, connection, onChange }) {
     get loaded() { return loaded; },
     load,
     toggle: (id) => change((list) => togglePin(list, id)),
+    /** The order a person gave them in the desk's taskbar; what is not named keeps its place behind. */
+    order: (first) => change((list) => { const known = first.filter((id, i) => list.includes(id) && first.indexOf(id) === i); return [...known, ...list.filter((id) => !known.includes(id))]; }),
     move: (id, to) => change((list) => movePin(list, id, to)),
   };
 }
