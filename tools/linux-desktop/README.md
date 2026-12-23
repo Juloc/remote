@@ -1,6 +1,8 @@
-# Pictures in the clipboard of a Linux desktop
+# Pictures and folders in the clipboard of a Linux desktop
 
-xrdp passes a copied picture on only as BMP. Most Linux programs offer and ask for PNG only, so without help a picture does not arrive. `remote-clip.py` runs in the desktop session and offers every copied picture as both. It does not touch text or files, sends nothing anywhere and writes nothing to disk.
+xrdp passes a copied picture on only as BMP. Most Linux programs offer and ask for PNG only, so without help a picture does not arrive. `remote-clip.py` runs in the desktop session and offers every copied picture as both. xrdp also refuses folders: for a copied folder the script offers a ZIP file beside the folder itself (up to 500 MB, written only when it is fetched, into `~/.cache/remote-clip`). It does not touch text and sends nothing anywhere.
+
+Without the script text and files work, and a folder you send to such a computer arrives as a ZIP file.
 
 On the computer you connect to (Debian and Ubuntu; it needs `python3-gi` and GTK 3, which an Xfce, GNOME or Cinnamon desktop has):
 

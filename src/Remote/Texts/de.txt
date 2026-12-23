@@ -715,6 +715,7 @@ rs.js.send.error = Senden fehlgeschlagen: {msg}
 rs.js.send.sent_file = Gesendet. Auf dem Rechner einfügen.
 rs.js.send.sent_files = Dateien gesendet. Auf dem Rechner einfügen.
 rs.js.send.sent_folder = Ordner gesendet. Auf dem Rechner einfügen.
+rs.js.send.sent_zipped = Dieser Rechner nimmt keine Ordner aus der Zwischenablage: Der Ordner liegt dort als ZIP-Datei bereit.
 rs.js.send.unreadable = Nicht lesbar: {list}
 rs.js.send.image_too_big = Das Bild ist zu groß (höchstens {mb} MB).
 rs.js.send.image_converting = Bild wird vorbereitet …

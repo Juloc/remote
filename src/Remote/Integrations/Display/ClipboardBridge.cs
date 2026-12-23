@@ -617,6 +617,7 @@ public sealed class ClipboardBridge : IDisposable
         string message = "";
         List<ClipFormat>? announce = null;
         Stash? old = null;
+        Stash? packing = null;
         TransferRecord? record = null;         // one line per picture or per whole batch of files, and one for a failure; never a line for a file in the middle of a batch
         lock (_gate)
         {
@@ -669,20 +670,131 @@ public sealed class ClipboardBridge : IDisposable
                 if (_batchReceived == _batchCount)
                 {
                     record = new TransferRecord(TransferDirection.Up, Guid.Empty, batch.Files, batch.Bytes, "ok");
-                    old = _localFiles;
-                    Complete(batch);
-                    _localFiles = batch;
                     _batch = null;
-                    _local = null;
-                    _lastLocal = null;
-                    _dib = null;
-                    _localKind = LocalKind.Files;
-                    _echoUntil = Environment.TickCount64 + (long)EchoWindow.TotalMilliseconds;
-                    announce = [new ClipFormat(FileGroupDescriptor.DefaultFormatId, FileGroupDescriptor.FormatName)];
+                    if (!_channel.CanLock && batch.Entries.Any(e => e.IsDirectory || e.Path.Contains('\\')))
+                    {
+                        packing = batch;
+                    }
+                    else
+                    {
+                        (old, announce) = LayDown(batch);
+                    }
                 }
             }
         }
 
+        if (packing is not null)
+        {
+            _ = Task.Run(() => PackAndLayDownAsync(id, packing, record!));          // a large folder takes a while: the session goes on meanwhile
+            return;
+        }
+
+        Publish(id, announce, old, record, code, message);
+    }
+
+    // under _gate: these files are what the machine may paste from now on
+    private (Stash? Old, List<ClipFormat> Announce) LayDown(Stash batch)
+    {
+        var old = _localFiles;
+        Complete(batch);
+        _localFiles = batch;
+        _local = null;
+        _lastLocal = null;
+        _dib = null;
+        _localKind = LocalKind.Files;
+        _echoUntil = Environment.TickCount64 + (long)EchoWindow.TotalMilliseconds;
+        return (old, [new ClipFormat(FileGroupDescriptor.DefaultFormatId, FileGroupDescriptor.FormatName)]);
+    }
+
+    /// <summary>The message of a batch whose folders went as ZIP files (the page has the words).</summary>
+    public const string FoldersZipped = "zipped";
+
+    // xrdp takes no folders from the clipboard ("skipping directory not supported") and is the server that cannot lock file lists either; Windows can do both. There every folder of the top level goes as <name>.zip.
+    private async Task PackAndLayDownAsync(uint id, Stash batch, TransferRecord record)
+    {
+        try
+        {
+            await PackFoldersAsync(batch).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            batch.Dispose();
+            Publish(id, null, null, record with { Result = "failed" }, ResultOther, "Auf dem Server konnte nicht geschrieben werden (Platz?).");
+            return;
+        }
+
+        Stash? old;
+        List<ClipFormat> announce;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                batch.Dispose();
+                return;
+            }
+
+            (old, announce) = LayDown(batch);
+        }
+
+        Publish(id, announce, old, record, ResultOk, FoldersZipped);
+    }
+
+    private static async Task PackFoldersAsync(Stash batch)
+    {
+        Complete(batch);
+        var taken = new HashSet<string>(batch.Entries.Where(e => !e.IsDirectory && !e.Path.Contains('\\')).Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
+        var packed = batch.Entries.Where(e => taken.Contains(e.Path)).ToList();
+        foreach (var folder in batch.Entries.Where(e => e.IsDirectory && !e.Path.Contains('\\')).ToList())
+        {
+            var name = folder.Path + ".zip";
+            for (var n = 2; !taken.Add(name); n++)
+            {
+                name = $"{folder.Path} ({n}).zip";
+            }
+
+            var target = Path.Combine(batch.Directory, "z" + packed.Count);
+            await using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+            {
+                var zip = new ClipboardZipWriter(output);
+                var buffer = new byte[1 << 16];
+                foreach (var entry in batch.Entries.Where(e => e == folder || e.Path.StartsWith(folder.Path + "\\", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var inside = entry.Path.Replace('\\', '/');
+                    if (entry.IsDirectory)
+                    {
+                        await zip.AddDirectoryAsync(inside).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    await zip.BeginFileAsync(inside, entry.Size).ConfigureAwait(false);
+                    if (entry.File is { } source)
+                    {
+                        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
+                        for (int read; (read = await input.ReadAsync(buffer).ConfigureAwait(false)) > 0;)
+                        {
+                            await zip.WriteFileAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
+                        }
+                    }
+
+                    await zip.EndFileAsync().ConfigureAwait(false);
+                    if (entry.File is { } done)
+                    {
+                        File.Delete(done);          // never twice on the disk
+                    }
+                }
+
+                await zip.FinishAsync().ConfigureAwait(false);
+            }
+
+            packed.Add(new LocalEntry(name, new FileInfo(target).Length, false, target));
+        }
+
+        batch.Entries.Clear();
+        batch.Entries.AddRange(packed);
+    }
+
+    private void Publish(uint id, List<ClipFormat>? announce, Stash? old, TransferRecord? record, byte code, string message)
+    {
         if (announce is not null)
         {
             try

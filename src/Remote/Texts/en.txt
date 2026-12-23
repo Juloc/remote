@@ -715,6 +715,7 @@ rs.js.send.error = Sending failed: {msg}
 rs.js.send.sent_file = Sent. Paste it on the machine.
 rs.js.send.sent_files = Files sent. Paste them on the machine.
 rs.js.send.sent_folder = Folder sent. Paste it on the machine.
+rs.js.send.sent_zipped = This computer takes no folders from the clipboard: the folder is there as a ZIP file.
 rs.js.send.unreadable = Not readable: {list}
 rs.js.send.image_too_big = The picture is too large (at most {mb} MB).
 rs.js.send.image_converting = Preparing the picture …

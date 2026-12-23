@@ -13,14 +13,14 @@ public sealed class ClipboardFilesTests
         public List<(uint Id, byte Code, string Message)> Results { get; } = [];
     }
 
-    private static (ClipboardChannel Channel, Wire Wire, ClipboardBridge Bridge, Log Log, ClipboardOptions Options) Started(long megabytes = 8)
+    private static (ClipboardChannel Channel, Wire Wire, ClipboardBridge Bridge, Log Log, ClipboardOptions Options) Started(long megabytes = 8, uint abilities = 0x3E)
     {
         var channel = new ClipboardChannel();
         var wire = new Wire(channel);
         var log = new Log();
         var options = ClipboardTransferTests.SmallLimits(megabytes);
         var bridge = new ClipboardBridge(channel, new ClipboardSink { Result = (id, code, message) => log.Results.Add((id, code, message)) }, null, options);
-        channel.Receive(ClipServer.Capabilities(0x3E));
+        channel.Receive(ClipServer.Capabilities(abilities));
         channel.Receive(ClipServer.MonitorReady());
         channel.Receive(ClipServer.FormatListResponse(true));
         wire.Take();
@@ -95,6 +95,27 @@ public sealed class ClipboardFilesTests
         Assert.Equal(0ul, BinaryPrimitives.ReadUInt64LittleEndian(ClipServer.Parse(wire.One()).Body.AsSpan(4)));
         channel.Receive(ClipServer.FileRangeRequest(3, 1, 0, 10));              // ein Ordner hat keinen Inhalt
         Assert.Equal(ClipServer.Fail, ClipServer.Parse(wire.One()).Flags);
+    }
+
+    [Fact]
+    public async Task A_machine_that_takes_no_folders_gets_each_as_a_zip_file()
+    {
+        var (channel, wire, bridge, log, _) = Started(abilities: 0x0E);          // like xrdp: it cannot lock file lists
+        bridge.BeginTransfer(901, 2, 0, 3, 3, "Projekt/src/main.txt"); bridge.TransferChunk(901, new byte[] { 1, 2, 3 }); bridge.EndTransfer(901);
+        bridge.BeginTransfer(902, 3, 1, 3, 0, "Projekt/leer"); bridge.EndTransfer(902);
+        bridge.BeginTransfer(903, 2, 2, 3, 1, "lose.txt"); bridge.TransferChunk(903, new byte[] { 6 }); bridge.EndTransfer(903);
+        for (var i = 0; i < 200 && log.Results.All(r => r.Id != 903); i++) await Task.Delay(20);
+        Assert.Contains(log.Results, r => r is { Id: 903, Code: ClipboardBridge.ResultOk, Message: ClipboardBridge.FoldersZipped });
+        wire.Take();
+        var list = PasteList(channel, wire);
+        Assert.Equal(["Projekt.zip", "lose.txt"], list.Select(f => f.Name).Order(StringComparer.Ordinal));
+        var at = list.ToList().FindIndex(f => f.Name == "Projekt.zip");
+        channel.Receive(ClipServer.FileRangeRequest(1, at, 0, 100000));
+        using var zip = new ZipArchive(new MemoryStream(ClipServer.Parse(wire.One()).Body[4..]));
+        Assert.Contains(zip.Entries, e => e.FullName == "Projekt/leer/");
+        using var content = new MemoryStream();
+        await zip.GetEntry("Projekt/src/main.txt")!.Open().CopyToAsync(content);
+        Assert.Equal(new byte[] { 1, 2, 3 }, content.ToArray());
     }
 
     [Theory]

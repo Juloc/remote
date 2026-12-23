@@ -30,7 +30,7 @@ export function createSender(o) {
     const ctl = abort = new AbortController();
     const many = plan.list.length > 1, folder = plan.list.some((i) => i.path.includes('/') || i.kind === 3);
     const began = Date.now();
-    let before = 0, there = false;
+    let before = 0, there = false, zipped = false;
     try {
       await o.goes?.({ files: plan.list });
       for (let i = 0; i < plan.list.length; i++) {
@@ -39,13 +39,13 @@ export function createSender(o) {
         const r = await client.sendTransfer(it.kind, it.file, it.path, i, plan.list.length, (done) => show(`${it.path}${tag} · ${progressText(before + done, plan.total)}`), ctl.signal);
         if (ctl.signal.aborted) return false;
         if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
-        before += size;
+        before += size; zipped = r.text === 'zipped';
       }
       there = true;
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
     finally { hide(); if (!there) o.lost?.(); }
-    if (pasteAfter && o.pasteKey) { await o.pasteKey(began, true); return true; }
-    o.say(folder ? t('rs.js.send.sent_folder') : many ? t('rs.js.send.sent_files') : t('rs.js.send.sent_file'));
+    if (pasteAfter && o.pasteKey) { await o.pasteKey(began, true); if (zipped) o.say(t('rs.js.send.sent_zipped'), 5000); return true; }
+    o.say(zipped ? t('rs.js.send.sent_zipped') : folder ? t('rs.js.send.sent_folder') : many ? t('rs.js.send.sent_files') : t('rs.js.send.sent_file'));
     return true;
   }
 
