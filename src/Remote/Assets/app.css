@@ -844,3 +844,9 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2.rs-pc .rs-panel.sp-menu:has(.fm:not([hidden])) .sp-head { display: none; }
 .fm .mb[hidden] { display: none; }
 .fm .fl-server { color: var(--text); background: none; box-shadow: none; }
+.fm .fn { display: flex; gap: 10px; min-width: 0; }
+.fm .fx.failed { min-height: 44px; }
+.fm .fx.failed .fn { flex-direction: column; gap: 0; }
+.fm .fx.failed small { color: var(--danger); white-space: normal; }
+.fm .fx > .xib { width: 32px; height: 32px; }
+.fm .xbar[hidden] { display: none; }
