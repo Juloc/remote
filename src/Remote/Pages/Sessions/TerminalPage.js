@@ -24,6 +24,7 @@ import { createClipboard } from './clip-page.js';
 import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
+import { createDeskLink } from './desk-link.js';
 import { followLayout } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createPromptWatch } from './prompt-watch.js';
@@ -103,7 +104,7 @@ function TerminalSession(rootEl) {
   const vaultPane = hasVault ? panel.add('vault', { title: t('rs.js.vault') }) : null;
   const quick = { paste: () => edit.paste(), keyboard: () => toggleKeyboard() };
 
-  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui });
+  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!view && view.connected, ui: () => ui, onState: (st) => { if (desk) desk.windows(st); } });
   /** Copy and paste are rows of the menu (PC: View menu, phone: the sheet), not only the keys and the context menu of the terminal. */
   const edit = {
     has: () => !!view && !!view.getSelection(),
@@ -127,6 +128,13 @@ function TerminalSession(rootEl) {
     ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows, fitKeys })
     : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
   let ui = buildBands();
+  /* the JulOS desk (desk-link.js, docs/DECISIONS.md 32), as a picture session: the shell and the programs of its machine stand in the desk's taskbar, the bar in the title bar of the window */
+  const desk = createDeskLink({
+    conn: spec.id, name: spec.name, t, kind: 'ssh', vault: hasVault, ui: () => ui,
+    act: (action, id) => { const bar = agentBar.taskbar; if (action === 'launch') { bar.launch(id); return; } const w = { id: Number(id) }; if (action === 'activate') bar.activate(w); else if (action === 'minimise') bar.minimise(w); else if (action === 'close') bar.close(w); },
+  });
+  let toldUp = false;          // one session for the whole page, however many tabs of the shell it has
+  const tellDesk = () => { const up = anyUp(); if (up === toldUp) return; toldUp = up; if (up) desk.connected(); else desk.lost(); };
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
   /* the clipboard (clip-page.js): the history of all servers, the pins and the panel */
@@ -190,7 +198,7 @@ function TerminalSession(rootEl) {
     filesPanel.relayout();
     ui.renderWindows([], { available: false });
     render();
-    agentBar.redraw(); updateInfo(); frame.syncBand();
+    desk.relayout(); agentBar.redraw(); updateInfo(); frame.syncBand();
   }
   followLayout(layoutQuery, relayout);
 
@@ -395,12 +403,13 @@ function TerminalSession(rootEl) {
       p.keep = !!i && i.keep === 'tmux'; p.reattach.reset();
       frame.msg.release(key); frame.hideMessage(); paneHide(p); p.wait.hidden = true;
       if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); if (!panel.hasFocus()) p.view.focus(); }
-      agentBar.start(); return;
+      agentBar.start(); tellDesk(); return;
     }
     if (state === 'connecting') { p.reconnecting = p.everConnected; if (!p.dropped) frame.msg.hold(key, t('rs.js.connecting')); return; }     // a reattach has its own line
     stopTries(p);
     if (i && i.dialog) { paneHide(p); p.wait.hidden = true; return; }           // the host-key warning of the view is on the screen (the waiting box must not lie over it)
     frame.msg.release(key); rows.releaseMods(); if (!anyUp()) agentBar.stop();
+    tellDesk();
     // another pane could not open (too many sessions, a refusal): the pane closes with a note, the others go on
     if (panes.size > 1 && !p.everConnected) { note(i && i.message ? i.message : t('rs.js.ended'), 6000); closePane(p.id); return; }
     // the session runs in tmux: the work lives on, so the pane attaches again by itself for ten minutes, with growing pauses, then the Reconnect button
@@ -434,7 +443,7 @@ function TerminalSession(rootEl) {
     if (host) { host.close(window); return; }
     layout = newTabs('p0'); seq = 1;       // a fresh start: the first shell attaches to its own session again
     const p = makePane('p0'); render();
-    rows.releaseMods(); agentBar.stop();
+    rows.releaseMods(); agentBar.stop(); toldUp = false; desk.ended();
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
   }
   if (host) {

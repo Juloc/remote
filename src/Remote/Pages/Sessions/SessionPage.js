@@ -155,7 +155,7 @@ function RemoteSession(rootEl) {
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); } });
-  watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
+  watchKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   // a machine that keeps its own size takes no other resolution: there the buttons enlarge the picture itself (phone), and the display zoom is off as with a fixed resolution
   const ownSize = () => !!(fixed || spec.resolution) || (!!display && keepsItsSize({ pic: { w: display.getWidth(), h: display.getHeight() }, asked: lastSent, since: Date.now() - Math.max(gate.lastSendAt, connectedAt) }));
