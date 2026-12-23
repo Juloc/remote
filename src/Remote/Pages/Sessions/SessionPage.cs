@@ -83,20 +83,20 @@ internal static class SessionFrame
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
             .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("layout"), KeyboardLayouts.ClientKey(c.Layout)).Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)
             .Set(Attr.Data("machine"), c.HostId is null ? "0" : "1");       // only whether a machine of JulOS stands behind it: the window bar asks its agent
-        if (string.IsNullOrEmpty(vault)) return new WithIcons(frame);
+        if (string.IsNullOrEmpty(vault)) return new SpriteRoot(frame);
         var host = c.Address.Length > 0 ? c.Address : row.MachineHost ?? row.MachineName ?? "";
-        return new WithIcons(frame.Set(Attr.Data("vault"), vault).Set(Attr.Data("host"), host).Set(Attr.Data("port"), c.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        return new SpriteRoot(frame.Set(Attr.Data("vault"), vault).Set(Attr.Data("host"), host).Set(Attr.Data("port"), c.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Set(Attr.Data("vault-item"), c.VaultItem ?? "").Set(Attr.Data("vault-person"), person.ToString()));
     }
+}
 
-    /// <summary>The server knows the icon sprite only while it writes, so the root gets its address (and the pack) here; the page script draws every icon from that sprite through the base's <c>dom.js</c>.</summary>
-    private sealed class WithIcons(El root) : IComponent
+/// <summary>The server knows the icon sprite only while it writes, so the root gets its address (and the pack) here; the page script draws every icon from that sprite through the base's <c>dom.js</c>.</summary>
+internal sealed class SpriteRoot(El root) : IComponent
+{
+    public void Write(ref Html h)
     {
-        public void Write(ref Html h)
-        {
-            root.Set(Attr.Data("icons"), h.Icons.File);
-            if (h.Icons.Filled) root.Set(Attr.Data("pack"), "filled");
-            root.Write(ref h);
-        }
+        root.Set(Attr.Data("icons"), h.Icons.File);
+        if (h.Icons.Filled) root.Set(Attr.Data("pack"), "filled");
+        root.Write(ref h);
     }
 }

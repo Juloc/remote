@@ -62,6 +62,7 @@ import { MachineCopy, PasteGate, classifyPaste } from './pc-paste.js';
 import { PcKeys } from './pc-keys.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
+import { tabHost, tabKey } from './tab-host.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 521: tk('app.err521'), 522: tk('app.err522'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** Pauses before a new session is made by itself after a line that was gone longer than the server keeps a session. */
@@ -80,6 +81,9 @@ function RemoteSession(rootEl) {
   const layoutQuery = matchMedia(MEDIA_QUERY);
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone });
+  const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null
+  let inBack = false;                          // another tab is in front: this one pauses its picture and is silent, but stays connected
+  const unseen = () => document.hidden || inBack;
   const sid = newSid();
   const resume = new Resume();
   const keys = new PcKeys({ named: NAMED, send: (down, sym) => { if (client) client.sendKeyEvent(down, sym); } });          // the keyboard of a computer
@@ -138,7 +142,7 @@ function RemoteSession(rootEl) {
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
   // how much of the picture is wanted (window x zoom): the server makes a machine that keeps its size smaller for it (docs/DECISIONS.md, 34)
   const shown = new ViewReport(
-    () => (client && client.connected && !document.hidden ? { ...viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: ownSize(), vm: (s) => vmSize(s, cutTb) }), part: display ? seenPart(display.getElement().getBoundingClientRect(), frame.stage.getBoundingClientRect()) : null } : null),
+    () => (client && client.connected && !unseen() ? { ...viewSize({ stage: stageDims(), dpr: devicePixelRatio || 1, k, zoom: touch.zoom(), pinned: ownSize(), vm: (s) => vmSize(s, cutTb) }), part: display ? seenPart(display.getElement().getBoundingClientRect(), frame.stage.getBoundingClientRect()) : null } : null),
     (v) => client.sendView(v.w, v.h, v.part));
 
   /* ---------- the bands: a top band, the picture, a bottom band (nothing lasting over the picture) ---------- */
@@ -161,7 +165,7 @@ function RemoteSession(rootEl) {
   const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
   let popped = null, stopPopWatch = null, autoTake = own;
   const common = { t, own, popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
-  const toConnections = () => { location.href = '/connections'; };
+  const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
   let perfOn = (() => { try { return localStorage.getItem(perfStore) === '1'; } catch { return false; } })();
@@ -292,7 +296,7 @@ function RemoteSession(rootEl) {
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }));
     info.tick(now);
   }
-  setInterval(() => { if (!document.hidden) updateInfo(); }, 1000); updateInfo();
+  setInterval(() => { if (host) host.line(window, !everConnected || !reconnecting && !lostForGood); if (!unseen()) updateInfo(); }, 1000); updateInfo();
 
   /* ---------- keys, clipboard, resolution, sound ---------- */
   function chord(text) {
@@ -505,7 +509,7 @@ function RemoteSession(rootEl) {
   let sizeTimer = 0;
   function scheduleSize(delay = 250) { if (client) gate.observe(Date.now(), stageSize()); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => pushSize(), delay); }
   function pushSize(force = false) {
-    if (!client || !client.connected || document.hidden) return;
+    if (!client || !client.connected || unseen()) return;
     const now = Date.now();
     if (waitsForFirstFrame(now, connectedAt, frameSeen)) return scheduleSize();
     const want = stageSize(), pinned = fixed || parseSize(spec.resolution);
@@ -521,9 +525,21 @@ function RemoteSession(rootEl) {
   let keepTimer = 0;
   function refitLater() { clearTimeout(keepTimer); keepTimer = setTimeout(fit, KEEPS_AFTER_MS + 100); }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
+  if (host) {
+    inBack = !host.attach(window, {
+      front(on) {
+        inBack = !on;
+        if (client) { client.setPaused(unseen()); if (client.audio) client.audio.setActive(on); }
+        if (!on) { if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); return; }
+        fit(); scheduleSize(); shown.schedule(); comeBack(0); if (!phone) frame.stage.focus();
+      },
+      end: () => end(),
+    });
+    document.addEventListener('keydown', (e) => tabKey(e, host), true);
+  }
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (client) client.setPaused(document.hidden);
+    if (client) client.setPaused(unseen());
     if (document.hidden) { hiddenAt = Date.now(); return; }
     scheduleSize(); shown.schedule(); comeBack(hiddenAt ? Date.now() - hiddenAt : 0); hiddenAt = 0;
   });
@@ -600,7 +616,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
@@ -663,7 +679,7 @@ function RemoteSession(rootEl) {
     frame.message(t('rs.js.popped'), [{ label: t('rs.js.pinback'), primary: true, run: () => { if (popped) popped.close(); } }]);
     stopPopWatch = watchWindow({ win: w, onClosed: () => { popped = null; autoTake = true; keptAsked = false; everConnected = false; start(); } });
   }
-  const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
+  const back = () => ({ label: t('rs.js.back'), run: toConnections });
   /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */
   function reconnect() {
     intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
@@ -675,6 +691,7 @@ function RemoteSession(rootEl) {
     intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
     stopWindowBar(); desk.ended(); reconnecting = false; frame.msg.release('reconnect');
+    if (host && !text) { host.close(window); return; }
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
   }
   start();
