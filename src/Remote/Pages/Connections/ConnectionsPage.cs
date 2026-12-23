@@ -7,7 +7,7 @@ namespace Remote.Connections;
 
 /// <summary>
 /// The connections of the person, grouped by the machine of the JulOS list they belong to (agent online or not), the connections with an address of their own, and the machines that have none yet (each with its "New" link). A search in the
-/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. A click on a row opens the session, editing is in the row's menu. From three connections on, the last used ones (at most 4) stand first. Without JulOS the list is the person's own connections (docs/DECISIONS.md 33); when JulOS should add its own and cannot,
+/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. A click on a row or a tile opens the session, editing is in its menu. A switch shows the same groups as a list or as tiles (the base's Table with <c>ListVariant.Tiles</c>; <c>?view=</c>, without script a link; kept for this device in a cookie). Every machine has its mark (<see cref="ConnectionMark"/>). From three connections on, the last used ones (at most 4) stand first. Without JulOS the list is the person's own connections (docs/DECISIONS.md 33); when JulOS should add its own and cannot,
 /// a notice says why (I18N-02). <see cref="ListConnections"/> is an Execute service that opens its own connection to the database and may call JulOS, so the page declares the budget and says why (PERF-02).
 /// </summary>
 [Page("/connections", RemotePermissions.Use)]
@@ -21,10 +21,13 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     private ConnectionList _list = new([], [], 0, true);
     private Error? _problem;
     private string _query = "";
+    private string _view = ViewList;
+
+    private const string ViewList = "list", ViewTiles = "tiles", ViewCookie = "remote-view";
 
     private static readonly Column<ConnectionRow>[] Columns =
     [
-        new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/session/", r.Connection.Id) },
+        new("rs.col.name", static (ref Html h, ConnectionRow r) => { ConnectionMark.Write(ref h, r.Connection); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/session/", r.Connection.Id) },
         new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.Open(Tag.Span); h.Set(Attr.Data("kind"), r.Connection.Kind); h.T("rs.kind." + r.Connection.Kind); h.Close(Tag.Span); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
         new("rs.col.target", static (ref Html h, ConnectionRow r) => h.Text(Target(r))) { From = ColumnFrom.M },
         new("rs.col.user", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.User)) { From = ColumnFrom.L },
@@ -32,6 +35,14 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
 
     /// <summary>The columns of the list by folder: the machine (or the address) is what stands in the second line of a row.</summary>
     private static readonly Column<ConnectionRow>[] FolderColumns = [Columns[0], Columns[1], new("rs.col.machine", static (ref Html h, ConnectionRow r) => h.Text(r.MachineName ?? Target(r))) { From = ColumnFrom.M }, Columns[3]];
+
+    /// <summary>The columns of a tile: the name with the mark, and one line with the kind and the machine or address.</summary>
+    private static readonly Column<ConnectionRow>[] TileColumns = [Columns[0], new("rs.col.kind", static (ref Html h, ConnectionRow r) =>
+    {
+        h.Open(Tag.Span); h.Set(Attr.Data("kind"), r.Connection.Kind); h.T("rs.kind." + r.Connection.Kind); h.Close(Tag.Span);
+        var where = r.MachineName ?? r.Connection.Address;
+        if (where.Length > 0) { h.Text(" \u00b7 "); h.Text(where); }
+    })];
 
     /// <summary>Quick connect: a session to a typed target without saving it.</summary>
     private static LinkButton Quick => new("/connections/quick", "rs.quick", ButtonKind.Quiet) { IconName = "play" };
@@ -42,6 +53,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     {
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
+        _view = ChooseView(c);
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }          // JulOS does not answer and the person has no connection of their own: a state of the page, not a failure of it
         _list = result.Value;
@@ -54,6 +66,18 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
             if (_recent.Count == RecentShown) break;
             if (byId.TryGetValue(id, out var row)) _recent.Add(row);
         }
+    }
+
+    /// <summary>The view of the address, else the one this device chose last; a choice in the address is kept (a cookie, nothing about the person).</summary>
+    private static string ChooseView(PageContext c)
+    {
+        var asked = c.Query("view");
+        if (asked is ViewList or ViewTiles)
+        {
+            c.Request.HttpContext.Response.Cookies.Append(ViewCookie, asked, new CookieOptions { Path = "/", HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(365) });
+            return asked;
+        }
+        return c.Request.Cookies[ViewCookie] == ViewTiles ? ViewTiles : ViewList;
     }
 
     private bool Matches(ConnectionRow r) =>
@@ -99,14 +123,19 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         }
         if (_list.JulOsProblem is { } missing) JulOsNotice(page, missing);
 
-        var search = new Form("/connections", new FormControl("q", "common.search", Form, ControlKind.Search, maxLength: 100, start: _query).LabelHidden("rs.search").Hints("off")) { Get = true, Layout = "" };
-        page.Add(new El(Tag.Div, search).Class("toolbar"));
+        page.Add(new FilterBar("rs.connections", "/connections", [])
+        {
+            SearchValue = _query,
+            SearchPlaceholderKey = "rs.search",
+            SearchLabelKey = "rs.search",
+            Views = new ViewSwitch("view", _view, new ViewChoice(ViewList, "rs.view.list", "list"), new ViewChoice(ViewTiles, "rs.view.tiles", "grid")),
+        });
         if (!_list.HostsKnown) page.Add(new Notice("", new T("rs.hosts_unknown")));
         if (_list.Unreadable > 0) page.Add(new Notice("warn", new Say("rs.unreadable", ("count", _list.Unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
 
         // the last used ones come first; no "Move up/down" there, the order is by time
         if (_recent.Count > 0)
-            page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>([new TableGroup<ConnectionRow>("recent", _recent) { Head = new T("rs.recent"), Count = _recent.Count }]), FolderColumns, "rs.empty.title") { LabelKey = "rs.recent", Actions = Actions, RowMenu = FilteredMenu });
+            page.Add(Rows(new TableGroups<ConnectionRow>([new TableGroup<ConnectionRow>("recent", _recent) { Head = new T("rs.recent"), Count = _recent.Count }]), FolderColumns, "rs.recent", FilteredMenu));
 
         var shown = _list.Connections.Where(Matches).ToList();
         // a person who files connections in folders gets the list by folder (the machine stands in the second line); without any folder it is by machine as before
@@ -132,12 +161,12 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
             if (_query.Length == 0) page.Add(new El(Tag.Div, Quick).Class("form-actions"));
             return;
         }
-        if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), Columns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
+        if (groups.Count > 0) page.Add(Rows(new TableGroups<ConnectionRow>(groups), Columns, "rs.connections", DeleteMenu));
         if (own.Count > 0)
         {
             // "with an address of their own" says something only beside machines; without any the list is simply the list
             var alone = groups.Count == 0 && _list.Machines.Count == 0 && _list.Connections.All(r => r.MachineName is null);
-            var table = new Table<ConnectionRow>(own, Columns, "rs.empty.title") { LabelKey = alone ? "rs.connections" : "rs.own_address", Actions = Actions, RowMenu = DeleteMenu };
+            var table = Rows(own, Columns, alone ? "rs.connections" : "rs.own_address", DeleteMenu);
             if (alone) page.Add(table); else page.Add(new Card("rs.own_address", table));
         }
         page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
@@ -151,6 +180,13 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         if (link) page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Quiet) { IconName = Ic.Key }).Class("form-actions"));
     }
 
+    /// <summary>A table of connections, as a list or as tiles, as the switch says.</summary>
+    private Table<ConnectionRow> Rows(List<ConnectionRow> rows, Column<ConnectionRow>[] columns, string labelKey, TableMenu<ConnectionRow>? menu) =>
+        new(rows, _view == ViewTiles ? TileColumns : columns, "rs.empty.title") { LabelKey = labelKey, Actions = Actions, RowMenu = menu, Variant = _view == ViewTiles ? ListVariant.Tiles : null };
+
+    private Table<ConnectionRow> Rows(TableGroups<ConnectionRow> groups, Column<ConnectionRow>[] columns, string labelKey, TableMenu<ConnectionRow>? menu) =>
+        new(groups, _view == ViewTiles ? TileColumns : columns, "rs.empty.title") { LabelKey = labelKey, Actions = Actions, RowMenu = menu, Variant = _view == ViewTiles ? ListVariant.Tiles : null };
+
     /// <summary>The list by folder: one group per folder (A to Z), the connections without one last; the machines that have no connection yet stay below, each with its "New" link.</summary>
     private void DefineByFolder(PageBody page, List<ConnectionRow> shown)
     {
@@ -161,9 +197,9 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         if (loose.Count > 0) groups.Add(new TableGroup<ConnectionRow>("-", loose) { Head = new T("rs.no_folder"), Count = loose.Count });
         var free = _list.Machines.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).Where(m => _query.Length == 0 || m.Name.Contains(_query, StringComparison.CurrentCultureIgnoreCase)).ToList();
         if (groups.Count == 0 && free.Count == 0) { page.Add(new EmptyState(Ic.Search, "rs.none.title", "rs.none.text")); return; }
-        if (groups.Count > 0) page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>(groups), FolderColumns, "rs.empty.title") { LabelKey = "rs.connections", Actions = Actions, RowMenu = DeleteMenu });
+        if (groups.Count > 0) page.Add(Rows(new TableGroups<ConnectionRow>(groups), FolderColumns, "rs.connections", DeleteMenu));
         if (free.Count > 0)
-            page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>([.. free.Select(m => { var agent = m.Agent?.Online; return new TableGroup<ConnectionRow>(m.Name, []) { Count = 0, Actions = (ref Html h) => MachineHead(ref h, m.Id, agent) }; })]), FolderColumns, "rs.empty.title") { LabelKey = "rs.machines_free" });
+            page.Add(Rows(new TableGroups<ConnectionRow>([.. free.Select(m => { var agent = m.Agent?.Online; return new TableGroup<ConnectionRow>(m.Name, []) { Count = 0, Actions = (ref Html h) => MachineHead(ref h, m.Id, agent) }; })]), FolderColumns, "rs.machines_free", null));
         page.Add(new ActionBar(null, null, Quick, new LinkButton("/connections/new", "rs.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 

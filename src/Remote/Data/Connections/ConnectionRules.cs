@@ -18,13 +18,8 @@ public static partial class ConnectionRules
 
     public static string ColourOf(string? text) => text is not null && Colours.Contains(text, StringComparer.Ordinal) ? text : "";
 
-    /// <summary>A label: at most two visible characters, no control character; else empty.</summary>
-    public static string LabelOf(string? text)
-    {
-        var label = (text ?? "").Trim();
-        if (label.Length is 0 or > 8 || label.Any(char.IsControl)) return "";
-        return new System.Globalization.StringInfo(label).LengthInTextElements <= 2 ? label : "";
-    }
+    /// <summary>A label of a mark as it is kept (the base's rule: at most two visible characters); else empty.</summary>
+    public static string LabelOf(string? text) => Base.Ui.ServerMark.CleanLabel(text);
 
     public const string DefaultLayout = "de";
 
