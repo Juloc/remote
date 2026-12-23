@@ -109,6 +109,15 @@ public sealed class VaultShotHost
                 term = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Shell", "ssh", Address: alone || deskHost is null ? parts[0].Split(':')[0] : "", HostId: alone ? null : deskHost, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
             app.Services.GetRequiredService<VaultAddress>().Apply(new Dictionary<string, string> { [VaultSettingRules.Address] = JsonSerializer.Serialize(vaultOrigin) });
+            // REMOTE_DEV_COUNT=9: so many machines on the start (made-up names); 1: only the desktop, for a look at each form of the start
+            if (int.TryParse(Environment.GetEnvironmentVariable("REMOTE_DEV_COUNT"), out var count))
+            {
+                (string Name, string Kind, string Label, string Colour)[] more = [("cubi", "ssh", "", "2"), ("Proxmox", "ssh", "PVE", "5"), ("Home Assistant", "ssh", "", "4"), ("Notebook", "rdp", "NB", "3"), ("Backup", "ssh", "BAK", "6")];
+                var have = (await book.ListAsync(access, default)).Value.Connections;
+                if (count == 1) foreach (var r in have.Where(r => r.Connection.Id != desk)) await book.DeleteAsync(access, r.Connection.Id, default);
+                foreach (var (name, i) in more.Take(Math.Max(0, count - have.Count)).Select((x, i) => (x, i)))
+                    await book.SaveAsync(access, new ConnectionInput(null, 0, name.Name, name.Kind, Address: $"192.0.2.{60 + i}", User: "admin", Password: "made-up-secret-pw", Colour: name.Colour, Label: name.Label), default);
+            }
             await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, desk2, term }));
             while (!File.Exists(stopFile!)) await Task.Delay(300);
         }

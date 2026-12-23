@@ -43,4 +43,4 @@
   .st-big .st-name strong { font-size: 18px; }
   .st-go { height: 42px; padding: 0 15px; font-size: 14px; }
 }
-@media (min-width: 900px) { .shell.topbar .shell-main:has(> .st) { padding-right: var(--s6); } }
+@media (min-width: 900px) { .shell.topbar .shell-main:has(.st) { padding-right: var(--s6); } }

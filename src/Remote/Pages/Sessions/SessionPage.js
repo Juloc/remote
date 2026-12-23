@@ -235,7 +235,7 @@ function RemoteSession(rootEl) {
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, panel, name: spec.name, back: toConnections, sessions, rows, fitKeys, taskbar, ph: phoneThings() })
-    : buildComputerBars(frame, {
+    : buildComputerBars(frame, { toDesk: () => desk?.refresh(),
       ...common, panel, name: spec.name, id: spec.id, colour: rootEl.dataset.colour, label: rootEl.dataset.label, inDesk, rows, taskbar, leave, back: toConnections,
       go: (m) => { location.href = '/session/' + m.id; }, focus: () => frame.stage.focus(),
       editConnection: rootEl.dataset.quick === '1' ? null : () => { location.href = '/connections/' + spec.id; },

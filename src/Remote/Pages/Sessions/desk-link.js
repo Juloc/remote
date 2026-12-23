@@ -27,7 +27,8 @@ export function createDeskLink(o, win = window) {
   };
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
-    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind });
+    const rich = has('groups');
+    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind, rich, mark: rich ? deskGroup({ colour: o.colour, label: o.label, terminal: o.kind === 'ssh' }).mark : null, live: rich ? o.ui().barState?.() : null });
     const s = JSON.stringify(tools);
     if (s === barSig) return;
     barSig = s; d.bar(tools);
@@ -69,6 +70,8 @@ export function createDeskLink(o, win = window) {
     ended() { if (able) forget(); else session = ''; state = 'off'; if (able) { apply(); sendBar(); } },
     windows(st) { groups = st && st.available ? groupWindows(st.windows, st.apps, has('groups') && o.pins ? o.pins() : [], groups.map((g) => g.key)) : []; all = st && st.available && Array.isArray(st.apps) ? st.apps : []; apps = st && st.available ? launchable(groups, st.apps) : new Map(); if (able) { sendBar(); tell(); } },
     tabs(list, front) { tabs = { list, front }; if (able) tell(); },
+    /** The numbers, the keys or a transfer changed: asked every second by the bar, told only when something is different. */
+    refresh() { if (able && has('groups')) sendBar(); },
     relayout() { if (able) apply(); },
     full(on) { full = !!on; if (able) apply(); },
   };
