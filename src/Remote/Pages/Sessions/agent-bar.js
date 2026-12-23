@@ -5,7 +5,9 @@
 import { door } from './session-core.js';
 import { WindowBar } from './winbar.js';
 import { SysPoll } from './sysinfo.js';
-import { groupWindows, clickAction } from './remote-apps.js';
+import { groupWindows, clickAction, appChoices } from './remote-apps.js';
+import { addProgramSearch, SEARCH_FROM } from './program-button.js';
+import { t } from './i18n.js';
 
 /**
  * @param {object} o  { spec, phone: () => boolean (the layout now: it can change), connected: () => boolean, info, ui: () => the bands (renderWindows, showWindows, showList), onState?: (state) => void (after every answer of the window bar) }
@@ -24,6 +26,12 @@ export function createAgentBar(o) {
   const sys = new SysPoll({ call: agent, connected: o.connected, visible: () => !document.hidden, onData: (loads) => info.setLoad(loads) });
   const sysSync = (st) => { if (st.available) sys.start(); else sys.stop(); };
   const winCall = async (op, extra) => { await agent(op, extra); setTimeout(() => wb.poll(), 400); };
+  /** The programs for a list of the bars; the bar draws it right after this answers, so the search field of a long one is added a moment later. */
+  const loadApps = async () => {
+    const apps = await wb.loadApps(), choices = appChoices(apps);
+    if (choices.length > SEARCH_FROM) setTimeout(() => addProgramSearch(document, choices.map((c) => c.label), { search: t('rs.js.wb_search'), none: t('rs.js.wb_none') }, !o.phone()), 0);
+    return apps;
+  };
   const maxOf = () => (wb.state.mode === 'apps' ? { maximize: true } : {});
   function render(st) {
     if (!st.available) return o.ui().renderWindows([], st);
@@ -31,7 +39,7 @@ export function createAgentBar(o) {
     o.ui().renderWindows(groups, st);
   }
   const taskbar = {
-    loadApps: () => wb.loadApps(), launch: (app) => winCall('launch', { app }), setMode: (mode) => winCall('mode', { mode }),
+    loadApps, launch: (app) => winCall('launch', { app }), setMode: (mode) => winCall('mode', { mode }),
     activate: (w) => winCall('activate', { id: String(w.id), ...maxOf() }), close: (w) => winCall('close', { id: String(w.id) }), minimise: (w) => winCall('minimize', { id: String(w.id) }),
     /** A tap on an icon does what a click in the old dock did: start, bring to the front, minimize, or list the windows. */
     click(g, anchor) {

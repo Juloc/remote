@@ -88,10 +88,10 @@ test('groupWindows: a program name that is not text (agent data) becomes text, s
   assert.equal(g.every((e) => (e.windows[0].title || e.name).slice(0, 60).length >= 0), true);
 });
 
-test('appChoices: sorted by name, at most 80, labels cut to 60, entries without a text name dropped', () => {
+test('appChoices: sorted by name, all of them, labels cut to 60, entries without a text name dropped', () => {
   const many = Array.from({ length: 90 }, (_, i) => ({ id: 'a' + i, name: 'App ' + String(i).padStart(2, '0') }));
   const c = appChoices([{ id: 'z', name: 'Zed' }, { id: 'b', name: 'B'.repeat(70) }, null, { id: 'n', name: 5 }, ...many]);
-  assert.equal(c.length, 80);
+  assert.equal(c.length, 92);
   assert.equal(c[0].label, 'App 00');
   assert.deepEqual(appChoices([{ id: 'z', name: 'Zed' }, { id: 'b', name: 'B'.repeat(70) }]), [{ id: 'b', label: 'B'.repeat(60) }, { id: 'z', label: 'Zed' }]);
   assert.deepEqual(appChoices(undefined), []);

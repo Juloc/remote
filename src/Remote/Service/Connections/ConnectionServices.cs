@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Remote.Integrations.JulOs;
 
@@ -24,6 +25,18 @@ public sealed class ListConnections(IJulOsLink link, ConnectionBook book) : Serv
         var access = await link.OpenAsync(c.UserId, c.Ct);
         return access.Ok ? await book.ListAsync(access.Value, c.Ct) : access.Error!;
     }
+}
+
+/// <summary>Connection ids, the latest opened first.</summary>
+public sealed record RecentList(IReadOnlyList<Guid> Ids);
+
+/// <summary>The ids of the connections the person opened, the latest first (<see cref="LastUsed"/>). Apart from <see cref="ListConnections"/>, so only the page that shows them reads them.</summary>
+[NoTool("it tells what the person connects to (TOOL-04)")]
+public sealed class RecentConnections(DataSources data) : Service<None, RecentList>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override async ValueTask<Result<RecentList>> Run(Call<None> c) => new RecentList(await LastUsed.ListAsync(data, c.UserId, c.Ct));
 }
 
 /// <summary>One connection for its page and its form, with its version (the form posts it back). No secret: <c>HasPassword</c> and <c>HasKey</c> only say that one is stored.</summary>
