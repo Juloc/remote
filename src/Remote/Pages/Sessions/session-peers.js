@@ -5,6 +5,7 @@
  * Pure part (peerEntry) tested in tests/frontend/session/session-peers.test.mjs.
  * ===================================================================== */
 import { isSessionHref } from './desk-open.js';
+import { tabHost } from './tab-host.js';
 
 const KEY_RE = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -60,6 +61,6 @@ export function sessionList({ name, inDesk }, win = window, peers = createPeers(
   return {
     list: () => peers.list(), ask: () => peers.ask(),
     put: (to, message) => peers.put(to, message), onPut: (fn) => peers.onPut(fn),
-    open(s) { if (inDesk) win.baseDesk.open(s.href, s.name); else win.location.href = s.href; },
+    open(s) { const host = tabHost(win); if (host) host.open(s.href); else if (inDesk) win.baseDesk.open(s.href, s.name); else win.location.href = s.href; },
   };
 }
