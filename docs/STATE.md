@@ -4,7 +4,7 @@
 
 **Goes on since 22 Dec, late (the owner: "weiter machen").** Everything is on the branch `claude/happy-haslett-bedf9e` (pushed, not in dev, not released). GitHub is green for 77e5eec (the red `VaultAddressTests` of the run before did not come back: a slow runner).
 1. **A fix the released 0.3.0 needs, now looked at (375 px, stand-in Mac):** the line cut by hand, the same session was back after 0.6 s without a sign-in; the target ended the session, Remote said so and did not sign in by itself. The zoom buttons enlarge the picture of a machine that keeps its size (375, 469, 732 px wide). NOT tried: a real phone that changes the app or the network.
-2. **The VNC client against real TigerVNC servers (`dev/vnc/test.sh`, 23 Dec):** 12 of 15 passed, 2 skipped (no anonymous TLS server, no software H.264 there), 1 failed on an outdated expectation of the test (put right). The hang of before was the test itself; the run now has a time limit and names a test that hangs.
+2. **The VNC client against real TigerVNC servers (`dev/vnc/test.sh`, 23 Dec):** 13 of 15 pass, 2 are skipped there (no anonymous TLS server, no software H.264). The hang of before was the test itself; the run now has a time limit and names a test that hangs.
 3. **Drafts with the owner:** `plan-remote-ansicht` (in JulOS and alone; one taskbar icon per server is chosen), `plan-remote-bedienung` (clipboard, files, vault, thinking along), `plan-remote-monitore` (no answer yet). What he wants: `docs/PLAN-WISHES-2026-12-22.md`.
 To look at a picture session on a PC without `libopenh264.so.7`, take that file from Remote's image and set `LD_LIBRARY_PATH`; a hidden browser pane slows the page down until the line drops, so measure only in a visible one.
 
