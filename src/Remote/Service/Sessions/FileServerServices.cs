@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Remote.Connections;
+using Remote.Integrations;
 using Remote.Integrations.JulOs;
 using Remote.Integrations.Ssh;
 
