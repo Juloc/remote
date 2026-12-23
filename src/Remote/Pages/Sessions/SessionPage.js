@@ -48,7 +48,7 @@ import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer, planSend } from './clip-send.js';
 import { dropZone } from './file-drag.js';
 import { coverPage } from './cover.js';
-import { followLayout, hasKeys } from './layout-follow.js';
+import { followLayout, hasKeys, inPhoneShell } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
@@ -527,7 +527,7 @@ function RemoteSession(rootEl) {
   pcField.addEventListener('compositionend', takeTyped);
   const inPicture = (e) => e.target === pcField || e.target === frame.stage;
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone || hasKeys(),
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => (!phone || hasKeys()) && !inPhoneShell(),
     mine: (target) => inPicture({ target }), live: () => !!client && client.connected && !inBack,
     closes: () => !!(ui.pop && ui.pop.isOpen()) || (frame.sheetList || []).some((s) => s.isOpen()),
     first: (e) => tabKey(e, host), sync: (e) => keys.sync(e),

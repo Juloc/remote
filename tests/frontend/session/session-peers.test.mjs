@@ -42,10 +42,12 @@ test('the bar tools in the order of the reference; no windows tool without an ag
 });
 
 test('another session: its window in the desk, this page goes there outside the desk', () => {
-  const asked = [], win = { location: { pathname: '/session/x', search: '', href: '' }, baseDesk: { open: (...a) => asked.push(a) } }, peers = { list: () => [], ask: async () => {} };
+  const asked = [], win = { location: { pathname: '/session/x', search: '', href: '' }, baseDesk: { open: (...a) => { asked.push(a); return !win.phone; } } }, peers = { list: () => [], ask: async () => {} };
   const other = { name: 'Notebook', href: `/session/${id}` };
   sessionList({ name: 'A', inDesk: true }, win, peers).open(other);
   assert.deepEqual(asked, [[`/session/${id}`, 'Notebook']]); assert.equal(win.location.href, '');
   sessionList({ name: 'A', inDesk: false }, win, peers).open(other);
   assert.equal(win.location.href, `/session/${id}`); assert.equal(asked.length, 1);
+  win.phone = true; win.location.href = '';          // the desk on a phone opens no second window: this page goes there
+  sessionList({ name: 'A', inDesk: true }, win, peers).open(other); assert.equal(win.location.href, `/session/${id}`);
 });

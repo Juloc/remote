@@ -61,6 +61,6 @@ export function sessionList({ name, inDesk }, win = window, peers = createPeers(
   return {
     list: () => peers.list(), ask: () => peers.ask(),
     put: (to, message) => peers.put(to, message), onPut: (fn) => peers.onPut(fn),
-    open(s) { const host = tabHost(win); if (host) host.open(s.href); else if (inDesk) win.baseDesk.open(s.href, s.name); else win.location.href = s.href; },
+    open(s) { const host = tabHost(win); if (host) host.open(s.href); else if (!(inDesk && win.baseDesk.open(s.href, s.name))) win.location.href = s.href; },          // on a phone the desk opens no second window and answers false
   };
 }

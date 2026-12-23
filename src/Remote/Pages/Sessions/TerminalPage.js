@@ -27,7 +27,7 @@ import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { createDeskLink } from './desk-link.js';
-import { followLayout, hasKeys } from './layout-follow.js';
+import { followLayout, hasKeys, inPhoneShell } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
@@ -81,7 +81,7 @@ function TerminalSession(rootEl) {
   const deskPage = readDeskPage();
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: inDeskWindow(deskPage) ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone || hasKeys(),
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => (!phone || hasKeys()) && !inPhoneShell(),
     mine: (target) => !!target && !!target.classList && target.classList.contains('xterm-helper-textarea'), live: () => !!view && view.connected && !inBack,
     first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()),
     down: (e) => { if (browserKey(e)) e.preventDefault(); }, up: () => {},

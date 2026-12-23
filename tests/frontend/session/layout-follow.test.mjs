@@ -1,7 +1,7 @@
 // The layout switch of the session pages (no browser): node --test tests/frontend. A fake media query list that can change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followLayout, hasKeys } from '../../../src/Remote/Pages/Sessions/layout-follow.js';
+import { followLayout, hasKeys, inPhoneShell } from '../../../src/Remote/Pages/Sessions/layout-follow.js';
 import { MEDIA_QUERY } from '../../../src/Remote/Pages/Vault/vault-phone-logic.js';
 
 function fakeQuery(matches) {
@@ -53,4 +53,5 @@ test('an old browser with addListener is followed too', () => {
 test('a narrow window of a computer has the bands of a phone and still takes the keys; a phone does not take the focus by itself', () => {
   const win = (coarse) => ({ matchMedia: (q) => ({ matches: q === '(pointer: coarse)' && coarse }) });
   assert.equal(hasKeys(win(false)), true); assert.equal(hasKeys(win(true)), false); assert.equal(hasKeys({}), true);
+  assert.equal(inPhoneShell({ name: 'b-phone-shell' }), true); assert.equal(inPhoneShell({ name: '' }), false);
 });
