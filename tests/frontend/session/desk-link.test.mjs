@@ -92,16 +92,16 @@ test('the front window is told only while this frame has the focus, and only whe
   assert.equal(desk.log.filter((x) => x[0] === 'session').length, 4, 'the session at connect (no windows yet), then only changed lists');
 });
 
-test('the bar: tools for the title bar, the count follows the machine, a tool press opens the menu under it', async () => {
+test('the bar: tools for the title bar, the entries of the bar of the page, a tool press opens the menu under it', async () => {
   const desk = fakeDesk();
   const u = ui(), win = desk.frame();
   const link = createDeskLink({ conn: 'c', name: 'n', t: (k) => k, kind: 'rdp', ui: () => u, act: () => {} }, win);
   await tick();
   link.connected(); link.windows(st([1, 2, 3], 1));
-  assert.equal(desk.log.filter((x) => x[0] === 'bar').at(-1)[1], 'session,windows3,keys,view,clip,sound,more');
-  win.baseDesk.tool({ id: 'view', x: 512 });
-  win.baseDesk.tool({ id: 'view', x: 'no' });
-  assert.deepEqual(u.opened, [['view', 512]]);
+  assert.equal(desk.log.filter((x) => x[0] === 'bar').at(-1)[1], 'session,net,keys,screen,sound,files,clip');
+  win.baseDesk.tool({ id: 'screen', x: 512 });
+  win.baseDesk.tool({ id: 'screen', x: 'no' });
+  assert.deepEqual(u.opened, [['screen', 512]]);
   win.baseDesk.blur();
   assert.equal(u.closed, 1, 'another window in front: the menu closes');
 });

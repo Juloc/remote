@@ -9,6 +9,7 @@
  * ===================================================================== */
 
 import { iconSrc } from './remote-apps.js';
+import { menusOf } from './session-actions.js';
 
 /** The shape of every id the desk takes (session, window, program). */
 export const ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -121,21 +122,15 @@ export function acceptAsk(ask, current) {
 }
 
 /**
- * The tools of the bar as the desk draws them in the title bar (base.desk.bar): plain data, fixed icon names, text only. The order is the owner's reference: the session pill (dot, name, arrow),
- * then "Fenster N" (only with an agent), "Tasten", "Ansicht", the clipboard, the files (a terminal), the vault (when there is one), the sound (only RDP) and more.
- * @param a { t, name, state: 'ok'|'warn'|'off', windows: number|null (null: no agent), sound: boolean, files?: boolean, vault?: boolean }
+ * The tools of the bar as the desk draws them in the title bar (base.desk.bar): plain data, fixed icon names, text only. The same entries as the bar of the page, in its order (session-actions.js): the machine's name with the list
+ * to switch, then Connection, Keys, Screen (a terminal: Terminal), Sound (only RDP), Files and Clipboard. A press opens the page's own menu under the tool.
+ * @param a { t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off' }
  */
 export function barTools(a) {
   const t = a.t;
+  const icon = { net: 'wifi', keys: 'keyboard', screen: 'monitor', term: 'terminal', sound: 'volume', files: 'folder', clip: 'clipboard' };
   return [
-    { id: 'session', pill: true, dot: ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off', text: cut(a.name || ''), label: cut(t('rs.js.sessions') + ': ' + (a.name || '')), chevron: true },
-    ...(Number.isInteger(a.windows) ? [{ id: 'windows', icon: 'grid', text: t('rs.js.m_windows'), count: Math.max(0, Math.min(999, a.windows)), label: t('rs.js.m_windows') }] : []),
-    { id: 'keys', icon: 'keyboard', text: t('rs.js.keys'), label: t('rs.js.keys') },
-    { id: 'view', icon: 'monitor', text: t('rs.js.view'), label: t('rs.js.view'), chevron: true },
-    { id: 'clip', icon: 'clipboard', label: t('rs.js.clipboard') },
-    ...(a.files ? [{ id: 'files', icon: 'folder', label: t('rs.js.files') }] : []),
-    ...(a.vault ? [{ id: 'vault', icon: 'key', label: t('rs.js.vault') }] : []),
-    ...(a.sound ? [{ id: 'sound', icon: 'volume', label: t('rs.js.sound') }] : []),
-    { id: 'more', icon: 'more', label: t('rs.js.more') },
+    { id: 'session', pill: true, dot: ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off', text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
+    ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, icon: icon[m.id], text: t(m.text), label: t(m.text) })),
   ];
 }

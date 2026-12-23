@@ -128,9 +128,20 @@ export function buildClipSheet(a) {
     nodes.push(el('h3', 'clip-head', t('rs.js.clip_history')));
     if (entries.length) { const ul = el('ul', 'clip-list'); ul.append(...entries.map(historyRow)); nodes.push(ul); }
     else nodes.push(el('p', 'clip-hint', t('rs.js.clip_history_empty')));
-    nodes.push(el('p', 'clip-hint', t('rs.js.clip_hint')));
+    nodes.push(el('p', 'clip-hint clip-note', t('rs.js.clip_hint')));
     if (entries.length) nodes.push(btn('x', t('rs.js.clip_clear'), 'ghost sm clip-clear', () => { menu = ''; a.history.clear(); }));
     list.replaceChildren(...nodes);
+  }
+
+  /** A photo that went to the machine is pasted there at once (kept on this device). */
+  function autoSwitch() {
+    const x = a.tools;
+    if (!x.autoPaste) return [];
+    const sw = el('button', 'btn togl'); sw.type = 'button';
+    const label = () => { const on = x.autoPaste.on(); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); sw.replaceChildren(icon(on ? 'check' : 'x'), document.createTextNode(t('rs.js.photo_autopaste') + ': ' + t(on ? 'rs.js.set_on' : 'rs.js.set_off'))); };
+    sw.addEventListener('click', () => { x.autoPaste.set(!x.autoPaste.on()); label(); });
+    label();
+    return [sw];
   }
 
   function folded() {
@@ -157,19 +168,13 @@ export function buildClipSheet(a) {
     tool('folder', 'rs.js.l_folder_send', x.pickFolder);
     box.append(send);
     if (x.selection) box.append(btn('copy', t('rs.js.clip_copy_selection'), 'togl', () => { const text = x.selection(); if (text) a.copyText(text); else a.say(t('rs.js.clip_selected_none')); }));
-    if (x.autoPaste) {                                                       // a photo that went to the machine is pasted there at once (kept on this device)
-      const sw = el('button', 'btn togl'); sw.type = 'button';
-      const label = () => { const on = x.autoPaste.on(); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); sw.replaceChildren(icon(on ? 'check' : 'x'), document.createTextNode(t('rs.js.photo_autopaste') + ': ' + t(on ? 'rs.js.set_on' : 'rs.js.set_off'))); };
-      sw.addEventListener('click', () => { x.autoPaste.set(!x.autoPaste.on()); label(); });
-      label(); box.append(sw);
-    }
     return box;
   }
 
   return {
     build() {
       list = el('div');
-      a.sheet.setBody(list, folded());
+      a.sheet.setBody(list, ...autoSwitch(), folded(), el('p', 'clip-secret', t('rs.js.sm.no_passwords')));
       paint();
     },
     refresh: paint,

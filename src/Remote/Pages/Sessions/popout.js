@@ -21,7 +21,7 @@ export function popFeatures(scr = { availWidth: 1280, availHeight: 800 }) {
  * @param {{ win: { closed: boolean }, onClosed: () => void, every?: number, timers?: { set: Function, clear: Function } }} o
  * @returns {() => void} stop watching
  */
-export function watchWindow({ win, onClosed, every = 700, timers = { set: setInterval, clear: clearInterval } }) {
+export function watchWindow({ win, onClosed, every = 700, timers = { set: (f, ms) => setInterval(f, ms), clear: (id) => clearInterval(id) } }) {
   const id = timers.set(() => { if (win.closed) { timers.clear(id); onClosed(); } }, every);
   return () => timers.clear(id);
 }

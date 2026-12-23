@@ -18,11 +18,13 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     private IReadOnlyList<string> _folders = [];
     private Connection? _prefill;
     private Error? _problem;
+    private bool _start;             // opened by "+" of the start page: the short dialog (name, address, kind; the rest behind "More")
 
     public override async ValueTask Load(PageContext c)
     {
         _kind = ConnectionForm.KindOf(c.Query("kind"), FormData.Empty);
         _host = c.QueryGuid("host");
+        _start = c.Query("start") == "1";
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }
         // a machine that has a connection already may get another: the list of machines of the answer holds only those without one, so the choice is made of both
@@ -51,6 +53,15 @@ public sealed class ConnectionNewPage(ListConnections read, SaveConnection save)
     {
         page.Title("rs.new").Back("/connections").Layout("narrow stack");
         if (_problem is { } problem) { page.Add(new Notice("warn", new T("err." + problem.Code))); page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Primary) { IconName = Ic.Key }).Class("form-actions")); return; }
+        if (_start)
+        {
+            page.AddDialog(new DialogCard("rs.add_machine_title", "/connections",
+                [ConnectionForm.Build(Action() + (_host is null ? "?" : "&") + "start=1", _kind, null, 0, _machines, _host, Form, _folders, _prefill, brief: true)],
+                [],
+                [new LinkButton("/connections/quick", "rs.quick_only", ButtonKind.Neutral) { IconName = "play" }, new Button("rs.add_it", ButtonKind.Primary) { IconName = Ic.Plus, FormId = "conn-new" }],
+                'm'));
+            return;
+        }
         page.Add(ConnectionForm.Build(Action(), _kind, null, 0, _machines, _host, Form, _folders, _prefill));
     }
 

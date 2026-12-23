@@ -147,6 +147,6 @@ export function createKeyGrab(o) {
 /** Is this page in a tab of the browser? The window of an installed app and full screen are none (the tab strip is what keeps Ctrl+W). */
 export const inTab = (win = window) => !win.document.fullscreenElement && win.matchMedia('(display-mode: browser)').matches;
 
-/** The two switches of the Keys menu (pc-menus.js draws them). */
+/** The two switches of the Keys menu (the Keys menu shows them, bar-handlers.js). */
 export const outRows = (grab, t) => [['combo', 'rs.js.out_combo'], ['right', 'rs.js.out_right']]
   .map(([name, key]) => ({ id: name, kind: 'switch', label: t(key), on: () => grab.outs()[name], toggle: () => grab.setOut(name, !grab.outs()[name]) }));

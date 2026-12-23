@@ -45,3 +45,6 @@
 /connections/new?kind=vnc
 /settings
 /settings/remote
+/settings/pictures
+/connections?view=list
+/connections/new?start=1

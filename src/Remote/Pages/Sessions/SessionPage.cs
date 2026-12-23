@@ -85,7 +85,7 @@ internal static class SessionFrame
         var typed = c.AskEachTime || (!c.HasSecret && c.Kind != ConnectionKinds.Vnc);
         var frame = new El(Tag.Div, new WorkspaceStart(workspace, links: row.Quick ? [new WorkspaceLink("/connections", new T("rs.back_list"))] : [new WorkspaceLink("/connections", new T("rs.back_list")), new WorkspaceLink($"/connections/{c.Id}", new T("rs.edit"))]))
             .Class("rs-session")
-            .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("person"), person.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
+            .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("quick"), row.Quick ? "1" : "0").Set(Attr.Data("person"), person.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("colour"), ConnectionMark.ColourOf(c).ToString(System.Globalization.CultureInfo.InvariantCulture)).Set(Attr.Data("label"), ConnectionMark.LabelOf(c))
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("settings"), settings ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
             .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("layout"), KeyboardLayouts.ClientKey(c.Layout)).Set(Attr.Data("us"), c.Layout == "en-us" ? "1" : "0").Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)

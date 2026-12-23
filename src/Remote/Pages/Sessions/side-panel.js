@@ -7,13 +7,14 @@ import { el } from './session-core.js';
 import { icon } from './sicons.js';
 import { t } from './i18n.js';
 import { keepFromStage } from './session-frame.js';
+import { place as placeUnder } from './pc-pop.js';
 
 export const PANEL_KEY = 'rs.panel';
 export const NARROW_PX = 900;
 const PULL_PX = 48;
 
-/** Where the panel stands: 'sheet' (a phone), 'over' the picture (a narrow page) or 'beside' it. */
-export const panelPlace = ({ phone, width }) => (phone ? 'sheet' : width < NARROW_PX ? 'over' : 'beside');
+/** Where the panel stands: 'sheet' (a phone) or 'menu' (a computer: it opens under its word of the bar, like a menu). */
+export const panelPlace = ({ phone }) => (phone ? 'sheet' : 'menu');
 
 /**
  * Which panel is open. hooks of a panel: onOpen({restore}), onClose(), canClose() (false: it stays, e.g. a form with changes).
@@ -87,7 +88,7 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   root.append(scrim);
   keepFromStage(node);          // over the picture (a narrow page) a tap in the panel is for the panel
 
-  const slots = new Map(), actions = new Map(), titles = new Map(), buttons = new Map(), badges = new Map();
+  const slots = new Map(), actions = new Map(), titles = new Map(), buttons = new Map(), badges = new Map(), anchors = new Map(), anchorNodes = new Map();
   const state = createPanelState({ storage, phone, paint });
   const hasFocus = () => node.contains(document.activeElement);
   /** The keyboard goes back to the machine; on a phone that would open the soft keyboard, so there it only leaves the panel. */
@@ -100,6 +101,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   }
 
   function paintButtons() {
+    // the word of the bar whose menu is this panel says whether it is open (the vault opens under "Connection", which keeps its own state)
+    for (const [id, b] of anchorNodes) if (id !== 'vault') b.setAttribute('aria-expanded', String(state.current() === id));
     for (const [id, b] of buttons) {
       const on = state.current() === id;
       b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-expanded', String(on));
@@ -114,7 +117,9 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
     node.hidden = !id;
     scrim.hidden = !id || place !== 'sheet';
     node.classList.toggle('sp-sheet', place === 'sheet');
-    node.classList.toggle('sp-over', place === 'over');
+    node.classList.toggle('sp-menu', place === 'menu');
+    const home = place === 'menu' ? root : frame.main;          // as a menu it lies over the whole session, not inside the picture's box
+    if (node.parentElement !== home) home.append(node);
     node.classList.toggle('sp-wide', state.wide());
     for (const [key, slot] of slots) slot.hidden = key !== id;
     for (const [key, box] of actions) box.hidden = key !== id;
@@ -122,6 +127,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
     if (id && place === 'sheet') for (const s of frame.sheetList || []) s.close();
     fitKeyboard();
     paintButtons();
+    if (id && place === 'menu') { const box = anchors.get(id); if (box) placeUnder(node, box()); else { node.style.left = ''; node.style.top = ''; node.style.maxHeight = ''; } }
+    else { node.style.left = ''; node.style.top = ''; if (place !== 'sheet') node.style.maxHeight = ''; }
   }
   /** A sheet of the phone stands on the soft keyboard when that covers more than the key band does. */
   function fitKeyboard() {
@@ -144,6 +151,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   // Escape belongs to the machine unless the focus is in the panel
   node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); } });
   addEventListener('resize', paint);
+  // a menu closes by a press outside it (the words of the bar keep it: they toggle it themselves) and by Escape
+  document.addEventListener('pointerdown', (e) => { if (state.current() && !phone() && !node.contains(e.target) && !e.target.closest?.('dialog, .xst, .rs-top') && ![...anchorNodes.values()].some((b) => b.contains(e.target))) close(); }, { capture: true });
   globalThis.visualViewport?.addEventListener('resize', fitKeyboard);
   globalThis.visualViewport?.addEventListener('scroll', fitKeyboard);
 
@@ -160,6 +169,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
       button.addEventListener('click', () => this.toggle(id));
       paintButtons();
     },
+    /** Where the panel of a computer stands: box() gives the place of its word, button is the word. */
+    anchor(id, box, button) { anchors.set(id, box); if (button) anchorNodes.set(id, button); },
     /** The layout changed (a phone's or a computer's): what is open stays open. */
     layout: paint,
     /** A panel and the handle its content uses (the same shape as a sheet of session-frame.js). */

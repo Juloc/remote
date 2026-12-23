@@ -14,4 +14,7 @@ internal static class ConnectionMark
     public static string LabelOf(Connection c) => ServerMark.LabelOf(c.Name, c.Label);
 
     public static void Write(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), c.Label, small: true);
+
+    /// <summary>The full-size mark (the start page: its sheet gives the size).</summary>
+    public static void WriteLarge(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), c.Label);
 }

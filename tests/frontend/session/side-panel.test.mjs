@@ -71,15 +71,15 @@ test('wide is for the open panel and ends when it closes or changes', () => {
   assert.equal(s.wide(), false);
 });
 
-test('beside the picture from 900 px, over it on a narrow page, a sheet on a phone', () => {
-  assert.equal(panelPlace({ phone: false, width: 900 }), 'beside');
-  assert.equal(panelPlace({ phone: false, width: 899 }), 'over');
+test('a menu under its word on a computer, a sheet on a phone', () => {
+  assert.equal(panelPlace({ phone: false, width: 900 }), 'menu');
+  assert.equal(panelPlace({ phone: false, width: 500 }), 'menu');
   assert.equal(panelPlace({ phone: true, width: 1400 }), 'sheet');
 });
 
 /* ---------- the desk's tools: a press of the desk's title bar is a press of the bar's button ---------- */
 class Fake extends EventTarget {
-  constructor(tag) { super(); this.tagName = String(tag).toUpperCase(); this.children = []; this.attrs = {}; this.style = {}; this.dataset = {}; this.className = ''; this.hidden = false; this.textContent = ''; }
+  constructor(tag) { super(); this.tagName = String(tag).toUpperCase(); this.children = []; this.attrs = {}; this.style = { setProperty() {} }; this.dataset = {}; this.className = ''; this.hidden = false; this.textContent = ''; }
   get classList() {
     const list = () => this.className.split(/\s+/).filter(Boolean), set = (a) => { this.className = a.join(' '); };
     return { add: (...c) => set([...new Set([...list(), ...c])]), remove: (...c) => set(list().filter((x) => !c.includes(x))), replace: (a, b) => set(list().map((x) => (x === a ? b : x))), contains: (c) => list().includes(c), toggle: (c, on) => set(on ? [...new Set([...list(), c])] : list().filter((x) => x !== c)) };
@@ -95,35 +95,40 @@ class Fake extends EventTarget {
   closest() { return null; }
   focus() {}
   click() { this.dispatchEvent(new Event('click')); }
+  getBoundingClientRect() { return { left: 0, top: 0, bottom: 0, right: 0 }; }
+  get firstElementChild() { return this.children[0]; }
+  get parentElement() { return this.parentNode; }
+  replaceWith() {}
 }
 
-test('the desk may press clip, files and vault; the panel they open shows as pressed', async () => {
+test('the desk may press the words of the bar; the clipboard and, in a terminal, the files open their panel', async () => {
   const doc = new Fake('document');
-  Object.assign(doc, { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), createTextNode: (text) => ({ text }), getElementById: () => null, documentElement: new Fake('html'), body: new Fake('body'), activeElement: null });
+  Object.assign(doc, { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), createTextNode: (text) => ({ text }), getElementById: () => null, documentElement: new Fake('html'), body: new Fake('body'), activeElement: null, importNode: () => new Fake('svg') });
   doc.querySelector = () => null;
   globalThis.document = doc; globalThis.addEventListener ??= () => {}; globalThis.innerWidth = 1400;
+  globalThis.localStorage = store();
+  globalThis.DOMParser = class { parseFromString() { return { documentElement: new Fake('svg') }; } };
   const { createSidePanel } = await import('../../../src/Remote/Pages/Sessions/side-panel.js');
-  const { buildComputerBars } = await import('../../../src/Remote/Pages/Sessions/pc-bars.js');
-  const root = new Fake('div'), main = new Fake('div');
-  const frame = { main, top: new Fake('header'), bot: new Fake('footer'), msg: { node: new Fake('div') }, bandSignal: new AbortController().signal, syncBand() {}, sheetList: [] };
-  root.append(main);
-  const panel = createSidePanel({ root, frame, phone: () => false, onLeave: () => {}, storage: store() });
-  for (const id of ['clip', 'files', 'vault']) panel.add(id, { title: id });
-  const rows = { combos: () => [], sticky: { any: () => false, get: () => 'off' }, rows: [], o: {} };
-  const ui = buildComputerBars(frame, { t: (k) => k, kind: 'ssh', machine: false, name: 'A', info: { dot: new Fake('i'), node: new Fake('div'), bars: new Fake('div') }, vault: () => {}, rows, panel, view: {}, sound: { rows: () => [] } });
-  for (const id of ['clip', 'files', 'vault']) {
-    assert.equal(ui.openTool(id, 100), true, id);
-    assert.equal(panel.current(), id);
-    assert.equal(ui.tools[id].btn.getAttribute('aria-pressed'), 'true');
-  }
-  assert.equal(ui.tools.clip.btn.getAttribute('aria-pressed'), 'false');
-  ui.openTool('vault', 100);
-  assert.equal(panel.current(), null);
-  // a picture has no file list and, without a vault, no vault button
-  const plain = buildComputerBars({ ...frame, top: new Fake('header') }, { t: (k) => k, kind: 'rdp', machine: false, name: 'A', info: { dot: new Fake('i'), node: new Fake('div'), bars: new Fake('div') }, vault: null, rows, panel, view: { zoom: {} }, sound: { rows: () => [] } });
-  assert.equal(plain.openTool('files', 1), false);
-  assert.equal(plain.openTool('vault', 1), false);
-  assert.equal(plain.openTool('clip', 1), true);
+  const { buildComputerBars } = await import('../../../src/Remote/Pages/Sessions/pc-bar.js');
+  const bars = new AbortController();
+  const build = (kind, root) => {
+    const main = new Fake('div'), top = new Fake('header'), bot = new Fake('footer');
+    root.append(top, main, bot);
+    Object.assign(root, { getBoundingClientRect: () => ({ top: 0, left: 0 }) });
+    top.parentNode = root;
+    const frame = { main, top, bot, msg: { node: new Fake('div') }, bandSignal: bars.signal, syncBand() {}, sheetList: [] };
+    const panel = createSidePanel({ root, frame, phone: () => false, onLeave: () => {}, storage: store() });
+    for (const id of ['clip', 'files']) panel.add(id, { title: id });
+    const rows = { combos: () => [], sticky: { any: () => false, get: () => 'off' }, rows: [], o: {} };
+    const ui = buildComputerBars(frame, { t: (k) => k, kind, machine: false, name: 'A', info: { sample: () => ({ ms: 4, fps: 0, kbps: 0, level: 'ok' }) }, rows, panel, sound: {}, taskbar: {}, transfer: () => [] });
+    return { ui, panel };
+  };
+  const shell = build('ssh', new Fake('div'));
+  for (const id of ['clip', 'files']) { assert.equal(shell.ui.openTool(id, 100), true, id); assert.equal(shell.panel.current(), id); }
+  shell.ui.openTool('files', 100);
+  assert.equal(shell.panel.current(), null);
+  assert.equal(shell.ui.openTool('sound', 1), false, 'a terminal has no sound');
+  bars.abort();
 });
 
 test('a panel may put its own buttons into the head; they show with that panel only', async () => {

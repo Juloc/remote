@@ -17,12 +17,14 @@ export function createInfo({ phone = false } = {}) {
     const b = el('div', 'ld ok'); b.setAttribute('role', 'meter'); b.setAttribute('aria-label', label); b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', '100');
     const fill = el('i'), num = el('b'); b.append(fill, num); wrap.append(b); bars[id] = { b, fill, num, label };
   }
-  let at = 0;
+  let at = 0, now = { ms: null, fps: 0, kbps: 0, level: 'bad' };
   return {
     node, bars: wrap, dot,
     /** The other layout (a width change): a phone shows the word in front of the text; a computer's bar takes the word into its connection button when it is built. */
     setPhone(on) { node.classList.toggle('phinfo-conn', !!on); if (on) node.prepend(dot); else dot.remove(); },
-    setConn(level, line) { dot.hidden = level === 'ok'; const word = level === 'bad' ? t('rs.js.line_lost') : level === 'warn' ? t('rs.js.line_slow') : ''; if (dot.textContent !== word) dot.textContent = word; if (text.textContent !== line) text.textContent = line; },
+    /** The values behind the text, for the numbers of the PC bar: { ms, fps, kbps, level }. */
+    sample: () => now,
+    setConn(level, line, values) { now = { ms: null, fps: 0, kbps: 0, ...values, level }; dot.hidden = level === 'ok'; const word = level === 'bad' ? t('rs.js.line_lost') : level === 'warn' ? t('rs.js.line_slow') : ''; if (dot.textContent !== word) dot.textContent = word; if (text.textContent !== line) text.textContent = line; },
     /** loads = { cpu, ram, disk } (null: no agent / nothing yet). */
     setLoad(loads, now = Date.now()) {
       wrap.hidden = !loads;

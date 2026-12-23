@@ -13,7 +13,7 @@ export function createSender(o) {
   // goes: what is about to go to the machine's clipboard ({ files } or { picture }); lost: it did not arrive (clip-order.js)
   let abort = null;
   // the progress is shown in the message line of the top band (nothing lies over the picture): o.progress(text, cancel) while it lasts, o.progress(null) when it is over
-  const show = (text) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } });
+  const show = (text, share = null) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } }, share);
   const hide = () => { o.progress(null); abort = null; };
 
   /** quiet: the picture comes from the history itself and is not told again; pasteAfter: the person pressed Ctrl+V, so the machine pastes once it has them. */
@@ -36,7 +36,7 @@ export function createSender(o) {
       for (let i = 0; i < plan.list.length; i++) {
         const it = plan.list[i], size = it.file ? it.file.size : 0, tag = many ? ` (${i + 1}/${plan.list.length})` : '';
         show(`${it.path}${tag}`);
-        const r = await client.sendTransfer(it.kind, it.file, it.path, i, plan.list.length, (done) => show(`${it.path}${tag} · ${progressText(before + done, plan.total)}`), ctl.signal);
+        const r = await client.sendTransfer(it.kind, it.file, it.path, i, plan.list.length, (done) => show(`${it.path}${tag} · ${progressText(before + done, plan.total)}`, plan.total ? (before + done) / plan.total : null), ctl.signal);
         if (ctl.signal.aborted) return false;
         if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
         before += size; zipped = r.text === 'zipped';
@@ -57,7 +57,7 @@ export function createSender(o) {
       show(t('rs.js.send.image_converting'));
       await o.goes?.({ picture: file });
       const { blob } = await bmpFromImage(file);
-      const r = await client.sendTransfer(1, blob, '', 0, 1, (d, tot) => show(t('rs.js.send.image_sending', { p: Math.round(100 * d / tot) })), ctl.signal);
+      const r = await client.sendTransfer(1, blob, '', 0, 1, (d, tot) => show(t('rs.js.send.image_sending', { p: Math.round(100 * d / tot) }), tot ? d / tot : null), ctl.signal);
       if (ctl.signal.aborted) return false;
       if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
       there = true;

@@ -31,14 +31,13 @@ test('two pages of one browser see each other; a page that goes is gone', async 
   a.close();
 });
 
-test('the bar tools in the order of the reference; no windows tool without an agent, no sound without RDP', () => {
-  const t = (k) => k;
-  const ids = (x) => x.map((y) => y.id);
-  assert.deepEqual(ids(barTools({ t, name: 'Büro-PC', state: 'ok', windows: 3, sound: true })), ['session', 'windows', 'keys', 'view', 'clip', 'sound', 'more']);
-  assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', windows: null, sound: false })), ['session', 'keys', 'view', 'clip', 'more']);
-  assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', windows: null, sound: false, files: true, vault: true })), ['session', 'keys', 'view', 'clip', 'files', 'vault', 'more']);
-  const s = barTools({ t, name: 'Büro-PC', state: 'bogus', windows: 1200, sound: false });
-  assert.equal(s[0].dot, 'off'); assert.equal(s[0].text, 'Büro-PC'); assert.equal(s[1].count, 999);
+test('the desk\'s bar has the entries of the page\'s bar, in its order: the name, then the menus of the kind', () => {
+  const t = (k) => k, ids = (x) => x.map((y) => y.id);
+  assert.deepEqual(ids(barTools({ t, name: 'Büro-PC', state: 'ok', kind: 'rdp' })), ['session', 'net', 'keys', 'screen', 'sound', 'files', 'clip']);
+  assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', kind: 'vnc' })), ['session', 'net', 'keys', 'screen', 'files', 'clip']);
+  assert.deepEqual(ids(barTools({ t, name: 'x', state: 'ok', kind: 'ssh' })), ['session', 'net', 'keys', 'term', 'files', 'clip']);
+  const s = barTools({ t, name: 'Büro-PC', state: 'bogus', kind: 'rdp' });
+  assert.equal(s[0].dot, 'off'); assert.equal(s[0].text, 'Büro-PC');
 });
 
 test('another session: its window in the desk, this page goes there outside the desk', () => {

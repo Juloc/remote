@@ -12,7 +12,7 @@ public sealed class RecentTests
 {
     private static async Task<string> List(AppKit kit, string token, string query = "")
     {
-        var response = await kit.Client.SendAsync(kit.Get("/connections" + query, token));
+        var response = await kit.Client.SendAsync(kit.Get("/connections" + (query.Length == 0 ? "?view=list" : query), token));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var counts = response.Headers.GetValues("X-Base-Counts").Single();
         var budget = response.Headers.GetValues("X-Base-Budget").Single();

@@ -20,7 +20,7 @@ import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
 import { tabHost, tabKey } from '../c/FrameTabsHost.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
-import { buildComputerBars } from './pc-bars.js';
+import { buildComputerBars } from './pc-bar.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { createClipboard } from './clip-page.js';
 import { createSidePanel } from './side-panel.js';
@@ -66,6 +66,9 @@ function TerminalSession(rootEl) {
   let layout = newTabs('p0'), seq = 1;
   const panes = new Map();
   let inBack = false;       // another tab of the page around this one is in front
+  let grabbed = false;      // the session has the keys (keys-grab.js)
+  /** "Trennen": back to the start; the server keeps the session for a while (the pane closes its socket as the page goes). */
+  const leave = () => toConnections();
   const layoutApi = {};     // what the menus ask of the tabs and panes (filled below)
   const hasVault = !!rootEl.dataset.vault;
   const info = createInfo({ phone });
@@ -83,10 +86,10 @@ function TerminalSession(rootEl) {
   const grab = createKeyGrab({
     win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => (!phone || hasKeys()) && !inPhoneShell(),
     mine: (target) => !!target && !!target.classList && target.classList.contains('xterm-helper-textarea'), live: () => !!view && view.connected && !inBack,
-    first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()),
+    first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()) || !!panel.current(),
     down: (e) => { if (browserKey(e)) e.preventDefault(); }, up: () => {},
     focus: () => { if (view && (!phone || hasKeys())) view.focus(); }, blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
-    release: () => {}, changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
+    release: () => {}, changed: (on) => { grabbed = on; lock.want(on); ui.refresh?.(); }, say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
   });
   setInterval(() => grab.refresh(), 1000);
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
@@ -142,7 +145,13 @@ function TerminalSession(rootEl) {
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows, fitKeys })
-    : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
+    : buildComputerBars(frame, {
+      ...common, ...top, panel, inDesk, rows, id: spec.id, colour: rootEl.dataset.colour, label: rootEl.dataset.label, leave, layout: layoutApi, sound: {},
+      go: (m) => { location.href = '/session/' + m.id; }, focus: () => { if (view) view.focus(); }, keysTaken: () => grabbed,
+      editConnection: rootEl.dataset.quick === '1' ? null : () => { location.href = '/connections/' + spec.id; },
+      font: { ...font, size: () => view?.fontSize ?? 14 }, transfer: () => [],
+      windows: { state: () => agentBar.wb.state, refresh: () => agentBar.wb.poll(), setMode: agentBar.taskbar.setMode, loadApps: agentBar.taskbar.loadApps, launch: agentBar.taskbar.launch, activate: agentBar.taskbar.activate },
+    }));
   let ui = buildBands();
   /* the JulOS desk (desk-link.js, docs/DECISIONS.md 32), as a picture session: the shell and the programs of its machine stand in the desk's taskbar, the bar in the title bar of the window */
   const desk = createDeskLink({
@@ -235,7 +244,7 @@ function TerminalSession(rootEl) {
     return zone && { ...zone, box: p.box };
   });
   layoutApi.files = () => panel.toggle('files');
-  panel.restore();
+  if (phone) panel.restore();
 
   /* what the menu of the terminal asks of this page (term-actions.js) */
   const actions = createTermActions({
