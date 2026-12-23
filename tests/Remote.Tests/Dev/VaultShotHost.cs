@@ -49,14 +49,15 @@ public sealed class VaultShotHost
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
-            b.WebHost.UseSetting("urls", $"http://127.0.0.1:{port}");
+            b.WebHost.UseSetting("urls", $"http://{Environment.GetEnvironmentVariable("REMOTE_DEV_BIND") ?? "127.0.0.1"}:{port}");          // in a container of its own (dev/own-net.sh) the port is published by Docker
             // REMOTE_DEV_ALONE=1: Remote on its own (docs/DECISIONS.md 33), the connections in its own table and no JulOS; else JulOS in memory
             if (!alone)
             {
                 b.Services.AddSingleton<IJulOsDoors>(doors);
                 b.Services.AddSingleton<IJulOsLink>(new FakeLink());
             }
-            b.Services.AddSingleton<Remote.Integrations.IOutboundPolicy>(new DevOutbound());     // the throwaway targets sit on 127.0.0.1: only this dev host (never the image) lets a session reach its own machine
+            // REMOTE_DEV_REALNET=1: the real rules (decision 24), for a look at a target in a network of our own; the swapped ones hid for days that the live app refused such a machine
+            if (Environment.GetEnvironmentVariable("REMOTE_DEV_REALNET") != "1") b.Services.AddSingleton<Remote.Integrations.IOutboundPolicy>(new DevOutbound());     // the throwaway targets sit on 127.0.0.1: only this dev host (never the image) lets a session reach its own machine
         });
         try
         {
@@ -76,7 +77,7 @@ public sealed class VaultShotHost
             {
                 var parts = rdpTarget.Split(',');
                 var hostId = Guid.Parse("00000000-0000-7000-8000-0000000000d1"); deskHost = hostId;
-                doors.Hosts = [new HostRow(hostId, "Test-Desktop", "127.0.0.1", "linux", new HostAgent(true, "0", "linux", "desktop", [], DateTimeOffset.UnixEpoch))];
+                doors.Hosts = [new HostRow(hostId, "Test-Desktop", parts[0].Split(':')[0], "linux", new HostAgent(true, "0", "linux", "desktop", [], DateTimeOffset.UnixEpoch))];
                 var workarea = Environment.GetEnvironmentVariable("REMOTE_DEV_WORKAREA");
                 doors.AgentAnswers = req =>
                 {
