@@ -781,6 +781,7 @@ vt.f_address = Address
 vt.f_notes_label = Notes
 vt.seconds = {s} s
 vt.remember = Remember for {name}
+vt.unremember = No longer remember for {name}
 vt.done_typed = Password inserted
 vt.done_typed_totp = Password inserted. 2FA code copied, cleared in 60 s
 vt.done_user = User inserted

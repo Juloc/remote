@@ -101,13 +101,12 @@ export function listView(ctx) {
     box.append(edit);
     if (login) {
       const on = state.remembered === item.id;
-      const keep = action('rm:' + item.id, vt('remember', { name: config.name }), async () => {
+      const keep = action('rm:' + item.id, vt(on ? 'unremember' : 'remember', { name: config.name }), async () => {
         keep.disabled = true;
         const ok = await ctx.remember(on ? null : item.id);
         keep.disabled = false;
         if (ok) { state.remembered = on ? '' : item.id; ctx.rerender(); }
-      }, { iconName: on ? 'check' : '' });
-      keep.setAttribute('aria-pressed', String(on));
+      }, { iconName: on ? 'x' : 'check' });
       box.append(keep);
     }
     return box;
