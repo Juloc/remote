@@ -203,6 +203,9 @@ public sealed class LayoutTests
         Assert.Equal(1u, (uint)LibVa.Progressive);   // VA_PROGRESSIVE
         Assert.Equal(2u, LibVa.RcCbr);
         Assert.Equal(19, LibVa.AttribMaxPictureHeight);        // VAConfigAttribMaxPictureHeight
+        Assert.Equal(39, LibVa.AttribPredictionDirection);     // VAConfigAttribPredictionDirection
+        Assert.Equal(4u, LibVa.PredictionBothLists);           // VA_PREDICTION_DIRECTION_BI_NOT_EMPTY
+        Assert.Equal(50, LibVa.AttribEncHevcFeatures);         // VAConfigAttribEncHEVCFeatures
         Assert.Equal(51, LibVa.AttribEncHevcBlockSizes);       // VAConfigAttribEncHEVCBlockSizes
         Assert.Equal(1u, LibVa.LsbFirst);                      // VA_LSB_FIRST
         Assert.Equal(6u, new BitPacker().Add(1, false).Add(1, true).Add(1, true).Value);

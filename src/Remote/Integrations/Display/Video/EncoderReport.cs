@@ -148,7 +148,7 @@ public static class EncoderReport
         }
 
         output.WriteLine("   Testbild 1920x1080 (zwei Bilder: Schlüsselbild und Folgebild) je Profil:");
-        var any = false;
+        var works = new List<string>();
         foreach (var codec in new[] { VideoCodec.H264, VideoCodec.Hevc })
         {
             var order = VaapiBackend.Order(probe.Encoders, codec).ToList();
@@ -164,7 +164,10 @@ public static class EncoderReport
                 {
                     using var encoder = VaapiEncoder.Create(probe.Device!, caps, new EncoderRequest(1920, 1080, 30, 16_000, codec.ToSet()), codec, testPicture: false);
                     output.WriteLine($"     {caps.ProfileName}/{caps.EntrypointName}: OK ({TestEncode(encoder)})");
-                    any = true;
+                    if (!works.Contains(codec.Label()))
+                    {
+                        works.Add(codec.Label());
+                    }
                 }
                 catch (Exception e) when (e is VaapiException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
                 {
@@ -173,7 +176,7 @@ public static class EncoderReport
             }
         }
 
-        output.WriteLine(any ? "   Ergebnis: die Grafikkarte kann kodieren." : "   Ergebnis: die Grafikkarte nimmt die Aufträge nicht an. Der Server benutzt die CPU (H.264).");
+        output.WriteLine(works.Count > 0 ? $"   Ergebnis: die Grafikkarte kodiert {string.Join(" und ", works)}." : "   Ergebnis: die Grafikkarte nimmt die Aufträge nicht an. Der Server benutzt die CPU (H.264).");
     }
 
     // Two pictures: a key frame of a test image and a P frame after a small change. A text for the report: sizes, parameter sets, codec string.
