@@ -55,6 +55,7 @@ public class ConnectionBookTests
     public async Task No_two_machines_of_the_list_have_the_same_mark_and_the_session_page_shows_the_one_of_the_list()
     {
         var first = await Save(Rdp("dev"));
+        await Task.Delay(5, TestContext.Current.CancellationToken);          // ids are in time only from one millisecond to the next
         var second = await Save(Rdp("dev-ssh"));
         // a page that reads one connection first (the app has just started) finds the marks of the list
         Assert.Equal("DS", (await new ConnectionBook(_doors).ReadAsync(A, second.Id, default)).Value.Connection.Mark);

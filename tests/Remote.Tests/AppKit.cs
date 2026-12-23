@@ -43,7 +43,8 @@ internal sealed class AppKit : IAsyncDisposable
         var admin = Database();
         var kit = new AppKit();
         await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {kit._schema}")) await cmd.ExecuteNonQueryAsync();
-        var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15 }.ConnectionString;
+        // Timeout: on a full runner of GitHub the database took longer than the 15 s of the driver to answer a new connection (four times on 23 Dec, a 500 or an exception in VaultAddressTests)
+        var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15, Timeout = 60 }.ConnectionString;
         kit._data = NpgsqlDataSource.Create(connection);
         kit.App = RemoteHost.Build([], b =>
         {
