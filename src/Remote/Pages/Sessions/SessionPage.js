@@ -26,7 +26,8 @@ import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
-import { buildClipSheet } from './clip-sheet.js';
+import { createClipboard } from './clip-page.js';
+import { topLevel } from './clip-incoming.js';
 import { createSidePanel } from './side-panel.js';
 import { Resume } from './resume.js';
 import { normalizeQuality, QUALITIES } from './perf.js';
@@ -83,13 +84,14 @@ function RemoteSession(rootEl) {
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   const clipDiag = new ClipDiag();
-  let keptAsked = false, clipText = '', reconnecting = false, reconnectedAt = 0;
+  let keptAsked = false, reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onView: () => shown.schedule() });
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
-  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: () => chord('ctrl+v'), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)) });
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: () => chord('ctrl+v'), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
-    getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clip.refresh(),
+    getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clipboard.sheet.refresh(),
+    keep: (item) => (item.kind === 'image' ? clipboard.wire.machineImage(item.blob) : clipboard.wire.machineFiles(item.list, item.batch)),
     progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)),
     convert: pngFromBytes, startDownload, saveBlob, writeImage, writeText: (text) => copyToDevice(text),
     objectUrl: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url), focused: () => document.hasFocus(),
@@ -153,7 +155,8 @@ function RemoteSession(rootEl) {
     down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
     actions: {
       keyboard: () => { kbInput.focus(); },
-      pastetext: async () => { const text = await readDeviceText({ onHint: (h) => note(h) }); if (text) { sendClip(text); chord('ctrl+v'); } },
+      // the one paste: the device's clipboard, else the newest of the history; never both
+      pastetext: () => clipboard.wire.paste({ read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => { sendClip(text); chord('ctrl+v'); }, problem: (key) => { if (key) note(t(key), 4000); } }),
       clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
@@ -217,21 +220,29 @@ function RemoteSession(rootEl) {
   }
   const stopWindowBar = () => { agentBar.stop(); desk.lost(); };
 
-  /* the clipboard (both) */
-  const clip = buildClipSheet({
-    t, sheet: clipPane, say: (text) => note(text),
-    machineText: () => clipText, copyToDevice: async (text) => (await copyToDevice(text)).ok, incoming,
-    sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); return r; },
-    typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
-    pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
+  /* the clipboard (clip-page.js): the history of all servers, the pins and the panel; lives longer than one connection */
+  const clipboard = createClipboard({
+    root: rootEl, spec, panel, pane: clipPane, say: (text, ms) => note(text, ms),
+    actions: {
+      target: () => (client && client.connected ? { kind: 'picture', conn: spec.id } : null),
+      clipboard: (text) => { const r = client.sendClipboardText(text); clipDiag.sentText(text.length, r); return r; },
+      pasteKey: () => chord('ctrl+v'),
+      image: (blob, name) => sender.send([{ path: name, file: new File([blob], name, { type: blob.type }) }], { quiet: true }),
+      offered: (ref) => !!incoming.files && String(incoming.files.batch) === ref,
+    },
+    files: { rows: (ref) => (incoming.files && String(incoming.files.batch) === ref ? topLevel(incoming.files.list) : null), download: (path, label, name) => incoming.download(path, label, name), busy: () => incoming.running },
+    tools: {
+      sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); if (r === 'sent') clipboard.wire.deviceText(text); return r; },
+      typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
+      pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
+    },
   });
   /** The key "paste image": the picture of the device's clipboard goes to the machine; where the page may not read it, the sheet opens with its field, and a picture pasted there goes. */
   async function pasteImageKey() {
     if ((await sender.pasteImage()) !== 'fallback') return;
     panel.open('clip');
-    setTimeout(() => { const f = clip.field(); if (f) f.focus(); }, 60);
+    setTimeout(() => { const f = clipboard.sheet.field(); if (f) f.focus(); }, 60);
   }
-  clipPane.hooks({ onOpen: () => clip.build() });
 
   /* the vault (Vaultwarden): it shows in the side panel, typing a password into this session without dead keys */
   async function mountTheVault() {
@@ -242,6 +253,7 @@ function RemoteSession(rootEl) {
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: spec.kind, user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!client && client.connected, type: async (text) => !!client && client.connected && (await client.typeText(text)), focus: () => frame.stage.focus() },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
+      onSecret: (text) => clipboard.history.skip(text),
     });
   }
   if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
@@ -406,7 +418,7 @@ function RemoteSession(rootEl) {
   addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
   addEventListener('blur', () => incoming.away()); document.addEventListener('visibilitychange', () => { if (document.hidden) incoming.away(); });
   for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => incoming.copied(), true);
-  frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (text && client) { e.preventDefault(); sendClip(text); chord('ctrl+v'); } });
+  frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (!client) return; e.preventDefault(); clipboard.wire.paste({ read: async () => ({ text }), send: (x) => { sendClip(x); chord('ctrl+v'); } }); });
   frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
   const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
@@ -473,7 +485,7 @@ function RemoteSession(rootEl) {
       acceptCert = null;
       if (gen !== generation) return;
       if (!got.ok) {
-        if (got.status === 401) return frame.message(got.message, [back()]);
+        if (got.status === 401) { clipboard.share.signOut(); return frame.message(got.message, [back()]); }
         if (got.code === 'session.password_needed') return askLogin('');
         return frame.message(got.message, [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]);
       }
@@ -505,8 +517,8 @@ function RemoteSession(rootEl) {
     }
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onpicture = () => { if (client === c) resume.confirm(); };          // the machine is really there: from now on a broken line takes this session back (resume.js)
-    c.onresumefailed = () => { if (client !== c) return; resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipText = text; clip.refresh(); incoming.textArrived(); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (!r.ok) incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
+    c.onresumefailed = () => { if (client !== c) return; clipboard.wire.sessionEnded(); resume.refused(); setTimeout(() => start(), 0); };
+    c.onclipboard = (text) => { clipboard.wire.machineText(text); incoming.textArrived(); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (!r.ok) incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
     c.onclipnote = (n) => { if (client === c) clipDiag.serverNote(n); };
     c.onclipimage = (format, bytes) => { if (client === c) incoming.onImage(format, bytes); };
     c.onclipfiles = (batch, files) => { if (client === c) incoming.onFiles(batch, files); };
@@ -517,7 +529,7 @@ function RemoteSession(rootEl) {
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
-        else { reconnecting = false; frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }
+        else { reconnecting = false; clipboard.wire.sessionEnded(); frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }
       }
     };
     c.onerror = (err) => onError(c, err);
@@ -529,7 +541,7 @@ function RemoteSession(rootEl) {
     const code = err && err.code;
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
     // everything else is an end with a reason (signed out there, taken by another device, a refused sign-in): the try planned by the close before it must not start a new session by itself
-    clearTimeout(retryTimer); resume.reset(); reconnecting = false; frame.msg.release('reconnect');
+    clearTimeout(retryTimer); resume.reset(); reconnecting = false; frame.msg.release('reconnect'); clipboard.wire.sessionEnded();
     if (code === 800 || code === 801) login = spentLogin.restore(login);         // "Trust" makes a new ticket: the person does not type the password again
     else spentLogin.clear();
     if (code === 800) { fatal = true; return certWarning(err); }
@@ -569,7 +581,7 @@ function RemoteSession(rootEl) {
   function popOut() {
     const w = window.open(popUrl(location.pathname), '_blank', popFeatures(screen));
     if (!w) return note(t('rs.js.extra_blocked'), 4000);
-    popped = w; intentional = true; clearTimeout(retryTimer); generation++;
+    popped = w; intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(true); }
     stopWindowBar(); rows.releaseMods(); resume.reset(); frame.msg.release('reconnect');
     frame.message(t('rs.js.popped'), [{ label: t('rs.js.pinback'), primary: true, run: () => { if (popped) popped.close(); } }]);
@@ -578,13 +590,13 @@ function RemoteSession(rootEl) {
   const back = () => ({ label: t('rs.js.back'), run: () => { location.href = '/connections'; } });
   /** "Neu verbinden": ends this connection quietly and opens a new one (a new ticket, nothing resumed). */
   function reconnect() {
-    intentional = true; clearTimeout(retryTimer); generation++;
+    intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
     stopWindowBar(); rows.releaseMods(); resume.reset(); reconnecting = false; frame.msg.release('reconnect'); everConnected = false;
     start();
   }
   function end(text) {
-    intentional = true; clearTimeout(retryTimer); generation++;
+    intentional = true; clearTimeout(retryTimer); generation++; clipboard.wire.sessionEnded();
     if (client) { client.onstatechange = client.onerror = null; client.disconnect(false); }
     stopWindowBar(); desk.ended(); reconnecting = false; frame.msg.release('reconnect');
     frame.message(text || t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);

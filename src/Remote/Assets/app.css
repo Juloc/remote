@@ -366,17 +366,33 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .sg .lv { margin: 0; padding: 0 4px; min-height: 40px; }
 .rs2 .sg .btn.mrow { width: 100%; height: 36px; min-height: 36px; justify-content: flex-start; background: transparent; border-color: transparent; box-shadow: none; padding: 0 4px; }
 .rs2 .sg .btn.mrow.dgo { color: var(--danger); }
-.rs2 .clipbox { padding: 12px; border-radius: var(--r-m); background: var(--surface-2); font-size: 13px; line-height: 1.4; margin-bottom: 8px; max-height: 96px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.rs2 .clipbox.empty { color: var(--text-2); }
-/* what the machine copied besides text (clip-incoming.js): a picture with a preview, files with a save button each */
-.rs2 .sgs > .sg:first-child { margin-top: var(--s2); }
-.rs2 .sg .btn.togl { width: 100%; justify-content: flex-start; margin-top: 8px; }
-.rs2 .clipimg { display: block; max-width: 100%; max-height: 160px; margin: 0 auto 8px; border-radius: var(--r-m); background: var(--surface-2); object-fit: contain; }
-.rs2 .clipfiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.rs2 .clipfiles li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; border-radius: var(--r-m); background: var(--surface-2); font-size: 13px; }
-.rs2 .clipfiles .nm { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-.rs2 .clipfiles .sz { color: var(--text-2); font-size: 12px; }
-.rs2 .clipfiles .btn { flex: 0 0 auto; }
+/* ---- the panel "Zwischenablage" (clip-sheet.js, docs/DECISIONS.md 39): the pins, the history with a preview and its source, the folded part to type or send ---- */
+.rs2 .clip-head { margin: var(--s2) 0 var(--s2) 2px; font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.rs2 .clip-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.rs2 .clip-row { border-radius: var(--r-m); background: var(--surface-2); }
+.rs2 .clip { display: flex; align-items: center; gap: 2px; padding-right: 4px; -webkit-touch-callout: none; }
+.rs2 .clip-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; min-height: 52px; padding: 9px 4px 9px 11px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rs2 .clip-go:disabled { cursor: default; }
+.rs2 .clip-words { flex: 1; min-width: 0; display: block; }
+.rs2 .clip-words code, .rs2 .clip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs2 .clip-words code { font-family: var(--font-mono); font-size: 12.5px; }
+.rs2 .clip-name { font-size: 13px; font-weight: 600; }
+.rs2 .clip-sub { display: block; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs2 .clip-im { flex: none; width: 58px; height: 38px; border-radius: 7px; object-fit: cover; background: var(--surface-3); }
+.rs2 .clip-fi { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-3); }
+.rs2 .clip-row.gone .clip-fi, .rs2 .clip-row.gone .clip-name { opacity: .55; }
+.rs2 .clip-ib { flex: none; width: 34px; padding: 0; justify-content: center; }
+.rs2.rs-phone .clip-ib { width: 44px; }
+.rs2 .clip-menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+.rs2 .clip-menu .btn { flex: 1 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rs2 .clip-hint { margin: var(--s2) 2px; font-size: 12px; color: var(--text-2); }
+.rs2 .clip-clear { width: 100%; }
+.rs2 .clip-ask { margin-bottom: var(--s2); padding: var(--s3); border: 1px solid var(--line-2); border-radius: var(--r-m); }
+.rs2 .clip-ask-title { margin: 0 0 var(--s2); font-weight: 600; }
+.rs2 .clip-ask pre { margin: 0; max-height: 160px; overflow: auto; font-family: var(--font-mono); font-size: 12px; }
+.rs2 .clip-fold { margin-top: var(--s3); border-top: 1px solid var(--hair); }
+.rs2 .clip-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 13px; }
+.rs2 .btn.togl { width: 100%; justify-content: flex-start; margin-top: 8px; }
 .cacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .cacts .btn { flex: 1 1 auto; }
 .rs2 .sheet .textarea, .rs2 .rs-panel .textarea { min-height: 52px; height: 52px; }

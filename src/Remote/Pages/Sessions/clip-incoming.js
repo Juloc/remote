@@ -44,7 +44,8 @@ export function pendingStep(pending, event, now) {
 /**
  * @param {{getClient: () => any, say: (text:string, ms?:number)=>void, progress: (text:string|null, cancel?:{label:string, run:()=>void})=>void, refresh: () => void,
  *   t?: Function, now?: () => number, convert?: (bytes: Uint8Array, format: number) => Promise<Blob>, startDownload?: (token: string, name: string) => void, saveBlob?: (blob: Blob, name: string) => void,
- *   writeImage?: (blob: Blob) => Promise<void>, writeText?: (text: string) => Promise<{ok: boolean}>, objectUrl?: (blob: Blob) => string, revoke?: (url: string) => void, focused?: () => boolean}} o
+ *   writeImage?: (blob: Blob) => Promise<void>, writeText?: (text: string) => Promise<{ok: boolean}>, objectUrl?: (blob: Blob) => string, revoke?: (url: string) => void, focused?: () => boolean, keep?: (item: {kind:'image', blob:Blob} | {kind:'files', list:object[], batch:number}) => void}} o
+ * keep: what arrived goes to the clipboard history (clip-wire.js); an empty list of files: the offer of before is gone.
  */
 export function createIncoming(o) {
   const t = o.t || text, now = o.now || (() => Date.now());
@@ -70,6 +71,7 @@ export function createIncoming(o) {
     try { png = await o.convert(bytes, format); } catch (e) { o.say(t('rs.js.clip_image_unreadable')); return false; }
     if (seq !== newest) return false;
     drop('newer'); clearImage();
+    o.keep?.({ kind: 'image', blob: png });
     item.files = null; item.image = png; item.imageUrl = o.objectUrl ? o.objectUrl(png) : '';
     changed();
     // the device takes it at once when the browser allows (focus); else it waits for the next gesture and the sheet offers it
@@ -82,6 +84,7 @@ export function createIncoming(o) {
   /** Files and folders copied on the machine (an empty list: the selection is gone). */
   function onFiles(batch, list) {
     newest++; drop('newer');
+    o.keep?.({ kind: 'files', list, batch });
     if (!list.length) { item.files = null; changed(); return; }
     clearImage(); item.files = { batch, list }; changed();
     const rows = topLevel(list), n = list.filter((f) => !f.dir).length;
@@ -154,6 +157,7 @@ export function createIncoming(o) {
    */
   function reconnected(resumed) {
     if (dl) { dl = null; o.progress(null); }
+    if (!resumed) o.keep?.({ kind: 'files', list: [] });
     const hadFiles = !!item.files, hadWaiting = !!pending && pendingStep(pending, 'gesture', now()).write;
     if (!resumed && hadFiles) { item.files = null; changed(); o.say(t('rs.js.clip_offer_lost'), 6000); return 'lost'; }
     if (!resumed && !hadWaiting) return 'none';

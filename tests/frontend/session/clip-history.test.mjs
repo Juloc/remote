@@ -1,7 +1,7 @@
 // The history of the clipboard: limits, doubles, the vault's text (no browser): node --test tests/frontend.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createClipHistory, MAX_ENTRIES, MAX_IMAGE_BYTES, MAX_TEXT_BYTES, SKIP_MS } from '../../../src/Remote/Pages/Sessions/clip-history.js';
+import { createClipHistory, MAX_ENTRIES, MAX_IMAGE_BYTES, MAX_TEXT_BYTES, MAX_GUARDS } from '../../../src/Remote/Pages/Sessions/clip-history.js';
 
 const from = { conn: 'c1', name: 'Büro-PC', kind: 'rdp' };
 const text = (t) => ({ kind: 'text', text: t, from });
@@ -60,17 +60,49 @@ test('an add under way when the history is cleared or closed is dropped', async 
   assert.equal(await q, null); assert.equal(await h.add(text('c')), null); assert.deepEqual(h.list(), []);
 });
 
-test('what the vault copied never enters: before the hash is ready, from the machine with other line ends, for 90 seconds', async () => {
+test('what the vault copied never enters: before the hash is ready, from the machine with other line ends, also much later', async () => {
   let now = 1000;
   const h = createClipHistory({ now: () => now });
   h.skip('pa\nss');          // not awaited: the add comes first
   assert.equal(await h.add(text('pa\nss')), null);
   assert.equal(await h.add(text('pa\r\nss\u0000')), null);
-  now += SKIP_MS - 1;
+  now += 30 * 24 * 3600 * 1000;          // a reconnect days later sends the clipboard again
   assert.equal(await h.add(text('pa\nss\n')), null);
+  h.clear();
+  assert.equal(await h.add(text('pa\nss')), null);
   assert.ok(await h.add(text('other')));
-  now += 2;
-  assert.ok(await h.add(text('pa\nss')));
+});
+
+test('at most 200 guards, the oldest go', async () => {
+  const h = createClipHistory();
+  for (let i = 0; i <= MAX_GUARDS; i++) h.skip('pw' + i);
+  assert.ok(await h.add(text('pw0')));
+  assert.equal(await h.add(text('pw1')), null);
+  assert.equal(await h.add(text('pw' + MAX_GUARDS)), null);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(h.snapshot().guards.length, MAX_GUARDS);
+});
+
+test('a long secret is guarded too, and a long copy is not taken for a short one', async () => {
+  const h = createClipHistory(), long = 'x'.repeat(10000);
+  h.skip(long); h.skip('short');
+  assert.equal(await h.add(text(long)), null);
+  assert.ok(await h.add(text(long + 'y')));
+});
+
+test('what was removed or cleared does not come back from an older copy', async () => {
+  let now = 100;
+  const h = createClipHistory({ now: () => now });
+  const a = await h.add(text('a'));
+  h.remove(a.id);
+  await h.receive({ type: 'add', entry: { ...a } });
+  assert.deepEqual(h.list(), []);
+  const b = await h.add(text('b'));
+  h.clear();
+  await h.receive({ type: 'add', entry: { ...b } });
+  assert.deepEqual(h.list(), []);
+  assert.ok(await h.add(text('new in the same millisecond')));
+  assert.equal(h.list().length, 1);
 });
 
 test('skip removes what is already there, also when it comes while an add is under way', async () => {
@@ -95,13 +127,10 @@ test('the text is nowhere in what is told or kept of a skip', async () => {
   assert.ok(!JSON.stringify([seen, h.snapshot()]).includes('very-secret'));
 });
 
-test('a browser that cannot hash keeps no text while the guard lasts', async () => {
-  let now = 0;
-  const h = createClipHistory({ subtle: null, now: () => now });
+test('a browser that cannot hash keeps no text after the vault was used', async () => {
+  const h = createClipHistory({ subtle: null });
   await h.skip('secret');
   assert.equal(await h.add(text('secret')), null); assert.equal(await h.add(text('anything')), null);
-  now = SKIP_MS + 1;
-  assert.ok(await h.add(text('anything')));
 });
 
 test('files are a note: gone when their session ends, here only in the page that added them', async () => {

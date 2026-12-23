@@ -50,3 +50,26 @@ export async function writeImage(blob) {
   if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) throw new Error(t('rs.js.clip_image_copy_not_possible'));
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
 }
+
+/** A picture as PNG: the only kind the device's clipboard takes. */
+export async function asPng(blob) {
+  if (blob.type === 'image/png') return blob;
+  return draw(blob, MAX_PIXELS);
+}
+
+/** A small PNG of a picture for the list of the history, or null. */
+export async function thumbnail(blob, side = 116) {
+  try { return await draw(blob, side * side, side); } catch { return null; }
+}
+
+async function draw(blob, pixels, side = 0) {
+  const bmp = await createImageBitmap(blob);
+  if (!side && bmp.width * bmp.height > pixels) throw new Error(t('rs.js.clip_image_unreadable'));
+  const k = side ? Math.min(1, side / Math.max(bmp.width, bmp.height)) : 1;
+  const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bmp.width * k)); canvas.height = Math.max(1, Math.round(bmp.height * k));
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  if (bmp.close) bmp.close();
+  const png = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  if (!png) throw new Error(t('rs.js.clip_image_unreadable'));
+  return png;
+}

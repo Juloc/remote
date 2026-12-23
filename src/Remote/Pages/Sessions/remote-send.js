@@ -8,21 +8,22 @@ import { el, sleep } from './session-core.js';
 import { LIMITS, bmpFromImage, itemsFromFiles, planSend, progressText } from './clip-send.js';
 import { PASTE_DELAY_MS, afterImage, canReadImage, imageFromClipboardItems } from './photo-paste.js';
 
-/** @param {{getClient: () => any, say: (text:string)=>void, autoPaste?: () => boolean, pasteKey?: () => Promise<void> | void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void}} o */
+/** @param {{getClient: () => any, say: (text:string)=>void, autoPaste?: () => boolean, pasteKey?: () => Promise<void> | void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void, sent?: (file: File) => void}} o  sent: a picture of this device went to the machine */
 export function createSender(o) {
   let abort = null;
   // the progress is shown in the message line of the top band (nothing lies over the picture): o.progress(text, cancel) while it lasts, o.progress(null) when it is over
   const show = (text) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } });
   const hide = () => { o.progress(null); abort = null; };
 
-  async function send(list) {
+  /** quiet: the picture comes from the history itself and is not told again. */
+  async function send(list, { quiet = false } = {}) {
     const client = o.getClient();
     if (!client || !client.connected) { o.say(t('rs.js.send.not_connected')); return false; }
     if (abort) { o.say(t('rs.js.send.busy')); return false; }
     // files (File) or entries { path, file | dir } of a folder (clip-send.js)
     const items = (list || []).map((f) => (f && (f.file || f.dir) ? f : f && f.size !== undefined ? { path: f.webkitRelativePath || f.name, file: f } : null)).filter(Boolean);
     if (!items.length) return false;
-    if (items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) && !items[0].path.includes('/')) return sendImage(client, items[0].file);
+    if (items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) && !items[0].path.includes('/')) return sendImage(client, items[0].file, quiet);
     const plan = planSend(items, client.limits || LIMITS);
     if (!plan.ok) { if (plan.error) o.say(plan.error); return false; }
     const ctl = abort = new AbortController();
@@ -43,7 +44,7 @@ export function createSender(o) {
     return true;
   }
 
-  async function sendImage(client, file) {
+  async function sendImage(client, file, quiet) {
     if (file.size > LIMITS.imageBytes) { o.say(t('rs.js.send.image_too_big', { mb: LIMITS.imageBytes / 1048576 })); return false; }
     const ctl = abort = new AbortController();
     try {
@@ -54,6 +55,7 @@ export function createSender(o) {
       if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
     finally { hide(); }
+    if (!quiet) o.sent?.(file);
     // the picture is in the machine's clipboard: pasted there at once (the switch, as in 0.37), or left for the person
     if (o.pasteKey && afterImage(o.autoPaste ? o.autoPaste() : true) === 'paste') { await sleep(PASTE_DELAY_MS); await o.pasteKey(); o.say(t('rs.js.send.image_pasted')); }
     else o.say(t('rs.js.send.image_in_clipboard'), 3500);

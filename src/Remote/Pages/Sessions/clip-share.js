@@ -3,11 +3,10 @@
  * signed-in person, so two people on one browser never see each other's. A new page asks and takes the first answer. Every message is checked field by field and dropped when it is not exactly the shape.
  * A sign-out clears the history in all pages: a sign-out form sent from this page, or (sent from a page without this module) the server answering 401 when this page comes to the front again.
  * ===================================================================== */
-import { MAX_ENTRIES, MAX_NAME, MAX_PREVIEW_BYTES, MAX_IMAGE_BYTES, MAX_REF, MAX_TEXT_BYTES, newId } from './clip-history.js';
+import { MAX_ENTRIES, MAX_NAME, MAX_PREVIEW_BYTES, MAX_IMAGE_BYTES, MAX_REF, MAX_TEXT_BYTES, MAX_GUARDS, MAX_REMOVED, newId } from './clip-history.js';
 
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
-const PERSON_RE = /^[0-9a-fA-F-]{36}$/;
-const MAX_GUARDS = 50;
+export const PERSON_RE = /^[0-9a-fA-F-]{36}$/;
 
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 /** The object has every required field and nothing besides those and the optional ones. */
@@ -34,7 +33,23 @@ export function peerEntry(e) {
 }
 
 const bytes = (b, n) => b instanceof Uint8Array && b.length === n;
-const peerGuard = (g) => (shape(g, ['salt', 'hash', 'until']) && bytes(g.salt, 16) && bytes(g.hash, 32) && Number.isFinite(g.until) ? g : null);
+export const peerGuard = (g) => (shape(g, ['salt', 'hash', 'long']) && bytes(g.salt, 16) && bytes(g.hash, 32) && typeof g.long === 'boolean' ? g : null);
+const time = (n) => Number.isFinite(n) && n >= 0;
+
+/** The state of another page or of the kept copy: every field checked, else null. */
+export function peerState(s) {
+  return isObject(s) && Array.isArray(s.entries) && s.entries.length <= MAX_ENTRIES && s.entries.every(peerEntry)
+    && Array.isArray(s.guards) && s.guards.length <= MAX_GUARDS && s.guards.every(peerGuard)
+    && Array.isArray(s.removed) && s.removed.length <= MAX_REMOVED && s.removed.every(id) && time(s.cleared) ? s : null;
+}
+
+/** Puts a checked state into the history: first what must not be there, then the entries, oldest first. */
+export function applyState(history, s) {
+  for (const guard of s.guards) history.receive({ type: 'guard', guard });
+  if (s.cleared) history.receive({ type: 'clear', at: s.cleared });
+  for (const rm of s.removed) history.receive({ type: 'remove', id: rm });
+  return Promise.all([...s.entries].reverse().map((entry) => history.receive({ type: 'add', entry })));
+}
 
 /** A message of another page as { t, ... }, or null. */
 export function peerMessage(m) {
@@ -45,9 +60,9 @@ export function peerMessage(m) {
     case 'rm': return shape(m, ['t', 'id']) && id(m.id) ? m : null;
     case 'gone': return shape(m, ['t', 'ids']) && Array.isArray(m.ids) && m.ids.length <= MAX_ENTRIES && m.ids.every(id) ? m : null;
     case 'skip': return shape(m, ['t', 'g']) && peerGuard(m.g) ? m : null;
-    case 'clear': case 'out': return shape(m, ['t']) ? m : null;
-    case 'all': return shape(m, ['t', 'to', 'entries', 'guards']) && id(m.to) && Array.isArray(m.entries) && m.entries.length <= MAX_ENTRIES && m.entries.every(peerEntry)
-      && Array.isArray(m.guards) && m.guards.length <= MAX_GUARDS && m.guards.every(peerGuard) ? m : null;
+    case 'clear': return shape(m, ['t', 'at']) && time(m.at) ? m : null;
+    case 'out': return shape(m, ['t']) ? m : null;
+    case 'all': return shape(m, ['t', 'to', 'entries', 'guards', 'removed', 'cleared']) && id(m.to) && peerState(m) ? m : null;
     default: return null;
   }
 }
@@ -75,7 +90,7 @@ export function createClipShare({ history, person, Channel = globalThis.Broadcas
     else if (event.type === 'remove') say({ t: 'rm', id: event.id });
     else if (event.type === 'gone') say({ t: 'gone', ids: event.ids });
     else if (event.type === 'guard') say({ t: 'skip', g: event.guard });
-    else if (event.type === 'clear') { answered = true; say({ t: 'clear' }); }
+    else if (event.type === 'clear') say({ t: 'clear', at: event.at });
   });
 
   if (ch) ch.onmessage = (ev) => {
@@ -83,17 +98,16 @@ export function createClipShare({ history, person, Channel = globalThis.Broadcas
     if (!m) return;
     if (m.t === 'ask') {
       const s = history.snapshot();
-      if (s.entries.length || s.guards.length) say({ t: 'all', to: m.key, ...s });          // a page with nothing stays silent: the first answer is one with something in it
+      if (s.entries.length || s.guards.length || s.removed.length || s.cleared) say({ t: 'all', to: m.key, ...s });          // a page with nothing stays silent: the first answer is one with something in it
     } else if (m.t === 'all') {
       if (m.to !== key || answered) return;
       answered = true;
-      for (const guard of m.guards) history.receive({ type: 'guard', guard });
-      for (const entry of [...m.entries].reverse()) history.receive({ type: 'add', entry });
+      applyState(history, m);
     } else if (m.t === 'add') history.receive({ type: 'add', entry: m.e });
     else if (m.t === 'rm') history.receive({ type: 'remove', id: m.id });
     else if (m.t === 'gone') history.receive({ type: 'gone', ids: m.ids });
     else if (m.t === 'skip') history.receive({ type: 'guard', guard: m.g });
-    else if (m.t === 'clear') { answered = true; history.receive({ type: 'clear' }); }
+    else if (m.t === 'clear') history.receive({ type: 'clear', at: m.at });
     else { history.close(); shut(); }
   };
   say({ t: 'ask', key });
