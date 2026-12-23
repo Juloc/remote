@@ -14,6 +14,8 @@ import { parseOsc7, sameHost, quotePaths, chooseClipboard } from './term-paste.j
 import { createUnder } from './term-under.js';
 import { asksPassword } from './vault-phone-logic.js';
 import { termKey, wheelZoom, findInLines, parseOsc52, pasteNeedsConfirm } from './term-keys.js';
+import { createTermKeyboard, KEYS } from './term-kb.js';
+import { loadInputMode, inputTypeOf } from './kb-mode.js';
 
 let libPromise = null;
 /** xterm.js erst beim ersten Terminal laden (das Handy braucht es sonst nicht). */
@@ -98,6 +100,13 @@ export function keysymBytes(sym, mods = {}, appCursor = false) {
   return mods.alt ? '\x1b' + s : s;
 }
 
+/** What the field of a phone's keyboard changed, as bytes: the backspaces, then the new text; Ctrl, Alt and Shift of the key rows go to its first character. */
+export function fieldBytes(back, add, held = {}) {
+  const [first, ...rest] = [...add];
+  const text = first && (held.ctrl || held.alt || held.shift) ? charBytes(first, held) + rest.join('') : add;
+  return '\x7f'.repeat(back) + text;
+}
+
 /* ---------- Farben: dem App-Design folgen (m3.css, sonst die --md-Werte aus app.js) ---------- */
 const ANSI_DARK = ['#2e3436', '#ef6b6b', '#8ae234', '#fce94f', '#729fcf', '#c58af9', '#34e2e2', '#d3d7cf', '#6e7679', '#ff8c8c', '#a6f562', '#fff06e', '#9bbfe6', '#d9a8ff', '#6af0f0', '#ffffff'];
 const ANSI_LIGHT = ['#1f2328', '#c4271b', '#2a7a1e', '#8a6a00', '#1f5fbf', '#8a3fbf', '#0e7c86', '#6e7681', '#57606a', '#e5251f', '#1a7f37', '#9a6700', '#0969da', '#a371f7', '#1b7c83', '#32383f'];
@@ -148,8 +157,8 @@ export function glMismatch(pixels, css, ratio) {
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
  * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
- * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: die Bildschirmtastatur gehoert der Seite
- * (ein eigenes Eingabefeld): ein Tippen oeffnet sie ueber onTap, das Eingabefeld von xterm nimmt dann keinen Fokus und zeigt keine Tastatur.
+ * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: a phone's keyboard types into an own field (term-kb.js),
+ * the textarea of xterm shows no keyboard; it still takes a hardware keyboard while the field is closed.
  * Zustaende: 'connecting' | 'connected' | 'closed' ({message, code, fatal}) | 'error' ({message, fatal}); fatal = nicht wiederholen (Anmeldung abgelehnt, Schluessel abgelehnt).
  */
 export class TerminalView {
@@ -161,6 +170,7 @@ export class TerminalView {
     this.host.hidden = true;
     opts.container.appendChild(this.host);
     this.term = null; this.fit = null; this.ws = null;
+    this.typer = null; this.secretTimer = 0;
     this.held = { ctrl: false, alt: false, shift: false };       // Umschalter der Sondertasten-Leiste
     this.state = 'idle'; this.connected = false; this.destroyed = false; this.active = true;
     this.pending = 0; this.paused = false; this.generation = 0;
@@ -194,7 +204,7 @@ export class TerminalView {
       const data = await resp.json().catch(() => ({}));
       if (gen !== this.generation) return;
       if (resp.status === 401) return this.opts.onAuthExpired?.();
-      if (!resp.ok) return this._setState('error', { message: bodyMsg(data, resp.status) || t('term.errorStatus', { status: resp.status }), fatal: true });
+      if (!resp.ok) return this._setState('error', { message: bodyMsg(data, resp.status) || t('term.errorStatus', { status: resp.status }), fatal: resp.status < 500 && resp.status !== 429 });      // a server that restarts is tried again
       ticket = data.ticket;
     } catch (e) {
       if (gen !== this.generation) return;
@@ -236,10 +246,14 @@ export class TerminalView {
 
   /** Seite wieder sichtbar nach awayMs: 'ping' (Probe laeuft), 'reconnect' (Server ohne Lebenszeichen) oder null. */
   probe(awayMs) {
+    if (!this.connected) return null;
     const a = this.link.visible(awayMs);
     if (a === 'ping') { this._ping(); setTimeout(() => { if (this.ws) this._linkTick(); }, PROBE_MS + 60); }
     return a;
   }
+
+  /** The page gives the line up (it was away too long, or a try hangs): reported like a dropped line. */
+  drop(reason) { this.generation++; this._lineDead(reason); }
 
   _onMessage(m, markEnded) {
     this.link.touchRx();
@@ -253,12 +267,15 @@ export class TerminalView {
           this.pending -= chunk.length;
           if (this.paused && this.pending < LOW_WATER) { this.paused = false; this._sendRaw(TO.resume); }
           this.opts.onOutput?.();
+          this._watchSecret();
         });
         if (!this.paused && this.pending > HIGH_WATER) { this.paused = true; this._sendRaw(TO.pause); }
         break;
       }
       case FROM.ready: {
         const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
+        if (this.everConnected) { this.term.reset(); this.sgrMouse = false; }        // the same view attached again: tmux draws the screen anew
+        this.typer?.forget();
         this.connected = true; this.everConnected = true; this.fingerprint = info.fingerprint;
         if (info.link) this.link.enable();
         if (document.hidden) this._sendRaw(TO.background, new Uint8Array([1]));          // a connection that opens while the page is hidden
@@ -300,7 +317,7 @@ export class TerminalView {
   destroy() {
     this.destroyed = true; this.generation++;
     this._closeSocket();
-    clearTimeout(this.resizeTimer); clearTimeout(this.fitFrame); cancelAnimationFrame(this.flingFrame);
+    clearTimeout(this.secretTimer); clearTimeout(this.resizeTimer); clearTimeout(this.fitFrame); cancelAnimationFrame(this.flingFrame);
     this.resizeObserver?.disconnect(); this.themeObserver?.disconnect();
     this.mql?.removeEventListener('change', this.onScheme);
     this.under?.dispose();
@@ -352,7 +369,7 @@ export class TerminalView {
   }
 
   /** Text an das Programm (Schnelltasten und Eingabeleiste); gesendet wird nur bei stehender Verbindung. */
-  sendText(text) { this._sendText(text); this.opts.onKeyUsed?.(); }
+  sendText(text) { this.typer?.forget(); this._sendText(text); this.opts.onKeyUsed?.(); }
   /** Kurzer Hinweis oben im Terminal. */
   notify(text, ms = 5000) { this._banner(text, ms); }
 
@@ -362,12 +379,44 @@ export class TerminalView {
     if (mod) { if (mod !== 'meta') this.held[mod] = !!pressed; return; }
     if (!pressed) return;
     const bytes = keysymBytes(sym, this.held, !!this.term?.modes.applicationCursorKeysMode);
-    if (bytes) { this._sendText(bytes); this.opts.onKeyUsed?.(); }
+    if (bytes) { this.typer?.forget(); this._sendText(bytes); this.opts.onKeyUsed?.(); }
   }
   /** Text wie getippt (Strg/Alt der Leiste gelten fuer ein einzelnes Zeichen). */
   _typed(data) {
-    if ((this.held.ctrl || this.held.alt) && [...data].length === 1) { this._sendText(charBytes(data, this.held)); this.opts.onKeyUsed?.(); return; }
-    this._sendText(data);
+    if ([...data].length !== 1) { this._sendText(data); return; }       // also the answers of the terminal to the program: they release nothing
+    this.typer?.forget();
+    this._sendText(charBytes(data, this.held)); this.opts.onKeyUsed?.();
+  }
+  _anyHeld() { return this.held.ctrl || this.held.alt || this.held.shift; }
+  /** A named key or a combination of a keyboard, with what the key rows hold. */
+  _pressed(sym, mods) {
+    const all = { ctrl: !!mods.ctrl || this.held.ctrl, alt: !!mods.alt || this.held.alt, shift: !!mods.shift || this.held.shift };
+    const bytes = keysymBytes(sym, all, !!this.term?.modes.applicationCursorKeysMode);
+    if (bytes) { this._sendText(bytes); this.opts.onKeyUsed?.(); }
+  }
+
+  /* ---------- the keyboard of a phone (term-kb.js) ---------- */
+  _makeKeyboard() {
+    const field = el('input', 'term-kb');
+    for (const [k, v] of Object.entries({ autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'enter', 'data-lpignore': 'true', 'data-form-type': 'other', 'aria-label': t('term.kbField') })) field.setAttribute(k, v);
+    this.typer = createTermKeyboard(field, {
+      ready: () => this.connected,
+      typed: (back, add) => {
+        const changed = !!add && this._anyHeld();
+        this._sendText(fieldBytes(back, add, this.held));
+        if (add) this.opts.onKeyUsed?.();
+        return changed;
+      },
+      key: (sym, mods) => this._pressed(sym, mods),
+      char: (ch, mods) => { this._sendText(charBytes(ch, { ctrl: mods.ctrl || this.held.ctrl, alt: mods.alt || this.held.alt, shift: mods.shift || this.held.shift })); this.opts.onKeyUsed?.(); },
+      shortcut: (e) => this._keyHandler(e, true),
+    }, { type: inputTypeOf(loadInputMode(localStorage)) });
+    this.host.appendChild(field);
+  }
+  /** While the field is in use, a password question of the shell turns it into a password field. */
+  _watchSecret() {
+    if (!this.typer || this.secretTimer) return;
+    this.secretTimer = setTimeout(() => { this.secretTimer = 0; if (!this.destroyed) this.typer.secret(this.asksPassword()); }, 150);
   }
 
   /* ---------- Terminal ---------- */
@@ -408,7 +457,7 @@ export class TerminalView {
     }
     this.host.style.background = theme.background;
     // Mit der Bildschirmtastatur der Seite soll ein Tippen ins Terminal nicht die Tastatur von xterm oeffnen
-    if (this.opts.externalKeyboard) term.textarea?.setAttribute('inputmode', 'none');
+    if (this.opts.externalKeyboard) { term.textarea?.setAttribute('inputmode', 'none'); this._makeKeyboard(); }
     term.onData((d) => this._typed(d));
     term.onBinary((d) => { if (this.connected) this._sendRaw(TO.data, Uint8Array.from(d, (c) => c.charCodeAt(0))); });
     term.onBell(() => this._bell());
@@ -481,15 +530,22 @@ export class TerminalView {
     if (on) this._scheduleFit();
   }
 
-  /** Tastatur an das Terminal (mit externer Bildschirmtastatur: nichts, die Seite verwaltet ihr Eingabefeld). */
-  focus() { if (!this.opts.externalKeyboard) this.focusInput(); }
+  /** What happens by itself: the keyboard goes to the terminal. A phone's keyboard stays as it is: it is not opened, and an open one moves to the field of this terminal. */
+  focus() {
+    if (!this.typer) return this.focusInput();
+    const at = document.activeElement;
+    if (!at?.classList.contains('term-kb')) { try { this.term?.focus(); } catch { /* egal */ } }
+    else if (at !== this.typer.field) this.typer.field.focus({ preventScroll: true });
+  }
   /** A field of the side panel has the keyboard: what happens by itself does not take it (side-panel.js). */
   _panelHeld() { return !!document.activeElement?.closest?.('.rs-panel'); }
-  /** Das Eingabefeld von xterm bekommt den Fokus (echte Tastatur, Einfuegen). */
+  /** The person asks for the keyboard (a tap, the keyboard key): the field of the phone, else xterm's textarea. */
   focusInput() {
+    const field = this.typer?.field;
+    if (field) { if (document.activeElement === field) field.blur(); field.focus({ preventScroll: true }); return; }      // blur first: a keyboard the person closed comes back
     try { this.term?.focus(); } catch { /* egal */ }
   }
-  blur() { try { this.term?.blur(); } catch { /* egal */ } }
+  blur() { this.typer?.field.blur(); try { this.term?.blur(); } catch { /* egal */ } }
   get keyboardFocused() { return !!this.term && this.host.contains(document.activeElement); }
 
   /** Schriftgroesse (Zoom der Leiste, Zwei-Finger-Geste): Schritte in Punkten. */
@@ -559,7 +615,7 @@ export class TerminalView {
     this._banner(t('term.copied'), 900);
     return true;
   }
-  paste(text) { if (text) this.term?.paste(text); }
+  paste(text) { if (!text) return; this.typer?.forget(); this.term?.paste(text); }
 
   /* ---------- Dateien und Bilder: einfuegen, ablegen, "Datei einfuegen" im Menue (der Upload steht in term-upload.js, die Sitzung ruft ihn) ---------- */
   /** Dateien aus der Zwischenablage oder vom Ablegen: die Sitzung laedt sie hoch und gibt die Pfade zurueck; hier werden sie getippt (ohne Enter). */
@@ -584,7 +640,8 @@ export class TerminalView {
       if (chooseClipboard({ files, text }) !== 'files') {
         // Mehrere Zeilen: erst fragen (jede Zeile liefe sofort als Befehl). Eine Zeile geht wie bisher durch xterm (Klammer-Modus bleibt).
         if (text && !files.length) this.opts.onPasted?.(text);
-        if (text && !files.length && pasteNeedsConfirm(text)) { e.preventDefault(); e.stopPropagation(); this._confirmPaste(text); }
+        const own = !!this.typer && e.target === this.typer.field;        // our field: the paste goes through the terminal, never through the comparison
+        if (text && !files.length && (own || pasteNeedsConfirm(text))) { e.preventDefault(); e.stopPropagation(); if (pasteNeedsConfirm(text)) this._confirmPaste(text); else this.paste(text); }
         return;
       }
       e.preventDefault(); e.stopPropagation();
@@ -671,12 +728,16 @@ export class TerminalView {
   }
   closeSearch() { this.searchEl?.remove(); this.searchEl = null; this.term?.clearSelection(); this.focus(); }
 
-  _keyHandler(e) {
+  _keyHandler(e, fromField = false) {
     // the menu key and Shift+F10 open the menu (docs/DECISIONS.md 43); the browser's own menu for that press stays away
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); if (e.type === 'keydown') this.under.atCursor(); return false; }
     if (e.type !== 'keydown') return true;
     const cmd = termKey(e, { hasSelection: !!this.term && this.term.hasSelection() });
-    if (!cmd) return true;
+    if (!cmd) {
+      // a named key of a keyboard while the key rows hold Ctrl, Alt or Shift: sent with them, and they are released
+      if (fromField || !this._anyHeld() || !KEYS[e.key]) return true;
+      e.preventDefault(); this.typer?.forget(); this._pressed(KEYS[e.key], { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }); return false;
+    }
     switch (cmd.a) {
       case 'copy': this.copy().then(() => { if (cmd.thenClear) this.term.clearSelection(); }); break;
       case 'paste': return false;                         // das Einfuegen kommt als paste-Ereignis des Browsers (_wireFiles prueft es, bei mehreren Zeilen mit Rueckfrage)
