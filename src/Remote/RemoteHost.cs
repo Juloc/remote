@@ -54,15 +54,6 @@ public static class RemoteHost
         ],
     };
 
-    /// <summary>The one demo right the start app may grant to a connected app (CONTRACT-03), behind the flag <see cref="ConnectDemoFlag"/>: it shows how an app declares its scopes; nothing in the start app reads what it allows.</summary>
-    public static ConnectOptions ConnectDemo => new() { Scopes = [new("demo.read", "connect.scope.demo")] };
-
-    /// <summary>The command-line flag that makes the start app offer connect with <see cref="ConnectDemo"/>. Off by default: without it <c>/connect</c> and <c>/api/connect/…</c> are not there.</summary>
-    public const string ConnectDemoFlag = "--connect-demo";
-
-    /// <summary>The flag that gives the start app a desk with three made-up apps (decision 398): the search of the desktop at <c>/desk/search</c>, shown in the catalogue's demo desk. It needs connect, so it turns that on too.</summary>
-    public const string DeskDemoFlag = "--desk-demo";
-
     /// <summary>
     /// Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host (for example the test server); <paramref name="options"/> lets it
     /// change the app's definition (a place of the menu that only some roles may open).
@@ -72,9 +63,6 @@ public static class RemoteHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         var definition = options is null ? Options : options(Options);
-        if (args.Contains(ConnectDemoFlag) || args.Contains(DeskDemoFlag)) definition = definition with { Connect = ConnectDemo };
-        if (args.Contains(DeskDemoFlag))
-            definition = definition with { Desk = new Base.Web.Desk.DeskOptions { Apps = _ => [new("todo", "Todo", "/icon.svg", "/"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/")] } };
         builder.AddBase(definition);
         // the doors of JulOS (vault, hosts, agent): one client, one named HttpClient without redirects (a key is never sent to where a redirect leads), and the finder of the person's access
         builder.Services.AddHttpClient(JulOsClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
