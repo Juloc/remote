@@ -1,9 +1,9 @@
 namespace Base.Ui;
 
-/// <summary>One tile of <see cref="PictureTiles"/>: where it leads, its name, its mark (a <see cref="ServerMark"/>) and what its menu holds.</summary>
-public sealed record PictureTile(string Href, string Name, IComponent Mark, Menu Menu)
+/// <summary>One tile of <see cref="StartTiles"/>: where it leads, its name, its mark (a <see cref="ServerMark"/>) and what its menu holds.</summary>
+public sealed record StartTile(string Href, string Name, IComponent Mark, Menu Menu)
 {
-    /// <summary>The address of its last picture; null: the mark stands large in its place.</summary>
+    /// <summary>The address of its last picture; null: the mark stands large in its place, and not again beside the name.</summary>
     public string? Picture { get; init; }
 
     /// <summary>The text key of the second line (what kind of thing it is).</summary>
@@ -19,7 +19,7 @@ public sealed record PictureTile(string Href, string Name, IComponent Mark, Menu
 /// </summary>
 /// <param name="tiles">The tiles, the one that stands large first.</param>
 /// <param name="continueKey">The text key of the word on the large tile.</param>
-public sealed class PictureTiles(IReadOnlyList<PictureTile> tiles, string continueKey) : IComponent
+public sealed class StartTiles(IReadOnlyList<StartTile> tiles, string continueKey) : IComponent
 {
     /// <summary>What stands in a row below the tiles (links to the rest).</summary>
     public IReadOnlyList<IComponent> Below { get; init; } = [];
@@ -29,7 +29,7 @@ public sealed class PictureTiles(IReadOnlyList<PictureTile> tiles, string contin
 
     public void Write(ref Html h)
     {
-        h.Use("c/PictureTiles.css");
+        h.Use("c/StartTiles.css");
         var rest = tiles.Count - 1;
         h.Open(Tag.Div); h.Class("st"u8);
         if (rest < 1) h.Class("st-one"u8); else if (rest < 5) h.Class("st-few"u8); else h.Class("st-many"u8);
@@ -47,7 +47,7 @@ public sealed class PictureTiles(IReadOnlyList<PictureTile> tiles, string contin
         h.Close(Tag.Div);
     }
 
-    private void Tile(ref Html h, PictureTile tile, bool big)
+    private void Tile(ref Html h, StartTile tile, bool big)
     {
         var host = new Inline((ref Html h) =>
         {
@@ -57,7 +57,7 @@ public sealed class PictureTiles(IReadOnlyList<PictureTile> tiles, string contin
             else tile.Mark.Write(ref h);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("st-cap"u8);
-            tile.Mark.Write(ref h);
+            if (tile.Picture is not null) tile.Mark.Write(ref h);          // without a picture the mark stands large above, once
             h.Open(Tag.Span); h.Class("st-name"u8);
             h.Open(Tag.Strong); h.Text(tile.Name); h.Close(Tag.Strong);
             h.Open(Tag.Small);

@@ -48,7 +48,7 @@ public static class KitCss
     /// The part files that are the look of a whole view whose rules override the app's frame around them (decision 972): served in no layer and linked after the app's own stylesheet, where those rules stood before they were parts.
     /// Keep it short: a part that does not have to beat the app's own rules belongs in the layer parts.
     /// </summary>
-    public static readonly string[] AfterApp = ["c/SessionBar.css", "c/SessionPhone.css", "c/PictureTiles.css"];
+    public static readonly string[] AfterApp = ["c/SessionBar.css", "c/SessionPhone.css", "c/SessionFiles.css", "c/SessionClipboard.css", "c/StartTiles.css"];
 
     private const string Prefix = "kitsrc/";
 

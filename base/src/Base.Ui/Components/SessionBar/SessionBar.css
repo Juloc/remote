@@ -1,11 +1,12 @@
 /* The bar of a session on a PC and its menus (SessionBar.cs, decision 972): one flat row of 38 px, a sign and a word per menu, menus 318 px wide (the clipboard 400, the files 640). The app's script builds what stands in it;
  * the class names are the contract. Linked after the app's own stylesheet and in no layer (KitCss.AfterApp): it wins over the app's frame rules of a session as it did when it stood at the end of that stylesheet.
  * A rule for a class that the phone view knows too (.xmn, .mr, .msl ...) is held inside its own place (:where(.xpop) adds no weight), so nothing of one part reaches the other. The look of its buttons with .btn is in Button.css. */
-.rs2 :is(.pcrow, .xpop) button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; min-height: 0; box-shadow: none; cursor: pointer; }
+.rs2 :is(.pcrow, .xpop) button { font: inherit; color: inherit; border: 0; background: none; margin: 0; box-shadow: none; cursor: pointer; }
+.rs2 :is(.pcrow, .xpop) button:where(:not(.btn)) { padding: 0; min-height: 0; }     /* the key of the message line keeps its size (Button.css) */
 .rs2 :is(.pcrow, .xpop, .rs-panel.sp-menu) button:focus-visible, .rs2 .xpop input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 :where(.pcrow, .xpop, .rs-panel) .xi { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 :where(.pcrow, .xpop, .rs-panel) .xi.s { width: 16px; height: 16px; }
-.rs2 .rs-top.pcrow { display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 5px 0 6px; border: 0; background: var(--surface); box-shadow: inset 0 -2px 0 var(--cat, var(--hair)); overflow: hidden; touch-action: none; font: 14px/1.4 var(--font); }
+.rs2 .rs-top.pcrow { display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 5px 0 6px; border: 0; background: var(--surface); box-shadow: var(--ring-machine); overflow: hidden; touch-action: none; font: 14px/1.4 var(--font); }
 .rs2 .pcrow .xi { width: 18px; height: 18px; }
 .rs2 .pcrow .xi.s { width: 14px; height: 14px; }
 .rs2 .pcrow .xname { display: flex; flex: none; align-items: center; gap: 10px; height: 32px; min-width: 0; max-width: 210px; padding: 0 8px 0 5px; border-radius: 9px; }
@@ -18,7 +19,7 @@
 .rs2 .pcrow .xwd .xi { width: 19px; height: 19px; color: var(--accent-ink); --icon-area: color-mix(in oklab, var(--accent) 20%, transparent); }
 .rs2 .pcrow .xwd.held span { color: var(--accent-ink); font-weight: 700; }
 .rs2 .xwd .pc { position: absolute; left: 8px; bottom: 2px; width: var(--v, 0); max-width: calc(100% - 16px); height: 3px; border-radius: 9px; background: var(--accent); }
-.rs2 .xwd .mi { position: absolute; left: 21px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
+.rs2 .xwd .mi { position: absolute; left: 21px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: var(--ring-gap); }
 .rs2 .pcrow .msgwrap { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
 .rs2 .pcrow .xst { flex: none; height: 32px; padding: 0 9px; border-radius: 9px; font-size: 12.5px; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rs2 .pcrow .xst:hover { background: var(--accent-soft); }
@@ -39,7 +40,7 @@
 .rs2 .rs-top.rs-intitle { height: 0; min-height: 0; padding: 0; box-shadow: none; overflow: hidden; visibility: hidden; }
 /* full screen: a line of the machine's colour stays at the top edge while the row is away */
 .rs2.only-picture.cat-line::before { content: ""; position: absolute; z-index: 29; top: 0; left: 0; right: 0; height: 4px; background: var(--cat); pointer-events: none; }
-.rs2.only-picture > .rs-top.pcrow { box-shadow: inset 0 -2px 0 var(--cat, var(--hair)); }
+.rs2.only-picture > .rs-top.pcrow { box-shadow: var(--ring-machine); }
 
 .xpop { position: absolute; z-index: 600; width: max-content; max-width: calc(100% - 16px); overflow: auto; padding: 8px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--plate-float); font: 14px/1.4 var(--font); animation: x-in .12s; }
 .xpop:focus { outline: 0; }
@@ -57,7 +58,7 @@
 .rs2 .xpop .mr.danger, .rs2 .xpop .mr.danger > .xi { color: var(--danger); }
 .rs2 .xpop .mr:disabled { opacity: .6; cursor: default; }
 :where(.xpop) .xtg { position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--surface-4); flex: none; transition: background .15s; }
-:where(.xpop) .xtg::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: var(--knob-drop); transition: translate .15s; }
+:where(.xpop) .xtg::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ses-knob); box-shadow: var(--ses-knob-drop); transition: translate .15s; }
 :where(.xpop) .xtg.on { background: var(--accent); }
 :where(.xpop) .xtg.on::after { translate: 14px; background: var(--on-accent); }
 :where(.xpop) .mc { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
@@ -69,9 +70,9 @@
 :where(.xpop) .mnum b { margin-right: 3px; font-size: 19px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
 :where(.xpop) .mnum .amb b { color: var(--warn-figure); }
 :where(.xpop) .mnum .red b { color: var(--danger); }
-:where(.xpop) .xmn > .mkg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 3px 2px; }
+:where(.xpop) .xmn > .mkg { display: grid; grid-template-columns: repeat(4, minmax(max-content, 1fr)); gap: 5px; padding: 3px 2px; }     /* a long chord takes more of the row */
 :where(.xpop) .xmn > .mkg.f { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.rs2 .xpop .xmn > .mkg button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 34px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rs2 .xpop .xmn > .mkg button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 4px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .rs2 .xpop .xmn > .mkg.f button { height: 29px; }
 .rs2 .xpop .xmn > .mkg button:hover { color: var(--accent-ink); }
 .rs2 .xpop .xmn > .mkg button.on { background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-accent); }
@@ -104,9 +105,9 @@
 :where(.xpop) .msl b { min-width: 46px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 :where(.xpop) .xrg { flex: 1; min-width: 0; width: 100%; height: 28px; margin: 0; appearance: none; background: none; cursor: pointer; }
 :where(.xpop) .xrg::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--track) var(--p, 50%)); }
-:where(.xpop) .xrg::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--thumb); box-shadow: var(--thumb-drop); }
+:where(.xpop) .xrg::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ses-thumb); box-shadow: var(--ses-thumb-drop); }
 :where(.xpop) .xrg::-moz-range-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--track) var(--p, 50%)); }
-:where(.xpop) .xrg::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: var(--thumb-drop); }
+:where(.xpop) .xrg::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--ses-thumb); box-shadow: var(--ses-thumb-drop); }
 :where(.xpop) .mlev { height: 6px; margin: 3px 10px 7px 39px; overflow: hidden; border-radius: 9px; background: var(--track); }
 :where(.xpop) .mlev i { display: block; width: 100%; height: 100%; border-radius: 9px; background: var(--ok); transform: scaleX(var(--v, 0)); transform-origin: 0 0; transition: transform .2s; }
 :where(.xpop) .fx { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 2px 0 8px; font-weight: 550; }
@@ -117,9 +118,9 @@
 :where(.xpop) .xsw { display: grid; grid-template-columns: repeat(2, 190px); gap: 10px; padding: 6px; }
 .rs2 .xpop .xsw > button { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 6px; border-radius: 16px; text-align: left; }
 .rs2 .xpop .xsw > button:hover { background: var(--accent-soft); }
-.rs2 .xpop .xsw > button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.rs2 .xpop .xsw > button.on { background: var(--accent-soft); box-shadow: var(--ring-in-chosen); }
 :where(.xpop) .xsw .xth { display: grid; place-items: center; height: 112px; overflow: hidden; border-radius: 12px; background: var(--set-in-fill); }
-:where(.xpop) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; }
+:where(.xpop) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 :where(.xpop) .xsw .n { display: flex; align-items: center; gap: 11px; padding: 9px 4px 4px; font-weight: 600; min-width: 0; }
 :where(.xpop) .xsw .n .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs2 .xpop .xsw .all { display: flex; flex-direction: row; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 9px; height: 42px; text-align: center; font-weight: 600; color: var(--accent-ink); }
@@ -127,27 +128,23 @@
 
 /* the clipboard, the files of a terminal and the vault of a PC: menus under their word (side-panel.js) */
 .rs2 .rs-panel.sp-menu { position: absolute; z-index: 600; width: 400px; max-width: calc(100% - 16px); height: min(520px, calc(100% - 54px)); border: 0; border-radius: 16px; box-shadow: var(--plate-float); animation: x-in .12s; overflow: hidden; }
-.rs2 .rs-panel.sp-menu:has(.sp-files:not([hidden])) { width: 640px; }
+.rs2 .rs-panel.sp-menu:has(.sp-files:not([hidden])) { width: 640px; height: auto; max-height: min(520px, calc(100% - 54px)); }
 .rs2 .rs-panel.sp-menu.sp-wide { width: 660px; }
 .rs2 .rs-panel.sp-menu .sp-head { padding: var(--s2) var(--s2) 0 var(--s3); }
 .rs2 .rs-panel.sp-menu .sp-title { font-size: 15px; font-weight: 650; }
-/* the clipboard as a menu: no head of its own, "Clear" at the top, the secrets note at the end */
+/* the clipboard as a menu: no head of its own (SessionClipboard.css holds what stands in it) */
 .rs2 .rs-panel.sp-menu:has(.sp-clip:not([hidden])) { height: auto; max-height: min(520px, calc(100% - 54px)); }
-.rs2 .rs-panel.sp-menu:has(.sp-clip:not([hidden])) .sp-head, .rs2 .rs-panel.sp-menu .clip-head, .rs2 .rs-panel.sp-menu .clip-note { display: none; }
+.rs2 .rs-panel.sp-menu:has(.sp-clip:not([hidden])) .sp-head { display: none; }
 .rs2 .rs-panel.sp-menu .sp-slot.sp-clip { padding: 8px; }
-.rs2 .rs-panel.sp-menu .sp-clip .clip-list { gap: 1px; }
-.rs2 .rs-panel.sp-menu .sp-clip .clip-row { background: none; border-radius: 12px; }
-.rs2 .rs-panel.sp-menu .sp-clip .clip-row:hover { background: var(--accent-soft); }
-.rs2 .rs-panel.sp-menu .sp-clip .clip-go { min-height: 40px; padding: 0 6px; }
 .rs2 .rs-panel.sp-menu .sp-clip > div:first-child { display: flex; flex-direction: column; }
-.rs2 .rs-panel.sp-menu .clip-clear { order: -1; align-self: flex-end; }
-.rs2 .clip-secret { display: none; }
-.rs2 .rs-panel.sp-menu .clip-secret { display: flex; align-items: center; gap: 6px; padding: 6px 2px 0; font-size: 12.5px; color: var(--text-2); }
 .rs2 .rs-panel.sp-menu .clip-fold { margin-top: 6px; }
 :where(.xpop) .ml .xseg { min-width: 0; }
+:where(.xpop) .ml:has(.xseg > :nth-child(5)) { grid-template-columns: minmax(0, 1fr); }     /* five choices: the whole width, below the word */
 .rs2 .xpop .ml .xseg button { padding: 0 2px; font-size: 12.5px; }
 :where(.pcrow, .xpop) .mk > i .xi { width: 74%; height: 74%; }
 .rs2 .rs-panel.sp-menu .togl { margin: 4px 0 0; }     /* the look of this .btn: Button.css */
+/* a note of the machine, in a menu of the bar or the phone's sheet */
+.mnote { padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* the standing example of the catalogue: the menu stands inside its own box */
 .rs2.ses-sample { position: relative; height: 16rem; }
 .rs2.ses-sample > .xpop { top: 44px; left: 12px; }

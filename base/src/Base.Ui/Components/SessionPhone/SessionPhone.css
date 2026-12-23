@@ -4,7 +4,8 @@
 .rs2.rs-phone > .rs-top, .rs2.rs-phone > .term-tabs { display: none; }
 .rs2.rs-phone > .rs-bot { background: var(--surface); border: 0; padding: 0; }
 .rs2 :where(.prow, .psh) .xi { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; box-shadow: none; min-height: 0; min-width: 0; translate: none; transform: none; padding: 0; margin: 0; cursor: pointer; }
+.rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; box-shadow: none; min-width: 0; translate: none; transform: none; padding: 0; margin: 0; cursor: pointer; }
+.rs2 :is(.prow, .psh) button:where(:not(.mdock .btn)) { min-height: 0; }     /* a key of a docked panel keeps its size for a finger (Button.css) */
 .rs2 .prow { position: relative; display: flex; align-items: center; height: calc(38px + env(safe-area-inset-bottom)); padding: 0 2px calc(4px + env(safe-area-inset-bottom)) 3px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .rs2 .pright { position: relative; flex: none; display: flex; width: 76px; }
 .rs2 .prow .pk { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: calc(32px + var(--ex, 0px)); padding: 0 calc(6px + var(--ex, 0px) / 2); border-radius: 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
@@ -25,7 +26,7 @@
 .rs2 .pedit .pend { display: block; }
 .rs2 .pedit .pright .pk { visibility: hidden; }
 .rs2 .pedit .psc { touch-action: none; }
-.rs2 .pedit .psc .pk:not(.padd) { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--surface); }
+.rs2 .pedit .psc .pk:not(.padd) { background: var(--surface-2); box-shadow: var(--ring-in-surface); }
 .rs2 .pedit .psc .pk.lift { background: var(--accent-soft); }
 .rs2 .pk .px { position: absolute; top: -7px; right: -3px; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: var(--surface); }
 .rs2 .pk .px .xi { width: 10px; height: 10px; stroke-width: 3.2; }
@@ -36,8 +37,8 @@
 }
 @keyframes ph-wiggle { from { rotate: -1.3deg; } to { rotate: 1.3deg; } }
 
-/* the sheet: as high as its content, at most everything above the row; the strip stays directly above the row */
-.rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: calc(var(--bb, 38px) + var(--mh, 0px)); max-height: calc(100% - var(--bb, 38px) - var(--mh, 0px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+/* the sheet: as high as its content, at most everything above the row; the strip stays directly above the row, whatever else comes */
+.rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: var(--bb, 38px); max-height: calc(100% - var(--bb, 38px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .rs2 .psh[hidden] { display: none; }
 .rs2 .psb { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 12px 10px 8px; font-size: 14px; }
 .rs2 .pst { flex: none; display: flex; margin: 0 10px 6px; padding: 3px; border-radius: 12px; background: var(--side-fill); }
@@ -60,15 +61,16 @@
 .rs2 .psh .mr:disabled { opacity: .6; }
 .rs2 :where(.psh) .mr .sw { transform: scale(.65); transform-origin: right center; margin-left: -19px; pointer-events: none; }
 .rs2 :where(.psh) .mr[aria-checked="true"] > .sw { background: var(--accent); }
-.rs2 :where(.psh) .mr[aria-checked="true"] > .sw::after { transform: translateX(22px); background: var(--on-accent); }
+.rs2 :where(.psh) .mr[aria-checked="true"] > .sw::after { transform: translateX(22px); background: var(--on-accent-mark); }
 .rs2 :where(.psh) .mc { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
 .rs2 :where(.psh) .ml { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 4px 3px 10px; font-weight: 550; }
 .rs2 .psh .mini { min-width: 0; margin: 2px 0; }
+.rs2 :where(.psh) .ml:has(.mini > :nth-child(6)) { grid-template-columns: minmax(0, 1fr); }     /* five choices and the thumb: the whole width, below the word */
 .rs2 .psh .mini > button { height: 30px; padding: 0 4px; font-size: 13px; white-space: nowrap; color: var(--text-2); }
 .rs2 .psh .mini > button[aria-pressed="true"] { color: var(--accent-ink); }
-.rs2 :where(.psh) .mkg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 3px 2px; }
+.rs2 :where(.psh) .mkg { display: grid; grid-template-columns: repeat(4, minmax(max-content, 1fr)); gap: 5px; padding: 3px 2px; }
 .rs2 :where(.psh) .mkg.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.rs2 .psh .xmn .mkg button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 36px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rs2 .psh .xmn .mkg button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 36px; padding: 0 4px; border-radius: 9px; background: var(--key-fill); box-shadow: var(--raised); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .rs2 .psh .xmn .mkg.six button { height: 32px; }
 .rs2 .psh .xmn .mkg button.on { background: var(--accent-soft); color: var(--accent-ink); }
 .rs2 .psh .xmn .mkg button.on.fix { background: var(--accent); color: var(--on-accent); }
@@ -113,9 +115,9 @@
 /* the machines: two equal columns, the picture over the whole tile, one line below it (mark, name, "open" at the right) */
 .rs2 :where(.psh) .xsw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rs2 .psh .xsw button { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 6px; border-radius: 16px; text-align: left; }
-.rs2 .psh .xsw button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.rs2 .psh .xsw button.on { background: var(--accent-soft); box-shadow: var(--ring-in-chosen); }
 .rs2 :where(.psh) .xsw .xth { display: grid; place-items: center; height: 104px; overflow: hidden; border-radius: 12px; background: var(--set-in-fill); }
-.rs2 :where(.psh) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; }
+.rs2 :where(.psh) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .rs2 :where(.psh) .xsw .xth .mk { --s: 56px; margin: 0; }
 .rs2 :where(.psh) .xsw .who { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 9px 4px 4px; font-weight: 600; }
 .rs2 :where(.psh) .xsw .who .mk { --s: 28px; margin: 0; }
@@ -126,7 +128,6 @@
 /* the clipboard, the files and the vault stand inside the sheet */
 .rs2 .mdock .sp-slot { flex: none; overflow: visible; padding: 0 2px; }
 .rs2 .mdock .fpanel, .rs2 .mdock .fl { flex: none; width: 100%; }
-.rs2 .mdock .fp-lists { flex: none; width: 100%; flex-direction: column; flex-wrap: nowrap; }
 .rs2 .mdock .fl-rows { flex: none; max-height: 36dvh; }
 .rs2 .mdock .sp-slot.sp-files { overflow: visible; }
 .rs2.rs-phone .psh .clip-auto { display: none; }
@@ -136,15 +137,16 @@
 .rs2 .pnet[hidden] { display: none; }
 .rs2 .pnet.amb, .rs2 .pnet.red { color: var(--danger); }
 .rs2 .phmsg { position: absolute; z-index: 61; left: 0; right: 0; bottom: var(--bb, 38px); padding: 0 6px; }
+.rs2:has(> .psh:not([hidden])) > .phmsg { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }     /* while a sheet is open a message stands at the top edge, so nothing moves below */
 .rs2 .phmsg .rs-msgline:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 6px; white-space: normal; }
 .rs2 .phmsg .ph-line { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 12px; border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); font-size: 13px; line-height: 1.35; }
 .rs2 .phmsg .ph-line > span { flex: 1; min-width: 0; padding: 0; background: none; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .rs2 .phmsg .ph-line > button { flex: none; }     /* the look of its .btn: Button.css */
 .rs2 .phmsg .ph-line > .ph-x { width: 36px; min-width: 36px; padding: 0; font-size: 20px; }
-.rs2 .pmap { position: absolute; z-index: 4; right: 8px; top: 8px; overflow: hidden; border-radius: 7px; box-shadow: 0 0 0 2px var(--surface), var(--shadow-3); pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.rs2 .pmap { position: absolute; z-index: 4; right: 8px; top: 8px; overflow: hidden; border-radius: 7px; box-shadow: var(--ring-gap), var(--shadow-3); pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .rs2 .pmap[hidden] { display: none; }
 .rs2 .pmap canvas { display: block; width: 100%; height: 100%; }
-.rs2 .pmap i { position: absolute; border-radius: 3px; box-shadow: inset 0 0 0 2px var(--accent); }
+.rs2 .pmap i { position: absolute; border-radius: 3px; box-shadow: var(--ring-in-chosen); }
 
 /* sideways: the same row as a column at the right, beside the picture; the sheet lies left of it with the strip between */
 .rs2.rs-phone.ph-land { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
@@ -160,7 +162,7 @@
 .rs2.ph-land .prow .pk::after { inset: 0 -2px; }
 .rs2.ph-land .prow .pend { inset: 20px 0 auto; font-size: 11.5px; }
 .rs2.ph-land .pedit .psc { touch-action: none; }
-.rs2.ph-land .psh { left: auto; right: 44px; top: 0; bottom: var(--mh, 0px); max-height: none; flex-direction: row; align-items: flex-end; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
+.rs2.ph-land .psh { left: auto; right: 44px; top: 0; bottom: 0; max-height: none; flex-direction: row; align-items: flex-end; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
 .rs2.ph-land .psb { width: 400px; max-width: calc(100vw - 100px); max-height: 100%; padding: 12px 14px; border-radius: 18px 0 0 0; background: var(--surface); box-shadow: var(--shadow-3); pointer-events: auto; }
 .rs2.ph-land .pst { flex-direction: column; align-self: stretch; width: 46px; margin: 0; padding: 14px 3px; border-radius: 0; pointer-events: auto; }
 .rs2.ph-land .psh .pst button { flex: 1 1 0; height: auto; }

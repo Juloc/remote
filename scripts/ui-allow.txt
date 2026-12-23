@@ -17,12 +17,6 @@ css	src/Remote/Assets/app.css	.f-ask-row
 css	src/Remote/Assets/app.css	.f-ask-row > .btn
 css	src/Remote/Assets/app.css	.f-ask-text
 css	src/Remote/Assets/app.css	.f-asks
-css	src/Remote/Assets/app.css	.f-job
-css	src/Remote/Assets/app.css	.f-job-bar
-css	src/Remote/Assets/app.css	.f-job-head
-css	src/Remote/Assets/app.css	.f-job-name
-css	src/Remote/Assets/app.css	.f-job-text
-css	src/Remote/Assets/app.css	.f-job.failed .f-job-text
 css	src/Remote/Assets/app.css	.f-jobs
 css	src/Remote/Assets/app.css	.f-menu .f-menu-row
 css	src/Remote/Assets/app.css	.f-menu .f-menu-row, .f-ask .btn, .f-pick .btn, .f-pick .fl-main, .f-pick .fl-crumb
@@ -65,7 +59,6 @@ css	src/Remote/Assets/app.css	.fl-server-name
 css	src/Remote/Assets/app.css	.fl-size, .fl-date
 css	src/Remote/Assets/app.css	.fl-title
 css	src/Remote/Assets/app.css	.fl-tool
-css	src/Remote/Assets/app.css	.fp-lists
 css	src/Remote/Assets/app.css	.fp-off
 css	src/Remote/Assets/app.css	.fpanel
 css	src/Remote/Assets/app.css	.menu-value
@@ -133,28 +126,10 @@ css	src/Remote/Assets/app.css	.rs2 .clip
 css	src/Remote/Assets/app.css	.rs2 .clip-ask
 css	src/Remote/Assets/app.css	.rs2 .clip-ask pre
 css	src/Remote/Assets/app.css	.rs2 .clip-ask-title
-css	src/Remote/Assets/app.css	.rs2 .clip-clear
-css	src/Remote/Assets/app.css	.rs2 .clip-fi
 css	src/Remote/Assets/app.css	.rs2 .clip-fold
 css	src/Remote/Assets/app.css	.rs2 .clip-fold summary
 css	src/Remote/Assets/app.css	.rs2 .clip-fold summary::after
 css	src/Remote/Assets/app.css	.rs2 .clip-fold[open] summary::after
-css	src/Remote/Assets/app.css	.rs2 .clip-go
-css	src/Remote/Assets/app.css	.rs2 .clip-go:disabled
-css	src/Remote/Assets/app.css	.rs2 .clip-head
-css	src/Remote/Assets/app.css	.rs2 .clip-hint
-css	src/Remote/Assets/app.css	.rs2 .clip-ib
-css	src/Remote/Assets/app.css	.rs2 .clip-im
-css	src/Remote/Assets/app.css	.rs2 .clip-list
-css	src/Remote/Assets/app.css	.rs2 .clip-menu
-css	src/Remote/Assets/app.css	.rs2 .clip-menu .btn
-css	src/Remote/Assets/app.css	.rs2 .clip-name
-css	src/Remote/Assets/app.css	.rs2 .clip-row
-css	src/Remote/Assets/app.css	.rs2 .clip-row.gone .clip-fi, .rs2 .clip-row.gone .clip-name
-css	src/Remote/Assets/app.css	.rs2 .clip-sub
-css	src/Remote/Assets/app.css	.rs2 .clip-words
-css	src/Remote/Assets/app.css	.rs2 .clip-words code
-css	src/Remote/Assets/app.css	.rs2 .clip-words code, .rs2 .clip-name
 css	src/Remote/Assets/app.css	.rs2 .cnt
 css	src/Remote/Assets/app.css	.rs2 .keysfor
 css	src/Remote/Assets/app.css	.rs2 .keysfor[hidden]
@@ -223,11 +198,9 @@ css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-top
 css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot
 css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot
 css	src/Remote/Assets/app.css	.rs2.only-picture.peek-top > .rs-top, .rs2.only-picture > .rs-top:has(.rs-msgline > span), .rs2.only-picture > .rs-top:focus-within, .rs2.only-picture.peek-bottom > .rs-bot
-css	src/Remote/Assets/app.css	.rs2.rs-pc .clip-ib .icon
 css	src/Remote/Assets/app.css	.rs2.rs-pc .fl-tool .icon, .rs2.rs-pc .fl-more .icon
 css	src/Remote/Assets/app.css	.rs2.rs-pc .fl-tool, .rs2.rs-pc .fl-more
 css	src/Remote/Assets/app.css	.rs2.rs-pc .sheet
-css	src/Remote/Assets/app.css	.rs2.rs-phone .clip-ib
 css	src/Remote/Assets/app.css	.rs2.rs-phone .fl-main, .rs2.rs-phone .fl-crumb, .rs2.rs-phone .f-ask-all, .rs2.rs-phone .f-ask .btn
 css	src/Remote/Assets/app.css	.rs2.rs-phone .fl-more, .rs2.rs-phone .fl-tool, .rs2.rs-phone .f-job-x
 css	src/Remote/Assets/app.css	.rs2.rs-phone .fl-row

@@ -182,7 +182,6 @@ parts-in-every-place
 passkey-button
 period-stepper
 phone-top-bar-switch
-picture-tiles
 pill
 popover-anchored-to-a-button
 post-and-swap
@@ -207,6 +206,8 @@ search-results-and-sources
 secret-shown-once
 server-marks
 session-bar
+session-clipboard
+session-files
 session-on-a-phone
 settings-group
 settings-group-in-error
@@ -229,6 +230,7 @@ spark-and-meter
 speak-button
 split-button
 start-by-script
+start-tiles
 state-chip--countdown--late-text-and-tint-dot
 state-disabled
 state-empty

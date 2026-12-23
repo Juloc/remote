@@ -41,6 +41,7 @@ public static class RemoteHost
         HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
         RawDoors = SessionDoors.Raw,
         Frame = Base.Ui.AppFrame.TopBar,         // one row at the top and no side menu (the approved drawing, 23 Dec); the settings and the administration are its two gears
+        CalmPhoneBar = true,               // on a phone the bar holds the name, the page's slot and the person; the rest stands in the person's menu
         // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
         [

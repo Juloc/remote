@@ -21,14 +21,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Picture tiles", "A start of things one opens, each with its last picture: the first one large with a key to go on, the others beside it; on a phone rows below. A right click or the dots hold a tile's menu.", typeof(PictureTiles), typeof(PictureTile), Wide = true)]
-    private static IComponent PictureTilesExample()
+    [Example("Lists", "Start tiles", "A start of things one opens, each with its last picture: the first one large with a key to go on, the others beside it; on a phone rows below. A right click or the dots hold a tile's menu.", typeof(StartTiles), typeof(StartTile), Wide = true)]
+    private static IComponent StartTilesExample()
     {
         // show
         Menu More() => new("catalog.nav.open", MenuItem.Link("catalog.nav.open", "/base/catalog"));
-        return new PictureTiles(
-            [new PictureTile("/base/catalog", "Test-Desktop", new ServerMark("01", "Test-Desktop", "monitor"), More()) { LineKey = "catalog.nav.open" },
-             new PictureTile("/base/catalog", "Test-Shell", new ServerMark("02", "Test-Shell", "terminal"), More()) { LineKey = "catalog.nav.open" }],
+        return new StartTiles(
+            [new StartTile("/base/catalog", "Test-Desktop", new ServerMark("01", "Test-Desktop", "monitor"), More()) { LineKey = "catalog.nav.open" },
+             new StartTile("/base/catalog", "Test-Shell", new ServerMark("02", "Test-Shell", "terminal"), More()) { LineKey = "catalog.nav.open" }],
             "catalog.nav.open");
         // end
     }
@@ -38,6 +38,25 @@ internal static partial class CatalogueExamples
     {
         // show
         return new FormActions(Button.Primary("common.save", Ic.Check));
+        // end
+    }
+}
+
+internal static partial class CatalogueExamples
+{
+    [Example("Frame", "Session files", "This device beside the computer: folders and files, what is on its way and what arrived, and the keys that send. The app's script builds the elements, the part is their look; here one side.", typeof(SessionFiles), Wide = true)]
+    private static IComponent SessionFilesExample()
+    {
+        // show
+        return new SessionFiles { Sample = true };
+        // end
+    }
+
+    [Example("Frame", "Session clipboard", "What was copied, with a pin and what can be done with an entry. The app's script builds the elements, the part is their look.", typeof(SessionClipboard), Wide = true)]
+    private static IComponent SessionClipboardExample()
+    {
+        // show
+        return new SessionClipboard { Sample = true };
         // end
     }
 }
