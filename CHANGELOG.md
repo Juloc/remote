@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: a session in a narrow window of a computer takes the keys as soon as it is in front.
 - Added: in JulOS each open computer can be its own group in the taskbar, with the names and pictures of its programs (needs the JulOS version that shows groups).
 - Fixed: signs such as | @ { } typed with Shift (a US keyboard) reach a Linux desktop as they are.
 - Fixed: in a very small window the whole picture is seen, its lower part is no longer cut off.

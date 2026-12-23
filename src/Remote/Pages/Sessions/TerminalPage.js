@@ -27,7 +27,7 @@ import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { createDeskLink } from './desk-link.js';
-import { followLayout } from './layout-follow.js';
+import { followLayout, hasKeys } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
@@ -81,11 +81,11 @@ function TerminalSession(rootEl) {
   const deskPage = readDeskPage();
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: inDeskWindow(deskPage) ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone,
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone || hasKeys(),
     mine: (target) => !!target && !!target.classList && target.classList.contains('xterm-helper-textarea'), live: () => !!view && view.connected && !inBack,
     first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()),
     down: (e) => { if (browserKey(e)) e.preventDefault(); }, up: () => {},
-    focus: () => { if (view && !phone) view.focus(); }, blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
+    focus: () => { if (view && (!phone || hasKeys())) view.focus(); }, blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
     release: () => {}, changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
   });
   setInterval(() => grab.refresh(), 1000);
@@ -474,7 +474,7 @@ function TerminalSession(rootEl) {
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
   }
   if (host) {
-    inBack = !host.attach(window, { front(on) { inBack = !on; if (on) { grab.take(); render(); if (view && !phone) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
+    inBack = !host.attach(window, { front(on) { inBack = !on; if (on) { grab.take(); render(); if (view && (!phone || hasKeys())) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
     setInterval(() => host.line(window, ![...panes.values()].some((p) => p.dropped)), 1000);
   }
   addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });

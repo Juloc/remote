@@ -47,7 +47,7 @@ import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer } from './clip-send.js';
 import { dropZone } from './file-drag.js';
 import { coverPage } from './cover.js';
-import { followLayout } from './layout-follow.js';
+import { followLayout, hasKeys } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
@@ -480,13 +480,13 @@ function RemoteSession(rootEl) {
   frame.stage.append(pcField);
   const focusStage = frame.stage.focus.bind(frame.stage);
   frame.stage.focus = () => { if (phone) focusStage(); else if (!grab.away) pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field; after a way out only the person does
-  frame.stage.addEventListener('focus', () => { if (!phone && !grab.away) pcField.focus({ preventScroll: true }); });
+  frame.stage.addEventListener('focus', () => { if ((!phone || hasKeys()) && !grab.away) pcField.focus({ preventScroll: true }); });
   const takeTyped = () => { const text = pcField.value; pcField.value = ''; if (text && client && client.connected) keys.typed(text); };
   pcField.addEventListener('input', (e) => { if (!e.isComposing) takeTyped(); });
   pcField.addEventListener('compositionend', takeTyped);
   const inPicture = (e) => e.target === pcField || e.target === frame.stage;
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone,
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone || hasKeys(),
     mine: (target) => inPicture({ target }), live: () => !!client && client.connected && !inBack,
     closes: () => !!(ui.pop && ui.pop.isOpen()) || (frame.sheetList || []).some((s) => s.isOpen()),
     first: (e) => tabKey(e, host), sync: (e) => keys.sync(e),
@@ -572,7 +572,7 @@ function RemoteSession(rootEl) {
         inBack = !on;
         micKeeper.seen(!unseen()); if (client) { client.setPaused(unseen()); if (client.audio) client.audio.setActive(on); }
         if (!on) { if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); grab.refresh(); if (document.activeElement) document.activeElement.blur(); return; }
-        fit(); scheduleSize(); shown.schedule(); comeBack(0); grab.take(); if (!phone) frame.stage.focus();
+        fit(); scheduleSize(); shown.schedule(); comeBack(0); grab.take(); if (!phone || hasKeys()) frame.stage.focus();
       },
       end: () => end(),
     });

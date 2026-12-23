@@ -6,6 +6,9 @@
 // The query itself is MEDIA_QUERY of vault-phone-logic.js (a page of another folder, served flat: the pages import it from there).
 const isPhone = (mq) => !!(mq && mq.matches);
 
+/** Whether the person has a mouse and so a keyboard: a narrow window of a computer has the bands of a phone, but its keys go to the machine at once; only on a real phone a focus would open the keyboard of the screen. */
+export const hasKeys = (win = window) => { try { return !win.matchMedia('(pointer: coarse)').matches; } catch { return true; } };
+
 /**
  * @param {object} mq  a MediaQueryList of MEDIA_QUERY (vault-phone-logic.js)
  * @param {(phone: boolean) => void} onChange  called only when the answer to "is this a phone?" really changed
