@@ -50,7 +50,14 @@ Next: sync base 2.0.1-dev.4 when tagged (icons, Clear-Site-Data) and remove the 
 - ut-pages (12 Dec): connection pages fixed for user-test faults 1, 2, 7, 8, 9: the list name leads to `/connections/{id}`, "new for this machine" is a main row action; a failed save of a new connection keeps kind, machine and values (form posts to `?kind=`); kind choice is a stacked row list; the form is in cards (Connection, Sign-in, Screen and sound / Terminal, Notes); shorter switch texts on `/settings/remote`. Test: `ConnectionNewPageTests`.
 Last update: security review of the vault (below), after vault step 5 (editing, decision 13), after vault step 4 (the phone interface, decision 12), after vault step 3 (the interface in the session pages and on /settings), after the server side of the vault settings and the base copy at 2.0.0-dev.49. Branch `claude/project-thread-g7noyk`, nothing pushed.
 
-## Now (23 Dec 2026, late afternoon): the candidate 0.4.0-dev.1
+## Now (23 Dec 2026, night): 0.4.0-dev.2, the look of the approved drawing
+
+- **0.4.0-dev.2**: one flat bar with menus, the start with pictures, the phone's row and sheet, files on both sides, the clipboard with search, last pictures also of terminals (decisions 48 to 51). Its look are base parts (`SessionBar`, `SessionPhone`, `SessionFiles`, `SessionClipboard`, `StartTiles`), base branch `feat/remote-look-82`: lift to the tag as soon as the train has it.
+- **Upgrade from dev.1:** one more table of the app (`007_last_pictures.sql`); dev.1 still starts on the database afterwards only when the base's own scripts did not change, so take a dump first.
+- **Looked at:** clicked through at 1440 and 375 px against a throwaway xrdp 0.10.7 and sshd; typing, clipboard and files both ways; the bar's tools pass the filter of the desk that runs now. **Not tried:** a real window of JulOS, a real phone, Mac, Windows.
+- **Next (dev.3):** pausing a transfer, choice of the sound's way, home network sign, "Programmes only" against a real agent, the 102 kB of the session page.
+
+## Before: the candidate 0.4.0-dev.1
 
 - **0.4.0-dev.1** goes into `dev` with a dev tag: everything below, all keys and the ways out (`docs/KEYS.md`), microphone and clean sound, the picture passed through. Second look beside 0.37: end of `docs/GAPS-0.37.md`. Upgrade and way back: `docs/ROLLBACK-0.4.0.md`. Not deployed.
 - **Goal of the owner:** at least as good as JulOS 0.37 on the PC and the phone (`docs/GAPS-0.37.md`), then the old JulOS is switched off. Open there: 19 (full screen, clipboard, microphone inside a window of the desk: base branch `feat/desk-frame-remote`, the JulOS chat) and 25 (share a terminal with an AI, later).
