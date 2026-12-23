@@ -5,9 +5,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: the vault has one simpler view on phone and computer: the entries for this computer first, one unfolded with large buttons (password, user, 2FA code, copy, more), a PIN pad when locked and a lock button on top; when a password is asked for, one suggestion floats over the picture instead of the row of pills.
+- Added: files of a terminal in one or two lists (two servers side by side on a computer): copy from server to server by dragging or from the menu of a row, drop files and folders of your computer in, drag a file out to the desktop (Chromium); a large sign says where it goes before you let go, and a list at the bottom shows how far it is. A taken name is asked about (replace, keep both, skip), also when a file goes up through the terminal.
 - Changed: the clipboard, the files of a terminal and the vault open in one place: a panel beside the picture on a computer (it stays open while you work), a sheet from below on a phone with five buttons under the keys (paste, clips, files, vault, keyboard).
 - Added: the clipboard keeps the last texts, pictures and files you copied, from all computers, with a preview; one press pastes them. It lives until Remote is closed, and passwords from your vault never enter it. Texts and commands you pin are kept, encrypted, and are on all your devices.
-- Added (server side, the page follows): copy files and folders from one SSH computer to another and upload a file into a folder, if the administrator allows sending files.
 - Changed: putting a file on a computer no longer asks you to confirm that it is you; a file that would be overwritten is still asked about.
 - Added: VNC to a Mac (its built-in Screen Sharing) signs in with the name and password of the Mac user. The line is not encrypted: use it at home or over a VPN.
 - Fixed: the fields and buttons of the sign-in, the certificate question and "Reconnect" answer to a tap and a click; the picture below took them.

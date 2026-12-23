@@ -224,8 +224,9 @@ public sealed class SshNetSession : ISshSession
                 {
                     sftp.UploadFile(data, tempPath, canOverride: false);
                     ct.ThrowIfCancellationRequested();
-                    if (exists) sftp.DeleteFile(final);
-                    sftp.RenameFile(tempPath, final);
+                    if (!exists) sftp.RenameFile(tempPath, final);
+                    else SftpSwap.Run((a, b) => TryReplace(sftp, a, b), sftp.RenameFile, sftp.DeleteFile, tempPath, final,
+                        dir.TrimEnd('/') + "/." + Guid.NewGuid().ToString("N") + ".old", _ => { });      // the old file then stays beside it under that name
                 }
                 // A cut client cannot delete (and may block doing so): when the upload was ended, RemovePartAsync does it on a new connection
                 catch { try { if (!ct.IsCancellationRequested && sftp.Exists(tempPath)) sftp.DeleteFile(tempPath); } catch (Exception) { /* nothing more to do */ } throw; }
@@ -247,6 +248,12 @@ public sealed class SshNetSession : ISshSession
             await RemovePartAsync(client, seen, temp).ConfigureAwait(false);
             throw new SshUploadException(SshUploadRules.Failed);        // no text of the library: it may name paths
         }
+    }
+
+    private static bool TryReplace(SftpClient sftp, string from, string to)
+    {
+        try { sftp.RenameFile(from, to, isPosix: true); return true; }       // posix-rename@openssh.com
+        catch (NotSupportedException) { return false; }
     }
 
     /// <summary>

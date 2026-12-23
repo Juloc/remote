@@ -124,19 +124,7 @@ public sealed class SftpWriter(ISftpSource target, Func<CancellationToken, Task<
     private void Swap(string folder, string name, string part)
     {
         var final = CopyNames.Join(folder, name);
-        if (target.TryReplace(part, final)) return;
-        // no atomic swap on this computer: the old file steps aside and comes back if the new one cannot take its place
-        var aside = CopyNames.Join(folder, CopyNames.Old(name));
-        target.Rename(final, aside);
-        try { target.Rename(part, final); }
-        catch
-        {
-            try { target.Rename(aside, final); }
-            catch (Exception) { PartLeft = SftpPaths.NameOf(aside); }      // the old file lives on under this name
-            throw;
-        }
-        try { target.DeleteFile(aside); }
-        catch (Exception) { PartLeft = SftpPaths.NameOf(aside); }
+        SftpSwap.Run(target.TryReplace, target.Rename, target.DeleteFile, part, final, CopyNames.Join(folder, CopyNames.Old(name)), left => PartLeft = SftpPaths.NameOf(left));
     }
 
     private async Task RemovePartAsync(string part)
