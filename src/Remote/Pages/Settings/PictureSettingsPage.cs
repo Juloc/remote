@@ -28,6 +28,6 @@ public sealed class PictureSettingsPage(ReadPictureChoice read, SavePictureChoic
         page.Title("rs.pictures").Back("/settings").Layout("narrow stack");
         page.Add(new Form("/settings/pictures",
             new Card("rs.pictures", new Muted("rs.pictures_sub"), new FormCheck("keep", "rs.pictures_keep", Form, _keep)),
-            new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")));
+            new FormActions(new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
     }
 }

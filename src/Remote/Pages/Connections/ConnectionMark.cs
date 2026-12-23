@@ -15,6 +15,6 @@ internal static class ConnectionMark
 
     public static void Write(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), c.Label, small: true);
 
-    /// <summary>The full-size mark (the start page: its sheet gives the size).</summary>
-    public static void WriteLarge(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), c.Label);
+    /// <summary>The full-size mark as a part (the start page: the tiles give the size).</summary>
+    public static ServerMark Large(Connection c) => new(c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon)) { Colour = Chosen(c), Label = c.Label };
 }

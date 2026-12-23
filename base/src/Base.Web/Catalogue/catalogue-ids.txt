@@ -104,6 +104,7 @@ floating-window
 folding-card
 foot-bar-of-a-step-flow
 form-dialog
+form-keys
 form-with-fields
 gallery
 glance-parts
@@ -181,6 +182,7 @@ parts-in-every-place
 passkey-button
 period-stepper
 phone-top-bar-switch
+picture-tiles
 pill
 popover-anchored-to-a-button
 post-and-swap
@@ -204,6 +206,8 @@ save-in-files-dialog
 search-results-and-sources
 secret-shown-once
 server-marks
+session-bar
+session-on-a-phone
 settings-group
 settings-group-in-error
 settings-groups-on-one-page
