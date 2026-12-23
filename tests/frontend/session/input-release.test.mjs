@@ -23,3 +23,17 @@ test('Ctrl let go before the letter: the letter is let go on the machine too (it
   sent.length = 0; c.sendKeyEvent(true, r); c.sendKeyEvent(false, r);
   assert.equal(sent.length, 1, 'without Ctrl it is a character as before');
 });
+
+test('a sign made with Shift here is typed without Shift there, and Shift is held again; letters go as they are', () => {
+  const sent = [], c = Object.assign(Object.create(StreamClient.prototype), { flushMove() {}, noteInput() {}, send: (b) => sent.push([...b]), mods: { ctrl: false, alt: false, super: false }, held: new Set(), heldKeysyms: new Set(), shortcutKeys: new Map(), layout: 'de', last: {} });
+  const shift = 0xffe1, at = (ch) => ch.codePointAt(0), up = [5, 0x2a, 0], down = [5, 0x2a, 2];
+  for (const ch of ['|', '@', '{', '#']) {
+    sent.length = 0; c.sendKeyEvent(true, shift); c.sendKeyEvent(true, at(ch)); c.sendKeyEvent(false, at(ch)); c.sendKeyEvent(false, shift);
+    assert.deepEqual(sent, [down, up, [6, 0, at(ch)], down, up], ch);
+  }
+  sent.length = 0; c.sendKeyEvent(true, shift); c.sendKeyEvent(true, at('A')); c.sendKeyEvent(false, shift);
+  assert.deepEqual(sent, [down, [6, 0, 65], up]);
+  sent.length = 0; c.sendKeyEvent(true, shift); c.sendKeyEvent(true, at('Ü'));          // its own key with its own Shift; the one of the person is held again afterwards
+  assert.deepEqual(sent, [down, up, down, [5, 0x1a, 2], [5, 0x1a, 0], up, down]); assert.ok(c.held.has(0x2a << 1));
+  c.sendKeyEvent(false, shift); sent.length = 0; c.sendKeyEvent(true, at('|')); assert.deepEqual(sent, [[6, 0, 124]]);
+});

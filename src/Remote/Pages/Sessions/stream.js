@@ -670,9 +670,22 @@ export class StreamClient {
       if (code !== undefined) { if (pressed) this.shortcutKeys.set(cp, code); this.key(code, 0, pressed); return; }
     }
     const german = this.layout === 'de' ? GERMAN_KEYS[char] : undefined;
-    if (german) { if (pressed) this.tapLayoutKey(german); return; }
-    if (pressed) this.noteInput();
-    if (pressed) for (const unit of char) { for (let i = 0; i < unit.length; i++) { this.send(Uint8Array.of(OUT.unicode, unit.charCodeAt(i) >> 8, unit.charCodeAt(i) & 255)); } }
+    if (!pressed) return;
+    if (german) { this.withoutShift(() => this.tapLayoutKey(german)); return; }
+    this.noteInput();
+    const type = () => { for (const unit of char) { for (let i = 0; i < unit.length; i++) { this.send(Uint8Array.of(OUT.unicode, unit.charCodeAt(i) >> 8, unit.charCodeAt(i) & 255)); } } };
+    if (char.toLowerCase() !== char.toUpperCase()) type(); else this.withoutShift(type);
+  }
+
+  /**
+   * The character is ready made by this device's keyboard, but xrdp types it again on the keys of the machine's layout: with Shift still held, Shift+7 for a "/" is right and AltGr+Q for an "@" of a US keyboard
+   * becomes another character. So Shift is let go around it and held again (Shift+click goes on working).
+   */
+  withoutShift(type) {
+    const held = [0x2a, 0x36].filter((code) => this.held.has(code << 1));
+    for (const code of held) this.key(code, 0, false);
+    type();
+    for (const code of held) this.key(code, 0, true);
   }
 
   /**

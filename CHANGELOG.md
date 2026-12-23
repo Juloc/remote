@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: signs such as | @ { } typed with Shift (a US keyboard) reach a Linux desktop as they are.
 - Changed: all keys go to the computer as soon as its session is in front, also reload, search, print, F-keys and "back" (keyboard and mouse buttons 4 and 5). Opened as an installed app also Ctrl+W, Ctrl+T, Ctrl+N and Ctrl+Tab; in full screen also Esc, Alt+Tab and the Windows key. Ctrl+Alt+Shift gives the keys back to the browser until you click into the session, and so does the right Ctrl if you choose it (Keys menu); in full screen the bar at the top edge has them for as long as the mouse is on it.
 - Changed: the browser's back button no longer leaves an open session by accident, and in a tab Ctrl+W asks before it closes one.
 - Fixed: a letter stayed pressed on the computer when Ctrl was let go before it, and a mouse button when it was let go beside the picture.
