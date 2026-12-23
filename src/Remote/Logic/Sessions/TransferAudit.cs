@@ -14,7 +14,7 @@ public sealed class TransferAudit(AuditStore audit, ILogger<TransferAudit> log)
 {
     public const string Upload = "remote.upload", Download = "remote.download";
 
-    private static readonly HashSet<string> Results = ["ok", "cancelled", "failed", "too_big", "not_allowed", "no_clipboard", "stepup", "off", "busy", "bad_dir", "bad_name", "exists", "too_large"];
+    private static readonly HashSet<string> Results = ["ok", "cancelled", "failed", "too_big", "not_allowed", "no_clipboard", "off", "busy", "bad_dir", "bad_name", "exists", "too_large"];
 
     /// <summary>The event of a direction.</summary>
     public static string EventOf(TransferDirection direction) => direction == TransferDirection.Up ? Upload : Download;

@@ -51,7 +51,7 @@ Waves (one builder each, disjoint files): **W1** small finds and the trust step 
 | Files | An image copied on the machine: view, copy, save | w/app.js `renderRemoteItem` | built: the clip sheet shows it with save and copy; an offer the device refused (no gesture) waits and is offered again at the next tap or key, lost after one minute, and after a reconnect (resume keeps it, a new session drops the list) | W3 |
 | Files | Files copied on the machine: download, a folder as ZIP, progress | w/app.js `downloadRemote` | built: file rows in the clip sheet with download, save as ZIP, progress and cancel | W3 |
 | Files | Clipboard diagnostics | w/clipdiag.js | built: `clipdiag.js`, `diag-sheet.js`; shorter than 0.37 | W4 |
-| Files | Terminal upload with second-factor approval | w/term-upload.js | built: behind the base's step-up (AUTH-15, 5-minute window, one-button confirm in a new tab); checked per upload on the server, no check of its own | W3 |
+| Files | Terminal upload with second-factor approval | w/term-upload.js | dropped (docs/DECISIONS.md 40, the owner, 15 Dec): no confirmation step, the button is the confirmation; the administrator's switch and the question before overwriting stay | W3 |
 | Files | Audit log of transfers | FileAuditStore.cs | built: every transfer writes one line (`remote.upload` / `remote.download`: connection, files, bytes, way, result; never a name or content) into the base's `AuditStore`, no table of its own; shown in the security history | W3 |
 | Files | Browse and download files of an SSH connection | Files/RemoteFileEndpoints.cs | built | W5 |
 | Sound | On/off, volume | w/desktop-remote.js | same | |

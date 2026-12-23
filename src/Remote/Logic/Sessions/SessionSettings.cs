@@ -9,7 +9,11 @@ using Remote.Integrations.Ssh;
 namespace Remote.Sessions;
 
 /// <summary>What the settings say now (<see cref="SessionSettingRules"/>), with the defaults for what is not set.</summary>
-public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx, DriveRoot Drive, OutboundRules Network);
+public sealed record SessionLimits(int KeepSeconds, int MaxSessions, bool RdpGfx, DriveRoot Drive, OutboundRules Network)
+{
+    /// <summary>The most bytes one copy from server to server may move.</summary>
+    public long CopyMaxBytes { get; init; } = SessionSettingRules.DefaultCopyMaxMb * 1024L * 1024;
+}
 
 /// <summary>
 /// Reads the settings of the sessions and hands them to the engine, which holds them as plain values (the relay's keep time, the registry's limit, the RDPGFX switch). Read again when the last read is older than
@@ -43,7 +47,8 @@ public sealed class SessionSettings(SettingsStore store, ScreenRelay relay, SshR
             registry.SetMaxPerUser(max);
             GfxSettings.Enabled = gfx;
             _readAt = time.GetUtcNow();
-            return _current = new SessionLimits(keep, max, gfx, drive, outbound.Rules(OwnExceptions(stored)));
+            var copyMax = Int(stored, SessionSettingRules.CopyMaxMb, SessionSettingRules.DefaultCopyMaxMb) * 1024L * 1024;
+            return _current = new SessionLimits(keep, max, gfx, drive, outbound.Rules(OwnExceptions(stored))) { CopyMaxBytes = copyMax };
         }
         finally { _gate.Release(); }
     }
