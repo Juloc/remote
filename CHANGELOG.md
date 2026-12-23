@@ -15,6 +15,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: when the line breaks (another app in front on the phone, a change from Wi-Fi to mobile), the session comes back by itself, without signing in again.
 - Improved: after a zoom the part you look at becomes sharp first, and a still picture gets more of the line for it.
 - Fixed: on a phone the zoom buttons enlarge the picture of a machine that keeps its size (a Mac, some VNC servers); they only made it less sharp.
+- Fixed: the whole picture of a machine that keeps its size is shown; its lower edge (the Dock of a Mac) was cut off in a wide window. A connection without an agent has no empty strip below the picture.
 - Changed: "Fastest response" now also asks an RDP computer for fewer colours (16 bit). The colours change with the next connection, not in a running or kept session.
 - Changed: your own keys (the key rows on a phone, your combinations and actions) are the same on all your devices. Touch settings stay per device.
 - Changed: VNC sessions can use the Tight encoding, which many VNC servers prefer; a slow line carries less data.

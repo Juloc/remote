@@ -252,6 +252,7 @@ export function buildComputerBars(frame, a) {
 
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
+  frame.bot.hidden = true;          // empty until a machine's agent tells its windows: a connection without one has no row here
   let sig = '';
   const tbtn = (g) => {
     const w = el('span', 'tb-wrap'), b = programButton(g, 'tbtn', 80);

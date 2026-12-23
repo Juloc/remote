@@ -1,7 +1,7 @@
 // How much of the picture the page asks to see (message 19): window x zoom, and when it is sent. node --test tests/frontend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keepsItsSize, seenPart, viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { keepsItsSize, tookSize, seenPart, viewSize, ViewReport } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 import { vmSize } from '../../../src/Remote/Pages/Sessions/taskbar-geom.js';
 
 const stage = { w: 390, h: 700 };
@@ -76,4 +76,10 @@ test('a machine keeps its size when the picture still differs some seconds after
   assert.equal(keepsItsSize({ pic: { w: 932, h: 1670 }, asked, since: 60000 }), false);    // rounded by the machine
   assert.equal(keepsItsSize({ pic: { w: 0, h: 0 }, asked, since: 60000 }), false);
   assert.equal(keepsItsSize({ pic: { w: 600, h: 338 }, asked: null, since: 60000 }), false);
+});
+test('a machine took the size when the picture has it, but for its rounding', () => {
+  const asked = { w: 1280, h: 720 };
+  assert.equal(tookSize({ w: 1276, h: 712 }, asked), true);
+  assert.equal(tookSize({ w: 1280, h: 672 }, asked), false);
+  assert.equal(tookSize({ w: 0, h: 0 }, { w: 0, h: 0 }), false);
 });
