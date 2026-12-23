@@ -50,7 +50,8 @@ import { coverPage } from './cover.js';
 import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
-import { watchKeyLock } from './kb-lock.js';
+import { createKeyLock } from './kb-lock.js';
+import { createKeyGrab, browserKey, outRows } from './keys-grab.js';
 import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
 import { createDiagSheet } from './diag-sheet.js';
 import { audioLines, micPermission } from './audiodiag.js';
@@ -70,7 +71,7 @@ const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.
 const FRESH_WAITS = [1000, 4000, 10000];
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
 const TAKEN_OVER = 'Another connection took over this session.';
-const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
+const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print, BrowserBack: 0x1008ff26, BrowserForward: 0x1008ff27, BrowserRefresh: 0x1008ff29, BrowserHome: 0x1008ff18 };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
 
 const root = document.querySelector('.rs-session');
@@ -157,8 +158,10 @@ function RemoteSession(rootEl) {
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); } });
-  watchKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, say: (text) => { if (text) note(text, 6000); }, texts: { locked: t('rs.js.kblock_on'), unavailable: inDeskWindow(readDeskPage()) ? '' : t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: () => grab.leave() });
+  /* the lock of the system keys in full screen, for as long as the session has the keys (kb-lock.js): this page, the page of tabs around it, or the desk */
+  const deskPage = readDeskPage(), framedByDesk = inDeskWindow(deskPage);
+  const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: framedByDesk ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => { if (text) note(text, 6000); }, texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   // a machine that keeps its own size takes no other resolution: there the buttons enlarge the picture itself (phone), and the display zoom is off as with a fixed resolution
   const ownSize = () => !!(fixed || spec.resolution) || (!!display && keepsItsSize({ pic: { w: display.getWidth(), h: display.getHeight() }, asked: lastSent, since: Date.now() - Math.max(gate.lastSendAt, connectedAt) }));
@@ -167,7 +170,7 @@ function RemoteSession(rootEl) {
   const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
   const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
   let popped = null, stopPopWatch = null, autoTake = own;
-  const common = { t, own, popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const common = { t, own, keyOuts: () => outRows(grab, t), popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -299,7 +302,7 @@ function RemoteSession(rootEl) {
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }));
     info.tick(now);
   }
-  setInterval(() => { if (host) host.line(window, !everConnected || !reconnecting && !lostForGood); if (!unseen()) updateInfo(); }, 1000); updateInfo();
+  setInterval(() => { grab.refresh(); if (host) host.line(window, !everConnected || !reconnecting && !lostForGood); if (!unseen()) updateInfo(); }, 1000); updateInfo();
 
   /* ---------- keys, clipboard, resolution, sound ---------- */
   function chord(text) {
@@ -461,14 +464,22 @@ function RemoteSession(rootEl) {
   pcField.spellcheck = false; pcField.tabIndex = -1; pcField.inputMode = 'none';
   frame.stage.append(pcField);
   const focusStage = frame.stage.focus.bind(frame.stage);
-  frame.stage.focus = () => { if (phone) focusStage(); else pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field
-  frame.stage.addEventListener('focus', () => { if (!phone) pcField.focus({ preventScroll: true }); });
+  frame.stage.focus = () => { if (phone) focusStage(); else if (!grab.left) pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field; after a way out only the person does
+  frame.stage.addEventListener('focus', () => { if (!phone && !grab.left) pcField.focus({ preventScroll: true }); });
   const takeTyped = () => { const text = pcField.value; pcField.value = ''; if (text && client && client.connected) keys.typed(text); };
   pcField.addEventListener('input', (e) => { if (!e.isComposing) takeTyped(); });
   pcField.addEventListener('compositionend', takeTyped);
   const inPicture = (e) => e.target === pcField || e.target === frame.stage;
-  frame.stage.addEventListener('keydown', (e) => { if (inPicture(e) && client && client.connected && keys.down(e) === 'stop') e.preventDefault(); });
-  frame.stage.addEventListener('keyup', (e) => { if (inPicture(e) && client && keys.up(e)) e.preventDefault(); });
+  const grab = createKeyGrab({
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, computer: () => !phone,
+    mine: (target) => inPicture({ target }), live: () => !!client && client.connected && !inBack,
+    closes: () => !!(ui.pop && ui.pop.isOpen()) || (frame.sheetList || []).some((s) => s.isOpen()),
+    first: (e) => tabKey(e, host), sync: (e) => keys.sync(e),
+    down: (e) => { if (keys.down(e) === 'stop' || browserKey(e)) e.preventDefault(); }, up: (e) => { if (keys.up(e)) e.preventDefault(); },
+    focus: () => frame.stage.focus(), blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
+    release: () => { if (client) client.releaseAll(); keys.clear(); },
+    changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), back: t('rs.js.keys_back') },
+  });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
   const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };
   addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
@@ -545,12 +556,11 @@ function RemoteSession(rootEl) {
       front(on) {
         inBack = !on;
         if (client) { client.setPaused(unseen()); if (client.audio) client.audio.setActive(on); }
-        if (!on) { if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); return; }
-        fit(); scheduleSize(); shown.schedule(); comeBack(0); if (!phone) frame.stage.focus();
+        if (!on) { if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); grab.refresh(); if (document.activeElement) document.activeElement.blur(); return; }
+        fit(); scheduleSize(); shown.schedule(); comeBack(0); grab.take(); if (!phone) frame.stage.focus();
       },
       end: () => end(),
     });
-    document.addEventListener('keydown', (e) => tabKey(e, host), true);
   }
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
@@ -639,6 +649,8 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
+      if (st === 5) keys.clear();          // the line is gone: no key counts as held any more (the server lets them go on the machine)
+      setTimeout(() => grab.refresh(), 0);
       if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));

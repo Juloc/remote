@@ -56,3 +56,13 @@ test('a dead key and its letter are left to the field and come as one text', () 
   assert.equal(charKeysym('é'), 0xe9);
   assert.deepEqual(out, ['+é', '-é', '+e']);
 });
+
+test('a modifier whose release never came (the window manager took it) is let go with the next event', () => {
+  const { k, out } = make();
+  k.down(ev('Alt', 'AltLeft', { altKey: true })); k.down(ev('Shift', 'ShiftLeft', { altKey: true, shiftKey: true }));
+  k.sync({ altKey: false, shiftKey: true });
+  assert.deepEqual(out, ['+AltLeft', '+ShiftLeft', '-AltLeft']);
+  const g = make();
+  g.k.down(ev('AltGraph', 'AltRight', { altGr: true })); g.k.sync(ev('q', 'KeyQ', { altGr: true }));
+  assert.deepEqual(g.out, ['+AltRight'], 'AltGr shows no altKey on Linux and is still held');
+});

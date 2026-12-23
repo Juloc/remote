@@ -10,7 +10,7 @@ import { appChoices } from './remote-apps.js';
 import { createProgramBar } from './bar-programs.js';
 import { bandMenus, connectionMenuKeys, keysMenuKeys, zoomState } from './session-parts.js';
 import { actionItems, actionMenuItems } from './action-list.js';
-import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
+import { viewItems, soundItems, comboMenuItems, windowsItems, rowItem } from './pc-menus.js';
 
 /** A menu or list that opens under/over an anchor, one at a time; a tap outside, Escape or a choice closes it. `signal` ends its listeners on the document (the bands were built again). */
 export function createPopups(signal) {
@@ -45,6 +45,7 @@ const menuItem = (it, close) => {
  * @param {object} frame  buildSessionFrame()
  * @param {object} a      { t, kind ('rdp'|'vnc'|'ssh'), machine, info, name, vault, reconnect, fullscreen, back, end, openUrl? (terminal), rows (KeyRows: the hold keys, the combinations, the editor),
  *                          view: { zoom: {percent(), fixed(), step, set, fit}, rows(): setting rows, perf: {on, toggle}, font: {smaller, larger, reset, search} }, sound: { rows() }, windows: { state(), refresh(), setMode, loadApps, launch, activate },
+ *                          keyOuts(): the switches of the ways out (keys-grab.js),
  *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: of agent-bar.js (click, activate, close, minimise, closeAll, minimiseAll, launch, loadApps, togglePin, movePin; drawn by bar-programs.js) }
  */
 export function buildComputerBars(frame, a) {
@@ -153,7 +154,10 @@ export function buildComputerBars(frame, a) {
       ...a.rows.combos().map(({ def }) => row({ label: a.rows.labelOf(def), icon: 'keyboard', run: () => a.rows.run(def) })),
       el('div', 'menu-sep'),
       row({ label: t('rs.js.more_keys'), icon: 'more', keep: true, run: () => keys.menu.replaceChildren(...moreKeys()) }),
+      ...(a.keyOuts ? [row({ label: t('rs.js.out_head'), icon: 'logout', keep: true, run: () => keys.menu.replaceChildren(...keyOuts()) })] : []),
   ];
+  /** How the keys come back to the browser (keys-grab.js): each way on or off. */
+  const keyOuts = () => [row({ label: '‹ ' + t('rs.js.keys'), keep: true, run: () => keys.menu.replaceChildren(...keysHome()) }), el('div', 'menu-label', t('rs.js.out_head')), ...a.keyOuts().map((r) => row(rowItem(r, t)))];
   const keys = dropdown({ label: t('rs.js.keys'), lead: 'keyboard', chevron: false, cls: 'right', custom: keysHome });
   keys.menu.classList.add('kmenu');
   const moreKeys = () => {

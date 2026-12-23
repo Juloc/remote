@@ -7,7 +7,7 @@ Remote opens your machines in the browser: a desktop or a terminal, from your ph
 ## What it does
 
 - **One list of your machines.** Every connection in one place, grouped by machine or by your own folders, with its state (online or offline), a search, your own icon and order, and a button for a new one. A quick connect opens a machine without saving anything.
-- **A desktop in the browser.** Picture, sound, clipboard, keys such as Ctrl+Alt+Del, a choice of resolution and full screen, the keyboard locked to the session in full screen, its own window if you like. A session that loses its line is taken up again, and one you left can be taken back on another device.
+- **A desktop in the browser.** Picture, sound, clipboard, keys such as Ctrl+Alt+Del, a choice of resolution and full screen, all keys go to the session (in full screen also Esc and Alt+Tab), its own window if you like. A session that loses its line is taken up again, and one you left can be taken back on another device.
 - **Files both ways.** Copy text, pictures, files and whole folders between your device and the machine, with progress; a folder arrives as a ZIP.
 - **A terminal in the browser.** Tabs and split panes, copy, paste, search and font size, with the extra keys a phone keyboard lacks. A terminal in tmux comes back by itself after the line drops, and the files of the machine can be browsed and downloaded.
 - **Your login stays on the server.** The browser gets a one-time ticket, never a password. A connection can also ask for the password each time; it is then used once and not stored. No connection can reach the server itself or its own networks, unless an administrator allows a network.

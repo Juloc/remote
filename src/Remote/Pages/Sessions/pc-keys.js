@@ -6,6 +6,14 @@ import { KS, charKeysym } from './keys-shortcuts.js';
 
 export const MOD_CODES = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
 const SHIFT = ['ShiftLeft', 'ShiftRight'], CTRL = ['ControlLeft', 'ControlRight'], ALT = ['AltLeft', 'AltRight', 'AltGraph'], META = ['MetaLeft', 'MetaRight'];
+/**
+ * The modifiers noted as held that an event says are not: their release never came (a window manager swallows the Alt of its own Alt+Tab). held: the codes; e: any key or mouse event.
+ */
+export function staleMods(held, e) {
+  const graph = !!(e.getModifierState && e.getModifierState('AltGraph'));
+  const up = [[CTRL, e.ctrlKey || graph], [SHIFT, e.shiftKey], [ALT, e.altKey || graph], [META, e.metaKey]].filter(([, on]) => !on).flatMap(([codes]) => codes);
+  return [...held].filter((c) => c !== e.code && up.includes(c));
+}
 const isChar = (key) => [...String(key || '')].length === 1;
 
 export class PcKeys {
@@ -15,6 +23,9 @@ export class PcKeys {
   has(codes) { return codes.some((c) => this.held.has(c)); }
   release(codes) { for (const c of codes) if (this.held.has(c)) { this.send(false, this.held.get(c)); this.held.delete(c); } }
   tap(sym) { this.send(true, sym); this.send(false, sym); }
+
+  /** Lets go of the modifiers the person no longer holds. */
+  sync(e) { this.release(staleMods(this.held.keys(), e)); }
 
   /** 'stop': sent, the browser does nothing; 'paste': the browser's paste event follows; 'text': the hidden field puts it together (typed() follows). */
   down(e) {

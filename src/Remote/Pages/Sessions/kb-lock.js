@@ -1,29 +1,45 @@
 /* =====================================================================
- * Keyboard lock in full screen (JulOS 0.37, LOCKED_KEYS): in full screen the system keys (Esc, Alt, the Windows key, Ctrl+W/T/N, F4, F5) go to the machine and not to the browser. The browser can do it
- * (navigator.keyboard.lock) only in Chrome and Edge, only in full screen and only on a secure page; elsewhere the person gets a hint, once. Holding Esc still ends full screen. No DOM of its own:
- * the page gives the document, the navigator and a way to say a line (tests/frontend/session/kb-lock.test.mjs).
+ * Keyboard lock in full screen: the keys the browser and the system keep otherwise (Esc, Alt+Tab, the Windows key, Ctrl+W/T/N) go to the machine too. The browser can do it (navigator.keyboard.lock) only in Chrome
+ * and Edge, on a secure page, while an element is in full screen, and only for the page at the top (docs/KEYS.md); elsewhere the person gets a hint, once. Holding Esc still ends full screen.
+ * Who locks: this page when nothing frames it, the page of tabs around it (the same server), or the JulOS desk. The desk is another place, so it is told what is wanted and locks itself:
+ *   to the desk    { t: 'base.desk.keys', all: true | false }     all keys are wanted (a session is open and has them), or not any more
+ *   from the desk  { t: 'base.desk.keys', locked: true | false }  optional: whether it holds the lock now, for the hint
+ * Posted to window.parent at the desk's origin only, and taken only from there. No DOM of its own (tests/frontend/session/kb-lock.test.mjs).
  * ===================================================================== */
 
-/** The keys (KeyboardEvent.code) that go to the machine while the page is in full screen. */
-export const LOCKED_KEYS = ['Escape', 'Tab', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'KeyW', 'KeyT', 'KeyN', 'F4', 'F5'];
+export const KEYS_MESSAGE = 'base.desk.keys';
 
 /** Can this browser lock the keyboard? */
 export const canLock = (nav) => !!nav && !!nav.keyboard && typeof nav.keyboard.lock === 'function';
 
 /**
- * Watches full screen of the document. On entering it locks the keys and says, once per page, what now goes to the machine; where the browser cannot, it says so once. On leaving it unlocks.
- * @param {{ doc: Document, nav: Navigator, say: (text: string) => void, texts: { locked: string, unavailable: string } }} o
- * @returns {{ stop(): void }}
+ * @param {{ doc: Document, nav: Navigator, say: (text: string) => void, texts: { locked: string, unavailable: string }, desk?: { win: Window, origin: string } | null }} o
+ *   nav: the navigator of the page at the top (this one, or the page of tabs around it); desk: this page is framed by the desk at that origin, which locks for it
+ * @returns {{ want(on: boolean): Promise<void>, stop(): void }}  want: the session has the keys now, or gave them back (keys-grab.js)
  */
-export function watchKeyLock({ doc, nav, say, texts }) {
-  let told = false;
+export function createKeyLock({ doc, nav, say, texts, desk = null }) {
+  let told = false, wanted = false, asked = false;
   const once = (text) => { if (told) return; told = true; say(text); };
-  const onChange = async () => {
-    if (doc.fullscreenElement) {
-      if (!canLock(nav)) { once(texts.unavailable); return; }
-      try { await nav.keyboard.lock(LOCKED_KEYS); once(texts.locked); } catch { once(texts.unavailable); }
-    } else if (canLock(nav) && typeof nav.keyboard.unlock === 'function') nav.keyboard.unlock();
+  const unlock = () => { if (canLock(nav) && typeof nav.keyboard.unlock === 'function') nav.keyboard.unlock(); };
+  async function apply() {
+    if (desk) {
+      if (asked === wanted) return;
+      asked = wanted; desk.win.parent.postMessage({ t: KEYS_MESSAGE, all: wanted }, desk.origin);
+      return;
+    }
+    if (!doc.fullscreenElement || !wanted) { unlock(); return; }
+    if (!canLock(nav)) { once(texts.unavailable); return; }
+    try { await nav.keyboard.lock(); } catch { once(texts.unavailable); return; }
+    if (!doc.fullscreenElement || !wanted) unlock(); else once(texts.locked);
+  }
+  const onMessage = (e) => {
+    if (e.source !== desk.win.parent || e.origin !== desk.origin || !e.data || e.data.t !== KEYS_MESSAGE || typeof e.data.locked !== 'boolean') return;
+    if (e.data.locked) once(texts.locked);
   };
-  doc.addEventListener('fullscreenchange', onChange);
-  return { stop: () => doc.removeEventListener('fullscreenchange', onChange) };
+  doc.addEventListener('fullscreenchange', apply);
+  if (desk) desk.win.addEventListener('message', onMessage);
+  return {
+    want(on) { wanted = !!on; return apply(); },
+    stop() { doc.removeEventListener('fullscreenchange', apply); if (desk) desk.win.removeEventListener('message', onMessage); },
+  };
 }

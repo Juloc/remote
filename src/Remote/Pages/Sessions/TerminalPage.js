@@ -15,6 +15,8 @@ import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
+import { createKeyLock } from './kb-lock.js';
+import { createKeyGrab, browserKey, outRows } from './keys-grab.js';
 import { tabHost, tabKey } from '../c/FrameTabsHost.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
@@ -62,6 +64,7 @@ function TerminalSession(rootEl) {
   let view = null;       // the shell in front (the focused pane); every pane keeps its own state in `panes` below
   let layout = newTabs('p0'), seq = 1;
   const panes = new Map();
+  let inBack = false;       // another tab of the page around this one is in front
   const layoutApi = {};     // what the menus ask of the tabs and panes (filled below)
   const hasVault = !!rootEl.dataset.vault;
   const info = createInfo({ phone });
@@ -72,7 +75,19 @@ function TerminalSession(rootEl) {
   const typing = () => !!document.activeElement && document.activeElement.classList.contains('term-kb');
   const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); } }) : null;
   const toggleKeyboard = () => { if (!view) return; if (typing() && area && area.open()) document.activeElement.blur(); else view.focusInput(); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); } });
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: () => grab.leave() });
+  /* all keys are the shell's while the session is in front (keys-grab.js): the browser's own answer to a shortcut is stopped, copy and paste stay (term-keys.js); in full screen the system keys come too (kb-lock.js) */
+  const deskPage = readDeskPage();
+  const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: inDeskWindow(deskPage) ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
+  const grab = createKeyGrab({
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, computer: () => !phone,
+    mine: (target) => !!target && !!target.classList && target.classList.contains('xterm-helper-textarea'), live: () => !!view && view.connected && !inBack,
+    first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()),
+    down: (e) => { if (browserKey(e)) e.preventDefault(); }, up: () => {},
+    focus: () => { if (view && !phone) view.focus(); }, blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
+    release: () => {}, changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), back: t('rs.js.keys_back') },
+  });
+  setInterval(() => grab.refresh(), 1000);
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
   const zoom = (d) => { if (view) view.zoom(d); };
 
@@ -120,7 +135,7 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, kind: 'ssh', machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
+  const common = { t, kind: 'ssh', keyOuts: () => outRows(grab, t), machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const inDesk = inDeskWindow(readDeskPage());
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
@@ -448,8 +463,7 @@ function TerminalSession(rootEl) {
     frame.message(t('rs.js.ended'), [{ label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true }, back()]);
   }
   if (host) {
-    host.attach(window, { front(on) { if (on) { render(); if (view && !phone) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
-    document.addEventListener('keydown', (e) => tabKey(e, host), true);
+    inBack = !host.attach(window, { front(on) { inBack = !on; if (on) { grab.take(); render(); if (view && !phone) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
     setInterval(() => host.line(window, ![...panes.values()].some((p) => p.dropped)), 1000);
   }
   addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });

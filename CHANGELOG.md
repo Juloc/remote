@@ -3,6 +3,9 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Changed: all keys go to the computer as soon as its session is in front, also reload, search, print, F-keys and "back" (keyboard and mouse buttons 4 and 5). Opened as an installed app also Ctrl+W, Ctrl+T, Ctrl+N and Ctrl+Tab; in full screen also Esc, Alt+Tab and the Windows key. Ctrl+Alt+Shift gives the keys back to the browser until you click into the session, in full screen also the mouse at the top edge, and the right Ctrl if you choose it (Keys menu).
+- Changed: the browser's back button no longer leaves an open session by accident, and in a tab Ctrl+W asks before it closes one.
+- Fixed: a letter stayed pressed on the computer when Ctrl was let go before it, and a mouse button when it was let go beside the picture.
 - Fixed: copy and paste between this device and the computer: the newest copy wins on both sides, what you copied elsewhere is never written over by an older copy of the computer, and text arrives although you change the window right after Ctrl+C.
 - Added: folders can be pasted with Ctrl+V, not only dropped.
 - Added: a small helper for Linux desktops (`tools/linux-desktop`), so pictures can be copied and pasted in both directions there.

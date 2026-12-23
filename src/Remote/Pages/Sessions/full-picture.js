@@ -1,5 +1,5 @@
 /* =====================================================================
- * Full screen shows only the picture, as the immersive window of JulOS 0.37 (desktop.js): the bars lie over it, out of sight, and come in when the mouse rests at the edge they belong to. The way out hangs on no
+ * Full screen shows only the picture, as the immersive window of JulOS 0.37 (desktop.js): the bars lie over it, out of sight, and come in when the mouse rests at the edge they belong to. The bar needs no
  * key, for all keys belong to the machine. The decisions without a page are in EdgePeek (tests/frontend/session/full-picture.test.mjs).
  * ===================================================================== */
 export const EDGE = 2, DWELL_MS = 300, HIDE_MS = 800;
@@ -21,9 +21,9 @@ export class EdgePeek {
 }
 
 /**
- * @param {{root: HTMLElement, frame: {top: HTMLElement, bot: HTMLElement}, active: () => boolean, onChange?: (on:boolean)=>void, doc?: Document}} o  active(): this layout has it (a computer)
+ * @param {{root: HTMLElement, frame: {top: HTMLElement, bot: HTMLElement}, active: () => boolean, onChange?: (on:boolean)=>void, onTop?: ()=>void, doc?: Document}} o  active(): this layout has it (a computer); onTop: the bar at the top came in (a way out for the keys, keys-grab.js)
  */
-export function followFullScreen({ root, frame, active, onChange = () => {}, doc = document }) {
+export function followFullScreen({ root, frame, active, onChange = () => {}, onTop = () => {}, doc = document }) {
   const peek = new EdgePeek();
   let timer = 0;
   const show = (bar) => { peek.set(bar); root.classList.toggle('peek-top', bar === 'top'); root.classList.toggle('peek-bottom', bar === 'bottom'); };
@@ -39,6 +39,6 @@ export function followFullScreen({ root, frame, active, onChange = () => {}, doc
     const r = peek.step({ y: e.clientY, height: root.clientHeight, onBar: inside, busy: bars.some((b) => b.querySelector('[aria-expanded="true"]')), pressed: e.buttons !== 0 });
     if (!r) return;
     clearTimeout(timer);
-    if (!r.cancel) timer = setTimeout(() => show(r.bar), r.after);
+    if (!r.cancel) timer = setTimeout(() => { show(r.bar); if (r.bar === 'top') onTop(); }, r.after);
   }, true);
 }
