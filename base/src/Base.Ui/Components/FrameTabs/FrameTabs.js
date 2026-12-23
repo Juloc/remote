@@ -10,9 +10,9 @@ const store = (storage, key, value) => { try { storage.setItem(key, value); } ca
 /**
  * @param {HTMLElement} root the element FrameTabs wrote
  * @param {{ start: { href: string, name: string, icon: string }, key: string, isPage: (href: string) => boolean, keyOf?: (href: string) => string, max?: number, allow?: string, bare?: boolean,
- *   describe: (doc: Document, path: string) => { name: string, sign: Node } | null, startLoaded?: (win: Window, path: string) => void, title?: string }} o
+ *   describe: (doc: Document, path: string) => { name: string, sign: Node } | null, startLoaded?: (win: Window, path: string) => void, title?: string, open?: string }} o
  * key: where the open tabs are kept in the sessionStorage; bare: no strip (a phone, whose pages switch themselves); describe: the name and the sign of a loaded page, null when it is not one of the tabs any more (the whole
- * window then goes to its address, a sign-in for example); startLoaded: the start page loaded.
+ * window then goes to its address, a sign-in for example); startLoaded: the start page loaded; open: an address to have in front from the start (the start page is then not loaded before it is looked at).
  */
 export function createFrameTabs(root, o) {
   const words = root.dataset, model = new FrameTabsModel(o).restore(stored(sessionStorage, o.key)), parts = new Map();
@@ -134,7 +134,7 @@ export function createFrameTabs(root, o) {
   document.addEventListener('keydown', (e) => tabKey(e, host), true);
   make(START, o.start.href);
   for (const x of model.tabs) make(x.id, x.href);
-  render();
+  if (!o.open || !host.open(o.open)) render();
   // the others of a reload follow one after the other, so a server that keeps something for them still has it
   [...parts.values()].filter((part) => part.id !== START && !part.loaded).forEach((part, i) => setTimeout(() => { if (parts.has(part.id)) load(part); }, 1500 * (i + 1)));
 

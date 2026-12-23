@@ -3,6 +3,7 @@
  * picture: the name in the bar of a session leads to the others.
  * ===================================================================== */
 import { createFrameTabs } from '../c/FrameTabs.js';
+import { serverMark } from '../c/ServerMark.js';
 import { t } from './i18n.js';
 import { icon } from './sicons.js';
 import { isSessionHref, inDeskWindow, readDeskPage } from './desk-open.js';
@@ -23,12 +24,13 @@ if (root) {
 function start(rootEl) {
   document.documentElement.classList.add('rs-live');
   const tabs = createFrameTabs(rootEl, {
+    open: asked ? '/session/' + asked : undefined,
     key: 'rs.tabs.open', title: 'Remote', start: { href: '/connections', name: t('rs.js.tabs_start'), icon: 'list' },
     allow: 'fullscreen; microphone; clipboard-read; clipboard-write; autoplay',
     isPage: isSessionHref, keyOf: machineOf,
     describe(doc, path) {
-      const page = doc.querySelector('.rs-session');
-      if (page) return { name: page.dataset.name, sign: icon(page.dataset.kind === 'ssh' ? 'terminal' : 'monitor') };
+      const d = doc.querySelector('.rs-session')?.dataset;
+      if (d) return { name: d.name, sign: serverMark({ key: d.id, name: d.name, sign: d.kind === 'ssh' ? 'terminal' : 'monitor', colour: d.colour, label: d.label, small: true }, rootEl) };
       return isSessionHref(path) ? { name: doc.title, sign: icon('monitor') } : null;          // a connection that is gone says so in its tab
     },
     startLoaded(win, path) {
@@ -43,5 +45,5 @@ function start(rootEl) {
   const query = matchMedia(MEDIA_QUERY), fit = () => tabs.bare(isPhone(query));
   query.addEventListener('change', fit); fit();
   followVisibleArea({ root: rootEl, onKeyboard: () => {} });
-  if (asked) { history.replaceState(null, '', '/sessions'); tabs.open('/session/' + asked); }
+  if (asked) history.replaceState(null, '', '/sessions');
 }

@@ -12,7 +12,7 @@ public sealed record ConnectionInput(
     string? Layout = null, string? Resolution = null, bool DriveShare = false, bool DriveWrite = false, bool? Sound = null, bool Performance = false,
     string? Program = null, string? WorkDir = null, bool KeepAlive = false, string? Command = null,
     bool AskEachTime = false, string? Password = null, string? PrivateKey = null, string? Passphrase = null, bool ForgetSecret = false,
-    string? Folder = null, string? Icon = null, int? Position = null)
+    string? Folder = null, string? Icon = null, int? Position = null, string? Colour = null, string? Label = null)
 {
     /// <summary>Checks and cleans the fields: what does not belong to the kind (a domain on a terminal) is dropped, the port gets its default. The secret it returns holds only what was typed now (empty: keep what is stored).</summary>
     public (Connection Value, ConnectionSecret Typed, Validator Check) Clean()
@@ -36,6 +36,10 @@ public sealed record ConnectionInput(
         var folder = v.OptionalText("folder", Folder, ConnectionRules.MaxFolder);
         var icon = (Icon ?? "").Trim();
         if (icon.Length > 0 && !ConnectionRules.Icons.Contains(icon, StringComparer.Ordinal)) v.Fail("icon", Validator.NotValid);
+        var colour = (Colour ?? "").Trim();
+        if (colour.Length > 0 && ConnectionRules.ColourOf(colour).Length == 0) v.Fail("color", Validator.NotValid);
+        var label = (Label ?? "").Trim();
+        if (label.Length > 0 && ConnectionRules.LabelOf(label).Length == 0) v.Fail("label", Validator.NotValid);
         int? position = Position is null ? null : v.Int("position", Position, 1, ConnectionRules.MaxPosition);
         var notes = v.OptionalText("notes", Notes, ConnectionRules.MaxNotes, multiline: true).Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -103,7 +107,7 @@ public sealed record ConnectionInput(
         if (AskEachTime && (password.Length > 0 || key.Length > 0 || passphrase.Length > 0)) v.Fail("askEachTime", Validator.NotValid);
 
         var value = new Connection(Id ?? Guid.Empty, name, kind, HostId, address, port, user, domain, notes, layout, resolution, share, write, rdp && (Sound ?? true), rdp && Performance,
-            launch.Program, launch.WorkDir, launch.KeepAlive, launch.Custom, AskEachTime, HasPassword: false, HasKey: false, HostKey: null, CertFingerprint: null, Folder: folder, Icon: icon, Position: position);
+            launch.Program, launch.WorkDir, launch.KeepAlive, launch.Custom, AskEachTime, HasPassword: false, HasKey: false, HostKey: null, CertFingerprint: null, Folder: folder, Icon: icon, Position: position, Colour: colour, Label: label);
         return (value, new ConnectionSecret(password, key, passphrase), v);
     }
 

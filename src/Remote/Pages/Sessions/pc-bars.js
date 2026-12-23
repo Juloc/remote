@@ -112,7 +112,7 @@ export function buildComputerBars(frame, a) {
     start: a.sessions ? () => a.sessions.ask() : null,
     build: () => [
       { head: t('rs.js.sessions') },
-      ...(a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]).map((s) => ({ label: s.name, icon: 'monitor', checked: !!s.self, run: () => { if (!s.self && a.sessions) a.sessions.open(s); } })),
+      ...(a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]).map((s) => ({ label: s.name, icon: (s.href || '').includes('/terminal') || (s.self && a.kind === 'ssh') ? 'terminal' : 'monitor', checked: !!s.self, run: () => { if (!s.self && a.sessions) a.sessions.open(s); } })),
       { sep: true },
       { label: t('rs.js.session_end'), icon: 'logout', danger: true, run: a.end },
     ],

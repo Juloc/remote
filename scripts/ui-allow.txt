@@ -8,14 +8,12 @@ class	src/Remote/Pages/Connections/ConnectionNewPage.cs	form-actions
 class	src/Remote/Pages/Connections/ConnectionQuickPage.cs	form-actions
 class	src/Remote/Pages/Connections/ConnectionsPage.cs	form-actions
 class	src/Remote/Pages/Connections/ConnectionsPage.cs	form-actions
-class	src/Remote/Pages/Connections/ConnectionsPage.cs	toolbar
 class	src/Remote/Pages/Sessions/SessionPage.cs	rs-session
 class	src/Remote/Pages/Settings/SettingsPage.cs	vt-device
 class	src/Remote/Pages/Settings/SettingsPage.cs	vt-needs-script
 css	src/Remote/Assets/app.css	.btn.mrow:has(.menu-value)
 css	src/Remote/Assets/app.css	.cacts
 css	src/Remote/Assets/app.css	.cacts .btn
-css	src/Remote/Assets/app.css	.conn-icon
 css	src/Remote/Assets/app.css	.f-ask-all
 css	src/Remote/Assets/app.css	.f-ask-row
 css	src/Remote/Assets/app.css	.f-ask-row > .btn
