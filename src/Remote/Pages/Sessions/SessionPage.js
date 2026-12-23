@@ -61,6 +61,7 @@ import { offerKept, minutesSince } from './kept-take.js';
 import { MachineCopy, PasteGate, classifyPaste } from './pc-paste.js';
 import { PcKeys } from './pc-keys.js';
 import { followVisibleArea } from './phone-area.js';
+import { followFullScreen } from './full-picture.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 521: tk('app.err521'), 522: tk('app.err522'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** Pauses before a new session is made by itself after a line that was gone longer than the server keeps a session. */
@@ -149,6 +150,7 @@ function RemoteSession(rootEl) {
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); } });
   watchKeyLock({ doc: document, nav: navigator, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });      // the system keys go to the machine in full screen
   const soundOn = () => !!(client && client.audio && client.audio.wanted);
   // a machine that keeps its own size takes no other resolution: there the buttons enlarge the picture itself (phone), and the display zoom is off as with a fixed resolution

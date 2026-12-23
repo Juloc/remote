@@ -161,6 +161,7 @@ rs.js.clip_copy_failed = Copying does not work here.
 rs.js.clip_sent = Sent.
 rs.js.clip_empty = Nothing to send.
 rs.js.clip_toolong = The text is too long (1 MiB at most).
+rs.js.full_hint = Full screen: move the mouse to the top edge for the bar.
 rs.js.clip_refused = The computer did not take the clipboard.
 rs.js.clip_offline = Not connected.
 rs.js.reconnecting = Reconnecting …

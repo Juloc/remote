@@ -161,6 +161,7 @@ rs.js.clip_copy_failed = Kopieren geht hier nicht.
 rs.js.clip_sent = Gesendet.
 rs.js.clip_empty = Nichts zu senden.
 rs.js.clip_toolong = Der Text ist zu lang (höchstens 1 MiB).
+rs.js.full_hint = Vollbild: Maus an den oberen Rand, dann kommt die Leiste.
 rs.js.clip_refused = Der Rechner hat die Zwischenablage nicht angenommen.
 rs.js.clip_offline = Keine Verbindung.
 rs.js.reconnecting = Verbinde neu …

@@ -246,6 +246,12 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .rs-top { border-bottom: 1px solid var(--hair); }
 .rs2 .rs-bot { border-top: 1px solid var(--hair); }
 .rs2 .rs-stage { flex: 1 1 auto; min-height: 0; isolation: isolate; }      /* what lies in the stage (the terminal, z 6) stays under the bands and their menus */
+/* full screen on a computer: only the picture, the bars lie over it and come in at their edge (full-picture.js); a message brings the top one in by itself */
+.rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot { position: absolute; left: 0; right: 0; z-index: 30; box-shadow: var(--shadow-2, none); transition: translate var(--dur, .2s), visibility var(--dur, .2s); visibility: hidden; }
+.rs2.only-picture > .rs-top { top: 0; translate: 0 -100%; }
+.rs2.only-picture > .rs-bot { bottom: 0; translate: 0 100%; }
+.rs2.only-picture.peek-top > .rs-top, .rs2.only-picture > .rs-top:has(.rs-msgline > span), .rs2.only-picture > .rs-top:focus-within, .rs2.only-picture.peek-bottom > .rs-bot { translate: none; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot { transition: none; } }
 .rs2 .rs-pconly { display: none; }
 .rs2.rs-pc .rs-pconly { display: revert; }
 .rs2.rs-pc .rs-phonly { display: none !important; }

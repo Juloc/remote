@@ -26,7 +26,7 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | 20 | phone | More height for the picture: 56 px of bars instead of 160 | open |
 | 21 | both | Switching between machines without a page load; the one just left stays in the list | open, with the tabs |
 | 22 | PC | A tab number of a closed terminal is free again | open |
-| 23 | PC | Full screen can be only the picture | open |
+| 23 | PC | Full screen can be only the picture | built for picture sessions |
 | 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | open |
 | 25 | both | A terminal can be shared with an AI | open, later |
 | 26 | both | The layout of the browser's keys follows the connection (today always German) | built |
