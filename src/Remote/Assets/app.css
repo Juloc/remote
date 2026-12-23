@@ -533,7 +533,7 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2.rs-phone > .rs-bot { background: var(--surface); border: 0; padding: 0; }
 .rs2 .xi { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .rs2 .prow, .rs2 .psh, .rs2 .pmap { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-.rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+.rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; box-shadow: none; min-height: 0; min-width: 0; translate: none; transform: none; padding: 0; margin: 0; cursor: pointer; }
 .rs2 .prow { position: relative; display: flex; align-items: center; height: calc(38px + env(safe-area-inset-bottom)); padding: 0 2px calc(4px + env(safe-area-inset-bottom)) 3px; }
 .rs2 .pright { position: relative; flex: none; display: flex; width: 76px; }
 .rs2 .prow .pk { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: calc(32px + var(--ex, 0px)); padding: 0 calc(6px + var(--ex, 0px) / 2); border-radius: 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
@@ -633,6 +633,7 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2 .psh .pek.sel { background: var(--accent); color: var(--on-accent); }
 .rs2 .pek .xi { width: 16px; height: 16px; }
 .rs2 .pmk .mfi { flex: none; width: 56px; }
+.rs2 .psh .xmn > .mb { justify-self: start; margin: 8px 4px; }
 .rs2 .xsw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rs2 .psh .xsw button { display: grid; gap: 6px; justify-items: center; padding: 10px 6px 6px; border-radius: 16px; text-align: center; min-width: 0; }
 .rs2 .psh .xsw button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
@@ -643,8 +644,10 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 
 /* the clipboard, the files and the vault stand inside the sheet */
 .rs2 .mdock .sp-slot { flex: none; overflow: visible; padding: 0 2px; }
-.rs2 .mdock[data-dock="files"] { display: flex; flex-direction: column; height: min(56dvh, 26rem); }
-.rs2 .mdock[data-dock="files"] .sp-slot { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.rs2 .mdock .fpanel, .rs2 .mdock .fp-lists, .rs2 .mdock .fl { flex: none; width: 100%; }
+.rs2 .mdock .fp-lists { flex-direction: column; flex-wrap: nowrap; }
+.rs2 .mdock .fl-rows { flex: none; max-height: 36dvh; }
+.rs2 .mdock .sp-slot.sp-files { overflow: visible; }
 .rs2.rs-phone .psh .clip-auto { display: none; }
 .rs2 .mdock .btn { min-height: 44px; height: auto; }
 

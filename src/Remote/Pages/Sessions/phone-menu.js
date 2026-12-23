@@ -68,7 +68,7 @@ export function drawMenu(c) {
   const t = c.t, p = c.p, out = [];
   const set = (id, v) => { p.set(id, v); c.again(); };
   const names = (id) => (p.choices(id) || (CHOICES[id] || []).map(([v, key]) => [v, t(key)]));
-  const text = (e) => labelOf(e.text || '', t);
+  const text = (e) => (String(e.text || '').startsWith('term.') ? t(e.text) : labelOf(e.text || '', t));
   const action = (e) => () => { if (e.more) { c.page(text(e), () => p.page(e.id, c)); return; } c.done(); p.run(e.id); };
   for (const e of c.entries) {
     switch (e.type) {

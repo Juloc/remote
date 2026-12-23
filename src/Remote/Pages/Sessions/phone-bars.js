@@ -120,19 +120,6 @@ export function buildPhoneBars(frame, a) {
       if (a.panel.current() === id) hole.append(a.panel.slot(id)); else a.panel.open(id);
     }
   }
-  a.panel.setDock({
-    show(id, slot) {
-      const hole = body.querySelector(`[data-dock="${id === 'clip' ? 'clips' : id}"]`);
-      if (hole) { if (slot.parentElement !== hole) hole.append(slot); return; }
-      const part = PANEL_PART[id];
-      if (!part) return;
-      if (state.part !== part) { state.part = part; state.page = null; state.choose = false; state.last = part; }
-      if (id === 'vault') state.page = { title: t('rs.js.vault'), build: () => { const h = el('div', 'mdock'); h.dataset.dock = 'vault'; return [h]; } };
-      draw();
-    },
-    hide() { if (state.part && body.querySelector('[data-dock]')) shut(); },
-  });
-
   // a tap on the picture closes the sheet and does nothing else there; while the row is being changed it ends that
   const onPicture = (e) => {
     if (!state.part && !bar.editing()) return;
@@ -368,6 +355,20 @@ export function buildPhoneBars(frame, a) {
   signal.addEventListener('abort', () => { clearInterval(tick); rows.onPaint = () => {}; a.panel.setDock(null); sheet.remove(); net.remove(); msgBox.remove(); root.classList.remove('ph-land'); });
   bar.draw(); bar.keyboard(false);
   requestAnimationFrame(() => bar.draw());
+
+  // last: a panel that is open already (the layout changed) is drawn at once, so all above must stand
+  a.panel.setDock({
+    show(id, slot) {
+      const hole = body.querySelector(`[data-dock="${id === 'clip' ? 'clips' : id}"]`);
+      if (hole) { if (slot.parentElement !== hole) hole.append(slot); return; }
+      const part = PANEL_PART[id];
+      if (!part) return;
+      if (state.part !== part) { state.part = part; state.page = null; state.choose = false; state.last = part; }
+      if (id === 'vault') state.page = { title: t('rs.js.vault'), build: () => { const h = el('div', 'mdock'); h.dataset.dock = 'vault'; return [h]; } };
+      draw();
+    },
+    hide() { if (state.part && body.querySelector('[data-dock]')) shut(); },
+  });
 
   return {
     /** The keyboard of the phone opened or closed. */
