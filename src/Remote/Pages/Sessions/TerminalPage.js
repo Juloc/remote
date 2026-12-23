@@ -15,7 +15,7 @@ import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
-import { tabHost, tabKey } from './tab-host.js';
+import { tabHost, tabKey } from '../c/FrameTabsHost.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';

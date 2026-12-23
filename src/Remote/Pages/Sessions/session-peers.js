@@ -5,7 +5,7 @@
  * Pure part (peerEntry) tested in tests/frontend/session/session-peers.test.mjs.
  * ===================================================================== */
 import { isSessionHref } from './desk-open.js';
-import { tabHost } from './tab-host.js';
+import { tabHost } from '../c/FrameTabsHost.js';
 
 const KEY_RE = /^[A-Za-z0-9-]{8,64}$/;
 

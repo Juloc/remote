@@ -62,7 +62,7 @@ import { MachineCopy, PasteGate, classifyPaste } from './pc-paste.js';
 import { PcKeys } from './pc-keys.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
-import { tabHost, tabKey } from './tab-host.js';
+import { tabHost, tabKey } from '../c/FrameTabsHost.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 521: tk('app.err521'), 522: tk('app.err522'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
 /** Pauses before a new session is made by itself after a line that was gone longer than the server keeps a session. */
