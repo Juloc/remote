@@ -172,7 +172,8 @@ public sealed class FileCopyTests
         var asked = await w.Copy("n.txt", "in");
         Assert.Equal((HttpStatusCode.Conflict, CopyCodes.Exists, "n.txt"), (asked.Status, Code(asked.Body), asked.Body.GetProperty("fields").GetProperty("name").GetString()));
         await w.End(await w.Copy("n.txt", "in", "keepBoth"));
-        Assert.Equal((new byte[] { 9 }, new byte[] { 1 }), (w.DiskB.Read("/home/t/in/n.txt")!, w.DiskB.Read("/home/t/in/n (2).txt")!));
+        Assert.Equal(new byte[] { 9 }, w.DiskB.Read("/home/t/in/n.txt"));
+        Assert.Equal(new byte[] { 1 }, w.DiskB.Read("/home/t/in/n (2).txt"));
         await w.End(await w.Copy("n.txt", "in", "replace"));
         Assert.Equal(new byte[] { 1 }, w.DiskB.Read("/home/t/in/n.txt"));
 
@@ -180,7 +181,9 @@ public sealed class FileCopyTests
         Assert.Equal(new byte[] { 3 }, w.DiskB.Read("/home/t/in/d (2)/same"));
         // replace on a folder merges: what clashes is replaced, what else is there stays
         await w.End(await w.Copy("d", "in", "replace"));
-        Assert.Equal((new byte[] { 3 }, new byte[] { 9 }, new byte[] { 2 }), (w.DiskB.Read("/home/t/in/d/same")!, w.DiskB.Read("/home/t/in/d/kept")!, w.DiskB.Read("/home/t/in/d/new")!));
+        Assert.Equal(new byte[] { 3 }, w.DiskB.Read("/home/t/in/d/same"));
+        Assert.Equal(new byte[] { 9 }, w.DiskB.Read("/home/t/in/d/kept"));
+        Assert.Equal(new byte[] { 2 }, w.DiskB.Read("/home/t/in/d/new"));
 
         w.DiskA.Folder("/home/t/n2");
         w.DiskB.File("/home/t/in/n2", 4);
