@@ -2,10 +2,10 @@
  * Terminal: put files and pictures on the host (docs/CLIPBOARD.md of JulOS, "Terminal"). The files go over the terminal's own socket (messages 6 to 9 of SshProtocol) and the server writes them with SFTP on the login of
  * this session: one file at a time, first under a temporary name, then renamed. Moved from JulOS (term-upload.js); there the files app did the work, here the session does. The folder comes from the terminal (OSC 7) or is empty
  * (the home folder of the user); the server checks it again, as the name and the size. The setting "remote.terminal_upload" must be on (else the answer is "off").
+ * The drop, the paste or the button is the confirmation (decision 40); only a name that is taken is asked about.
  * Result of upload(): the absolute paths as the server names them, or null when nothing or not everything went up.
  * ===================================================================== */
 import { t } from './i18n.js';
-import { confirmSheet } from './session-core.js';
 import { planNames } from './term-paste.js';
 import { fmtSize } from './clip-send.js';
 import { askExists } from './file-ask.js';
@@ -51,11 +51,6 @@ export function createUploader(o) {
     if (files.length > MAX_FILES) { say(t('rs.js.up.too_many', { max: MAX_FILES })); return null; }
     if (files.some((f) => f.size > MAX_BYTES)) { say(t('rs.js.up.too_big', { max: fmtSize(MAX_BYTES) })); return null; }
     const plan = planNames(files);
-    const yes = await confirmSheet({
-      title: t('rs.js.up.title'), text: t('rs.js.up.where', { dir: dir || t('rs.js.up.home') }),
-      lines: plan.map((p) => `${p.name} (${fmtSize(p.file.size)})`), yes: t('rs.js.up.put'), no: t('rs.js.keyrows.cancel'),
-    });
-    if (!yes) return null;
     busy = true;
     const ctl = new AbortController(), done = [];
     const stop = () => ctl.abort();
