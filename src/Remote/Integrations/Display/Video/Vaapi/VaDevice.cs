@@ -3,8 +3,14 @@ using System.Runtime.InteropServices;
 namespace Remote.Integrations.Display.Video.Vaapi;
 
 /// <summary>What the driver says about one (profile, entry point) pair that can encode.</summary>
-internal sealed record VaEncodeCaps(int Profile, int Entrypoint, uint RateControls, uint PackedHeaders, uint MaxRefFrames, uint MaxWidth, uint MaxHeight, uint HevcBlockSizes)
+internal sealed record VaEncodeCaps(int Profile, int Entrypoint, uint RateControls, uint PackedHeaders, uint MaxRefFrames, uint MaxWidth, uint MaxHeight, uint HevcBlockSizes, uint PredictionDirections = 0, uint HevcFeatures = 0)
 {
+    /// <summary>The driver codes no P pictures (Intel's low-power HEVC): a following picture is a B picture with the same reference in both lists.</summary>
+    public bool NeedsBothLists => (PredictionDirections & LibVa.PredictionBothLists) != 0;
+
+    /// <summary>VAConfigAttribEncHEVCFeatures, two bits each (0 no, 1 possible, 2 always on): the driver uses asymmetric partitions whatever we say, so the SPS has to say so.</summary>
+    public bool NeedsAmp => ((HevcFeatures >> 4) & 3) == 2;
+
     public string ProfileName => Profile switch
     {
         LibVa.ProfileH264ConstrainedBaseline => "H264 ConstrainedBaseline",
@@ -106,7 +112,7 @@ internal sealed class VaDevice : IDisposable
         var result = new List<VaEncodeCaps>();
         unsafe
         {
-            var attributes = stackalloc VAConfigAttrib[6];
+            var attributes = stackalloc VAConfigAttrib[8];
             var profiles = new int[Math.Max(1, LibVa.vaMaxNumProfiles(Display))];
             int count;
             fixed (int* p = profiles)
@@ -141,9 +147,11 @@ internal sealed class VaDevice : IDisposable
                     attributes[3] = new VAConfigAttrib { type = LibVa.AttribMaxPictureWidth, value = LibVa.AttribNotSupported };
                     attributes[4] = new VAConfigAttrib { type = LibVa.AttribMaxPictureHeight, value = LibVa.AttribNotSupported };
                     attributes[5] = new VAConfigAttrib { type = LibVa.AttribEncHevcBlockSizes, value = LibVa.AttribNotSupported };
-                    LibVa.Check(LibVa.vaGetConfigAttributes(Display, profile, entry, attributes, 6), "vaGetConfigAttributes");
+                    attributes[6] = new VAConfigAttrib { type = LibVa.AttribPredictionDirection, value = LibVa.AttribNotSupported };
+                    attributes[7] = new VAConfigAttrib { type = LibVa.AttribEncHevcFeatures, value = LibVa.AttribNotSupported };
+                    LibVa.Check(LibVa.vaGetConfigAttributes(Display, profile, entry, attributes, 8), "vaGetConfigAttributes");
                     uint Value(int i, uint fallback) => attributes[i].value == LibVa.AttribNotSupported ? fallback : attributes[i].value;
-                    result.Add(new VaEncodeCaps(profile, entry, Value(0, 0), Value(1, 0), Value(2, 1), Value(3, 4096), Value(4, 4096), Value(5, 0)));
+                    result.Add(new VaEncodeCaps(profile, entry, Value(0, 0), Value(1, 0), Value(2, 1), Value(3, 4096), Value(4, 4096), Value(5, 0), Value(6, 0), Value(7, 0)));
                 }
             }
         }

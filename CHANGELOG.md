@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: newer Intel graphics cards broke off with H.265 after the first picture, and from then on the processor made all pictures. H.265 now works on them, and if it ever fails, H.264 on the graphics card takes over before the processor does.
 - Fixed: in JulOS on a phone "Open" of a computer and the switch to another open one work; Back leads to the list.
 - Added: files and folders copied on one computer can be pasted on another with Ctrl+V, as long as both are open; before, an older text was pasted.
 - Changed: a file copied on the computer is saved with one press on the line that tells it.

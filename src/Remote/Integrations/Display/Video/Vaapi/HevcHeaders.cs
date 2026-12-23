@@ -1,9 +1,11 @@
 namespace Remote.Integrations.Display.Video.Vaapi;
 
 // The same for HEVC (Main profile, 8 bit 4:2:0): the three parameter sets (VPS, SPS, PPS) and the slice header, written bit by bit.
-// One slice per picture, one reference picture, no B pictures, no tiles, no SAO, no AMP, coding tree blocks as the driver allows
+// One slice per picture, one reference picture (the one before; with BothLists a following picture is a B slice that names it in both lists,
+// for drivers without P slices), no tiles, no SAO, AMP only where the driver always uses it, no strong intra smoothing (Intel's low-power
+// encoder does not have it), coding tree blocks as the driver allows
 // (CtbLog2/MinCbLog2/... come from its VAConfigAttribEncHEVCBlockSizes), picture order count with 8 bits, no temporal MV prediction.
-internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 = 5, int MinCbLog2 = 3, int MinTbLog2 = 2, int MaxTbLog2 = 5, int DepthInter = 2, int DepthIntra = 2)
+internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 = 5, int MinCbLog2 = 3, int MinTbLog2 = 2, int MaxTbLog2 = 5, int DepthInter = 2, int DepthIntra = 2, bool BothLists = false, bool Amp = false)
 {
     public const int PocBits = 8;
     public const int InitQp = 26;
@@ -15,6 +17,10 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
     public int AlignedHeight => (Height + 15) & ~15;
 
     public int Ctus => ((AlignedWidth + (1 << CtbLog2) - 1) >> CtbLog2) * ((AlignedHeight + (1 << CtbLog2) - 1) >> CtbLog2);
+
+    // diff_cu_qp_delta_depth: the rate control may give every coding block its own quantiser. Intel's low-power encoder does so whatever stands
+    // here; with 0 a decoder works with the wrong quantiser, and the picture gets grey blocks although every call succeeds.
+    public int QpDeltaDepth => CtbLog2 - MinCbLog2;
 
     // general_level_idc = 30 times the level: 4.0 is 120, 5.1 is 153.
     public static int PickLevel(int width, int height, int framesPerSecond)
@@ -116,7 +122,7 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
         w.Ue((uint)DepthInter);                     // max_transform_hierarchy_depth_inter
         w.Ue((uint)DepthIntra);                     // max_transform_hierarchy_depth_intra
         w.Bit(false);                               // scaling_list_enabled_flag
-        w.Bit(false);                               // amp_enabled_flag
+        w.Bit(Amp);                                 // amp_enabled_flag
         w.Bit(false);                               // sample_adaptive_offset_enabled_flag
         w.Bit(false);                               // pcm_enabled_flag
         w.Ue(1);                                    // num_short_term_ref_pic_sets
@@ -126,7 +132,7 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
         w.Bit(true);                                //   used_by_curr_pic_s0_flag[0]
         w.Bit(false);                               // long_term_ref_pics_present_flag
         w.Bit(false);                               // sps_temporal_mvp_enabled_flag
-        w.Bit(true);                                // strong_intra_smoothing_enabled_flag
+        w.Bit(false);                               // strong_intra_smoothing_enabled_flag
         w.Bit(true);                                // vui_parameters_present_flag
         w.Bit(false);                               // aspect_ratio_info_present_flag
         w.Bit(false);                               // overscan_info_present_flag
@@ -173,7 +179,7 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
         w.Bit(false);                               // constrained_intra_pred_flag
         w.Bit(false);                               // transform_skip_enabled_flag
         w.Bit(true);                                // cu_qp_delta_enabled_flag: the rate control varies the quantiser inside a picture
-        w.Ue(0);                                    // diff_cu_qp_delta_depth
+        w.Ue((uint)QpDeltaDepth);                   // diff_cu_qp_delta_depth
         w.Se(0);                                    // pps_cb_qp_offset
         w.Se(0);                                    // pps_cr_qp_offset
         w.Bit(false);                               // pps_slice_chroma_qp_offsets_present_flag
@@ -209,7 +215,7 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
         }
 
         w.Ue(0);                                    // slice_pic_parameter_set_id
-        w.Ue(idr ? 2u : 1u);                        // slice_type: I or P
+        w.Ue(idr ? 2u : BothLists ? 0u : 1u);       // slice_type: I, P or B
         if (!idr)
         {
             w.Bits((uint)pocLsb, PocBits);          // slice_pic_order_cnt_lsb
@@ -219,6 +225,11 @@ internal sealed record HevcLayout(int Width, int Height, int Level, int CtbLog2 
         if (!idr)
         {
             w.Bit(false);                           // num_ref_idx_active_override_flag
+            if (BothLists)
+            {
+                w.Bit(false);                       // mvd_l1_zero_flag
+            }
+
             w.Ue((uint)(5 - MaxMergeCandidates));   // five_minus_max_num_merge_cand
         }
 
