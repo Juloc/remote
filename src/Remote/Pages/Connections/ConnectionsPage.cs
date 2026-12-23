@@ -107,7 +107,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         if (rows.Count == 0 && _list.Machines.Count == 0)
         {
             page.Add(new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
-            page.Add(new El(Tag.Div, Quick).Class("form-actions"));
+            page.Add(new FormActions(Quick));
             return;
         }
         var all = rows.Count;
@@ -118,7 +118,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         page.Add(new ContextMenu("desk", new Menu("rs.more", [.. ground]), new StartView(rows, at, _facts.Pictures, _list.Machines, all)));
         page.WithoutHead();
         page.HeadMenu(MenuItem.Link("rs.view.list", "/connections?view=list", "list"), MenuItem.Link("rs.view.tiles", "/connections?view=tiles", "grid"));
-        page.TopBarSlot(new El(Tag.Div, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }).Class("st-add"));
+        page.TopBarSlot(StartTiles.HeadAction(new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
     }
 
     private bool Matches(ConnectionRow r) =>
@@ -207,7 +207,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         if (shown.Count == 0 && groups.Count == 0)
         {
             page.Add(_query.Length > 0 ? new EmptyState(Ic.Search, "rs.none.title", "rs.none.text") : new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
-            if (_query.Length == 0) page.Add(new El(Tag.Div, Quick).Class("form-actions"));
+            if (_query.Length == 0) page.Add(new FormActions(Quick));
             return;
         }
         if (groups.Count > 0) page.Add(Rows(new TableGroups<ConnectionRow>(groups), Columns, "rs.connections", DeleteMenu));
@@ -226,7 +226,7 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
     {
         var link = code is "julos.missing" or "julos.scope" or "julos.denied";
         page.Add(new Notice(link ? "warn" : "danger", new T("err." + code)));
-        if (link) page.Add(new El(Tag.Div, new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Quiet) { IconName = Ic.Key }).Class("form-actions"));
+        if (link) page.Add(new FormActions(new LinkButton("/settings/connect", "rs.connect_julos", ButtonKind.Quiet) { IconName = Ic.Key }));
     }
 
     /// <summary>A table of connections, as a list or as tiles, as the switch says.</summary>

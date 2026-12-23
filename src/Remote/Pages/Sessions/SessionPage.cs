@@ -35,6 +35,10 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
         page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault(), _person, _settings));
+        page.Add(new SessionBar());          // the look of the session's bar, phone view, files and clipboard (the script builds them)
+        page.Add(new SessionPhone());
+        page.Add(new SessionFiles());
+        page.Add(new SessionClipboard());
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
@@ -66,6 +70,10 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
         page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault(), _person, _settings));
+        page.Add(new SessionBar());          // the look of the session's bar, phone view, files and clipboard (the script builds them)
+        page.Add(new SessionPhone());
+        page.Add(new SessionFiles());
+        page.Add(new SessionClipboard());
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }

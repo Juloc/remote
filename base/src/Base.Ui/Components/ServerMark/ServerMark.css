@@ -1,15 +1,5 @@
 /* The mark of a machine (ServerMark.cs, ServerMark.js, decision 963): the colour is a category class (cat-0 to cat-9) in the deeper tone --mark-0 to -9, so white letters stand on it (the owner's approved drawing, 23 Dec 2026). */
-.cat-0 { --mc: var(--mark-0); }
-.cat-1 { --mc: var(--mark-1); }
-.cat-2 { --mc: var(--mark-2); }
-.cat-3 { --mc: var(--mark-3); }
-.cat-4 { --mc: var(--mark-4); }
-.cat-5 { --mc: var(--mark-5); }
-.cat-6 { --mc: var(--mark-6); }
-.cat-7 { --mc: var(--mark-7); }
-.cat-8 { --mc: var(--mark-8); }
-.cat-9 { --mc: var(--mark-9); }
-.mk { --s: 36px; position: relative; display: inline-grid; flex: none; place-items: center; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .29); background: linear-gradient(160deg, color-mix(in oklab, var(--mc) 92%, white), color-mix(in oklab, var(--mc) 78%, black)); color: white; font: 700 calc(var(--s) * .32) / 1 var(--font); letter-spacing: .01em; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 3px 7px -3px color-mix(in oklab, var(--mc) 70%, black); vertical-align: middle; }
+.mk { --s: 36px; position: relative; display: inline-grid; flex: none; place-items: center; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .29); background: linear-gradient(160deg, color-mix(in oklab, var(--mc) 92%, white), color-mix(in oklab, var(--mc) 78%, black)); color: white; font: 700 calc(var(--s) * .32) / 1 var(--font); letter-spacing: .01em; box-shadow: var(--mark-shadow); vertical-align: middle; }
 .mk::before { content: attr(data-l); }
 .mk > i { position: absolute; right: calc(var(--s) * -.15); bottom: calc(var(--s) * -.13); display: grid; place-items: center; width: calc(var(--s) * .52); height: calc(var(--s) * .52); border-radius: calc(var(--s) * .16); background: var(--surface); color: var(--text); box-shadow: var(--raised); }
 .mk > i .icon { width: 78%; height: 78%; }
