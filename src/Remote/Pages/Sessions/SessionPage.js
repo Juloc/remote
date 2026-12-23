@@ -51,7 +51,7 @@ import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
-import { createKeyGrab, browserKey, outRows } from './keys-grab.js';
+import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
 import { INPUT_MODES, INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue, DISP_STEPS, nearestStep } from './kb-mode.js';
 import { createDiagSheet } from './diag-sheet.js';
 import { audioLines, micPermission } from './audiodiag.js';
@@ -158,7 +158,7 @@ function RemoteSession(rootEl) {
   const hasVault = !!rootEl.dataset.vault;
   let openVault = null;                                     // set when the vault is mounted
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: () => grab.leave() });
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
   /* the lock of the system keys in full screen, for as long as the session has the keys (kb-lock.js): this page, the page of tabs around it, or the desk */
   const deskPage = readDeskPage(), framedByDesk = inDeskWindow(deskPage);
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: framedByDesk ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => { if (text) note(text, 6000); }, texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
@@ -464,21 +464,21 @@ function RemoteSession(rootEl) {
   pcField.spellcheck = false; pcField.tabIndex = -1; pcField.inputMode = 'none';
   frame.stage.append(pcField);
   const focusStage = frame.stage.focus.bind(frame.stage);
-  frame.stage.focus = () => { if (phone) focusStage(); else if (!grab.left) pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field; after a way out only the person does
-  frame.stage.addEventListener('focus', () => { if (!phone && !grab.left) pcField.focus({ preventScroll: true }); });
+  frame.stage.focus = () => { if (phone) focusStage(); else if (!grab.away) pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field; after a way out only the person does
+  frame.stage.addEventListener('focus', () => { if (!phone && !grab.away) pcField.focus({ preventScroll: true }); });
   const takeTyped = () => { const text = pcField.value; pcField.value = ''; if (text && client && client.connected) keys.typed(text); };
   pcField.addEventListener('input', (e) => { if (!e.isComposing) takeTyped(); });
   pcField.addEventListener('compositionend', takeTyped);
   const inPicture = (e) => e.target === pcField || e.target === frame.stage;
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, computer: () => !phone,
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone,
     mine: (target) => inPicture({ target }), live: () => !!client && client.connected && !inBack,
     closes: () => !!(ui.pop && ui.pop.isOpen()) || (frame.sheetList || []).some((s) => s.isOpen()),
     first: (e) => tabKey(e, host), sync: (e) => keys.sync(e),
     down: (e) => { if (keys.down(e) === 'stop' || browserKey(e)) e.preventDefault(); }, up: (e) => { if (keys.up(e)) e.preventDefault(); },
     focus: () => frame.stage.focus(), blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
     release: () => { if (client) client.releaseAll(); keys.clear(); },
-    changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), back: t('rs.js.keys_back') },
+    changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
   });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
   const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };

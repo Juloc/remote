@@ -16,7 +16,7 @@ import { coverPage } from './cover.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
 import { createKeyLock } from './kb-lock.js';
-import { createKeyGrab, browserKey, outRows } from './keys-grab.js';
+import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
 import { tabHost, tabKey } from '../c/FrameTabsHost.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
@@ -75,17 +75,17 @@ function TerminalSession(rootEl) {
   const typing = () => !!document.activeElement && document.activeElement.classList.contains('term-kb');
   const area = phone ? followVisibleArea({ root: rootEl, onKeyboard: (open) => { rootEl.classList.toggle('kb-open', open); if (!open && typing()) document.activeElement.blur(); } }) : null;
   const toggleKeyboard = () => { if (!view) return; if (typing() && area && area.open()) document.activeElement.blur(); else view.focusInput(); };
-  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: () => grab.leave() });
+  followFullScreen({ root: rootEl, frame, active: () => !phone, onChange: (on) => { if (on) note(t('rs.js.full_hint'), 4000); }, onTop: (on) => grab.bar(on) });
   /* all keys are the shell's while the session is in front (keys-grab.js): the browser's own answer to a shortcut is stopped, copy and paste stay (term-keys.js); in full screen the system keys come too (kb-lock.js) */
   const deskPage = readDeskPage();
   const lock = createKeyLock({ doc: document, nav: host ? window.parent.navigator : navigator, desk: inDeskWindow(deskPage) ? { win: window, origin: deskPage.deskOrigin } : null, say: (text) => note(text, 6000), texts: { locked: t('rs.js.kblock_on'), unavailable: t('rs.js.kblock_off') } });
   const grab = createKeyGrab({
-    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, computer: () => !phone,
+    win: window, picture: frame.stage, overlay: frame.overlay, storage: localStorage, tab: inTab, computer: () => !phone,
     mine: (target) => !!target && !!target.classList && target.classList.contains('xterm-helper-textarea'), live: () => !!view && view.connected && !inBack,
     first: (e) => tabKey(e, host), closes: () => !!(ui.pop && ui.pop.isOpen()),
     down: (e) => { if (browserKey(e)) e.preventDefault(); }, up: () => {},
     focus: () => { if (view && !phone) view.focus(); }, blur: () => { if (frame.stage.contains(document.activeElement)) document.activeElement.blur(); },
-    release: () => {}, changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), back: t('rs.js.keys_back') },
+    release: () => {}, changed: (on) => lock.want(on), say: note, texts: { first: t('rs.js.keys_first'), left: t('rs.js.keys_left'), edge: t('rs.js.keys_edge'), back: t('rs.js.keys_back') },
   });
   setInterval(() => grab.refresh(), 1000);
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {}); };

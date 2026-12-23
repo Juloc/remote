@@ -21,12 +21,15 @@ export class EdgePeek {
 }
 
 /**
- * @param {{root: HTMLElement, frame: {top: HTMLElement, bot: HTMLElement}, active: () => boolean, onChange?: (on:boolean)=>void, onTop?: ()=>void, doc?: Document}} o  active(): this layout has it (a computer); onTop: the bar at the top came in (a way out for the keys, keys-grab.js)
+ * @param {{root: HTMLElement, frame: {top: HTMLElement, bot: HTMLElement}, active: () => boolean, onChange?: (on:boolean)=>void, onTop?: (on:boolean)=>void, doc?: Document}} o  active(): this layout has it (a computer); onTop: the mouse is on the bar at the top or a menu of it is open, or not any more (whose keys they are, keys-grab.js)
  */
 export function followFullScreen({ root, frame, active, onChange = () => {}, onTop = () => {}, doc = document }) {
   const peek = new EdgePeek();
-  let timer = 0;
-  const show = (bar) => { peek.set(bar); root.classList.toggle('peek-top', bar === 'top'); root.classList.toggle('peek-bottom', bar === 'bottom'); };
+  let timer = 0, top = false, at = null;
+  const open = (b) => !!b.querySelector('[aria-expanded="true"]');
+  const tellTop = (target) => { const now = peek.bar === 'top' && (frame.top.contains(target) || open(frame.top)); if (now !== top) { top = now; onTop(now); } };
+  const under = () => { if (at) tellTop(doc.elementFromPoint(at.x, at.y)); };
+  const show = (bar) => { peek.set(bar); root.classList.toggle('peek-top', bar === 'top'); root.classList.toggle('peek-bottom', bar === 'bottom'); if (bar === 'top') under(); else tellTop(null); };
   const on = () => root.classList.contains('only-picture');
   doc.addEventListener('fullscreenchange', () => {
     clearTimeout(timer); show('');
@@ -35,10 +38,13 @@ export function followFullScreen({ root, frame, active, onChange = () => {}, onT
   });
   root.addEventListener('pointermove', (e) => {
     if (!on() || e.pointerType === 'touch') return;
+    at = { x: e.clientX, y: e.clientY }; tellTop(e.target);
     const bars = [frame.top, frame.bot], inside = bars.some((b) => b.contains(e.target));
-    const r = peek.step({ y: e.clientY, height: root.clientHeight, onBar: inside, busy: bars.some((b) => b.querySelector('[aria-expanded="true"]')), pressed: e.buttons !== 0 });
+    const r = peek.step({ y: e.clientY, height: root.clientHeight, onBar: inside, busy: bars.some(open), pressed: e.buttons !== 0 });
     if (!r) return;
     clearTimeout(timer);
-    if (!r.cancel) timer = setTimeout(() => { show(r.bar); if (r.bar === 'top') onTop(); }, r.after);
+    if (!r.cancel) timer = setTimeout(() => show(r.bar), r.after);
   }, true);
+  // a menu closes by a press or by Escape without the mouse moving
+  for (const type of ['click', 'keyup']) root.addEventListener(type, () => { if (top) setTimeout(under, 0); });
 }

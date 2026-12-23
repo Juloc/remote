@@ -987,6 +987,7 @@ rs.js.kblock_on = Vollbild: Alle Tasten gehen an den Rechner, auch Esc und Alt+T
 rs.js.kblock_off = Vollbild: Dieser Browser behält Esc, Alt+Tab und die Windows-Taste für sich (nur Chrome und Edge können sie weitergeben).
 rs.js.keys_first = Alle Tasten gehen jetzt an diesen Rechner. Strg+Alt+Umschalt gibt sie dem Browser zurück.
 rs.js.keys_left = Die Tasten gehören wieder dem Browser. Klick in die Sitzung, dann geht es weiter.
+rs.js.keys_edge = Die Tasten gehören dem Browser, solange die Maus auf der Leiste ist.
 rs.js.keys_back = Die Sitzung bleibt offen. Beenden geht über das Menü mit ihrem Namen.
 rs.js.out_head = Tasten dem Browser zurückgeben
 rs.js.out_combo = Strg+Alt+Umschalt

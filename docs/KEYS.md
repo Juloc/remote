@@ -24,8 +24,8 @@ What a session page gets of the keyboard and the mouse, and what is done with it
 ## What the page does
 
 - While a session is open, its page is in front and the person did not leave it, every key goes to the machine and is stopped in the browser. Fields of the page (search, login, vault) keep their keys. A terminal stops only shortcuts (`browserKey`); characters, dead keys, AltGr, copy and paste come as before.
-- **Ways out:** Ctrl+Alt+Shift pressed and let go alone; the right Ctrl alone (off at first; Keys menu, "Give the keys back to the browser"); in full screen the mouse at the top edge. Everything pressed on the machine is let go, and the keys are the browser's until a press into the session.
-- **Ctrl+W, Alt+F4 in a tab:** the browser asks before it closes the page, but only while Ctrl, Alt or the Windows key is held, never for a click on the cross. Ctrl+T, N and Tab of a tab cannot be stopped: use the app window.
+- **Ways out:** Ctrl+Alt+Shift pressed and let go alone; the right Ctrl alone (off at first; Keys menu, "Give the keys back to the browser"). Everything pressed on the machine is let go, and the keys are the browser's until a press into the session. In full screen the bar at the top edge is the third: the keys are the browser's only while the mouse is on it or a menu of it is open; back over the picture they are the machine's again without a press. The line that says so comes once per way out on a device.
+- **Ctrl+W of a tab, Alt+F4:** no page can stop these, so the browser asks before it closes the page: with Ctrl held only in a tab (an app window hands Ctrl+W out), with Alt held everywhere, never for a click on the cross. Ctrl+T, N and Tab of a tab cannot be stopped: use the app window.
 
 ## What the JulOS desk has to do
 

@@ -1,8 +1,8 @@
 /* =====================================================================
  * All keys go to the machine while its session is in front (docs/KEYS.md, docs/DECISIONS.md 45): caught on the window before anything else sees them, and the browser's own answer (reload, search, print, back) stopped. What
  * the browser never hands out (Ctrl+W, T, N in a tab) cannot be stopped; closing the page by them is asked about, and a step back in the history is taken back while the session is open.
- * The ways out: Ctrl+Alt+Shift pressed and let go alone, the right Ctrl alone (a choice, off at first), and the mouse at the top edge in full screen (full-picture.js). After one of them the keys belong to the
- * browser until the person presses into the picture. The rules (WayOut, browserKey) have no page (tests/frontend/session/keys-grab.test.mjs).
+ * The ways out: Ctrl+Alt+Shift pressed and let go alone, and the right Ctrl alone (a choice, off at first): the keys are the browser's until the person presses into the picture. In full screen the bar at the top edge
+ * (full-picture.js) has them only while the mouse is on it or a menu of it is open; back over the picture they are the machine's again without a press. The rules (WayOut, browserKey) have no page (tests/frontend/session/keys-grab.test.mjs).
  * ===================================================================== */
 
 import { staleMods } from './pc-keys.js';
@@ -29,11 +29,12 @@ export class WayOut {
     if (!MODS.includes(e.code) || altGraph(e)) this.spoiled = true;
     if (MODS.includes(e.code)) this.held.add(e.code);
   }
-  /** true: this release is the way out */
+  /** 'combo' or 'right': this release is that way out; '' when it is none */
   up(e) {
     const has = (codes) => codes.some((c) => this.held.has(c)), n = this.held.size;
-    const out = !this.spoiled && this.held.has(e.code)
-      && ((this.outs.combo && has(CTRL) && has(SHIFT) && has(ALT) && !this.held.has('MetaLeft') && !this.held.has('MetaRight')) || (this.outs.right && n === 1 && e.code === 'ControlRight'));
+    const alone = !this.spoiled && this.held.has(e.code);
+    const out = !alone ? '' : this.outs.combo && has(CTRL) && has(SHIFT) && has(ALT) && !this.held.has('MetaLeft') && !this.held.has('MetaRight') ? 'combo'
+      : this.outs.right && n === 1 && e.code === 'ControlRight' ? 'right' : '';
     this.held.delete(e.code);
     if (this.held.size) this.spoiled = true;          // what is left of a combination is none of its own (Ctrl+Shift, then only Ctrl)
     else this.spoiled = false;
@@ -41,8 +42,8 @@ export class WayOut {
   }
   spoil() { if (this.held.size) this.spoiled = true; }
   clear() { this.held.clear(); this.spoiled = false; }
-  /** A key that makes a shortcut is down: a page that closes now is closed by it (Ctrl+W, Alt+F4). */
-  get shortcut() { return [...this.held].some((c) => !SHIFT.includes(c)); }
+  /** Can a held key have closed the page? Only one no page can stop: Alt (Alt+F4) anywhere, Ctrl or the Command key (Ctrl+W) in a tab; an app window and full screen hand Ctrl+W out, and it is stopped there. */
+  closes(tab) { return [...this.held].some((c) => ALT.includes(c) || (tab && !SHIFT.includes(c))); }
 }
 
 /**
@@ -63,23 +64,33 @@ export function browserKey(e) {
  * @param {object} o
  *   win, picture (the stage), mine(target): this target's keys are the machine's; live(): a session is open; closes(): Escape belongs to an open menu now
  *   first(e): keys of the page itself, before all (the tabs), true when it was one; sync(e): modifiers the event says are up are let go; down(e), up(e): the key goes to the machine (they stop the default themselves); focus(): the picture takes the keys; blur(): it lets go
- *   release(): every key pressed on the machine is let go; changed(on): the session has the keys, or not any more; say(text, ms); texts { first, left, back }; storage; computer(): a computer, not a phone: the history is guarded and the first line is shown
+ *   release(): every key pressed on the machine is let go; changed(on): the session has the keys, or not any more; say(text, ms); texts { first, left, edge, back }; storage; tab(): the page is in a tab of the browser, not in an app window or full screen; computer(): a computer, not a phone: the history is guarded and the first line is shown
  */
 export function createKeyGrab(o) {
   const { win } = o, doc = win.document, way = new WayOut(loadOuts(o.storage));
-  let left = false, was = null, armed = false;
-  const has = () => o.live() && !left;
+  let left = false, onBar = false, was = null, armed = false;
+  const has = () => o.live() && !left && !onBar;
   const tell = () => { const on = has(); if (on !== was) { was = on; o.changed(on); } };
   const bare = (target) => !target || target === doc || target === doc.body || target === doc.documentElement;
   const drop = () => { way.clear(); o.release(); };
 
-  function leave() { if (left || !o.live()) return; left = true; drop(); o.blur(); tell(); o.say(o.texts.left, 3500); }
+  /** A line that is said once per way out on this device. */
+  function once(way, text, ms) {
+    try { if (o.storage.getItem(TOLD + way)) return; o.storage.setItem(TOLD + way, '1'); } catch { return; }
+    o.say(text, ms);
+  }
+  function leave(name) { if (left || !o.live()) return; left = true; drop(); o.blur(); tell(); once('.' + name, o.texts.left, 5000); }
+  /** The mouse is on the bar of full screen (or a menu of it is open), or it is back over the picture. */
+  function bar(on) {
+    if (onBar === !!on) return;
+    if (on) { if (has()) { drop(); o.blur(); once('.edge', o.texts.edge, 5000); } onBar = true; tell(); return; }
+    onBar = false; tell();
+    if (has() && bare(doc.activeElement)) o.focus();          // a field of the page the person went into keeps its focus
+  }
   /** The person pressed into the picture (or came to this tab): the keys are the machine's again. */
-  function take() { left = false; tell(); hint(); }
+  function take() { left = onBar = false; tell(); hint(); }
   function hint() {
-    if (!has() || !o.computer()) return;
-    try { if (o.storage.getItem(TOLD)) return; o.storage.setItem(TOLD, '1'); } catch { return; }
-    o.say(o.texts.first, 6000);
+    if (has() && o.computer()) once('', o.texts.first, 6000);
   }
 
   const on = (type, fn, opts = true) => win.addEventListener(type, fn, opts);
@@ -97,7 +108,7 @@ export function createKeyGrab(o) {
     if (!has()) return;
     const out = way.up(e);
     o.up(e);
-    if (out) leave();
+    if (out) leave(out);
   });
   on('blur', () => { if (o.live()) drop(); });
   on('pointerdown', (e) => { way.spoil(); if (o.mine(e.target) || (o.picture.contains(e.target) && !o.overlay?.contains(e.target))) { if (o.live()) { take(); arm(); } } });
@@ -106,8 +117,8 @@ export function createKeyGrab(o) {
   on('focusin', (e) => { if (left && o.live() && e.target !== o.picture && o.mine(e.target)) take(); });
   // back and forward of the mouse: the browser steps through the history on the release (mouseup), so that one is stopped wherever the mouse is; pointerdown is left alone, stopping it would swallow the release
   for (const type of ['mousedown', 'mouseup', 'auxclick']) on(type, (e) => { if (e.button >= 3 && o.live()) e.preventDefault(); });
-  // Ctrl+W of a tab reaches no page: the browser asks before it closes, but only when a held key closes it, never when the person clicks the cross
-  on('beforeunload', (e) => { if (has() && way.shortcut) { e.preventDefault(); e.returnValue = ''; } }, false);
+  // Ctrl+W of a tab reaches no page: the browser asks before it closes, but only when a key closes it that cannot be stopped, never when the person clicks the cross
+  on('beforeunload', (e) => { if (has() && way.closes(o.tab())) { e.preventDefault(); e.returnValue = ''; } }, false);
 
   /* one step of the history lies on top of the page while the session is open; made at a press of the person, a browser skips others */
   const marked = () => !!(win.history.state && win.history.state[GUARD]);
@@ -122,14 +133,18 @@ export function createKeyGrab(o) {
   }, false);
 
   return {
-    leave, take,
-    get left() { return left; },
+    leave, take, bar,
+    /** The keys are the browser's now, by a way out or because the mouse is on the bar. */
+    get away() { return left || onBar; },
     /** The session came up or went down. */
     refresh() { if (!o.live()) way.clear(); tell(); },
     outs: () => ({ ...way.outs }),
     setOut(name, value) { way.outs = { ...way.outs, [name]: !!value }; saveOuts(o.storage, way.outs); },
   };
 }
+
+/** Is this page in a tab of the browser? The window of an installed app and full screen are none (the tab strip is what keeps Ctrl+W). */
+export const inTab = (win = window) => !win.document.fullscreenElement && win.matchMedia('(display-mode: browser)').matches;
 
 /** The two switches of the Keys menu (pc-menus.js draws them). */
 export const outRows = (grab, t) => [['combo', 'rs.js.out_combo'], ['right', 'rs.js.out_right']]

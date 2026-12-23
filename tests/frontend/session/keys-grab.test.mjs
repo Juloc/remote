@@ -1,7 +1,7 @@
 // All keys go to the machine, and the ways out (docs/KEYS.md): the rules, and the grab on a fake window.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WayOut, browserKey, createKeyGrab, loadOuts, saveOuts, outRows } from '../../../src/Remote/Pages/Sessions/keys-grab.js';
+import { WayOut, browserKey, createKeyGrab, inTab, loadOuts, saveOuts, outRows } from '../../../src/Remote/Pages/Sessions/keys-grab.js';
 
 const MOD = { ControlLeft: 'Control', ControlRight: 'Control', ShiftLeft: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', MetaLeft: 'Meta' };
 /** Events with the modifier flags a browser gives, from a list like '+ControlLeft +AltLeft -AltLeft'. */
@@ -25,7 +25,7 @@ test('with another key it stays a combination for the machine', () => {
   assert.equal(outOf('+ControlLeft +AltLeft +ShiftLeft +MetaLeft -MetaLeft -ShiftLeft -AltLeft -ControlLeft'), 0);
   const w = new WayOut(), e = events('+ControlLeft +AltLeft +ShiftLeft -ShiftLeft');
   e.slice(0, 3).forEach((x) => w.down(x)); w.spoil();          // a click between
-  assert.equal(w.up(e[3]), false);
+  assert.equal(w.up(e[3]), '');
 });
 test('AltGr with Shift is no way out (Windows holds Ctrl for AltGr)', () => {
   assert.equal(outOf('+ControlLeft +AltRight +ShiftLeft -ShiftLeft -AltRight -ControlLeft', undefined, { altGr: true, key: { AltRight: 'AltGraph' } }), 0);
@@ -43,7 +43,7 @@ test('a release that never came does not make the next key a way out', () => {
   const w = new WayOut({ combo: true, right: true });
   w.down(events('+AltLeft')[0]); w.down(events('+KeyA')[0]); w.up(events('+KeyA -KeyA')[1]);
   const [d, u] = events('+ControlRight -ControlRight'); w.down(d);
-  assert.equal(w.up(u), true);
+  assert.equal(w.up(u), 'right');
 });
 test('the choice is kept on the device; combo on and right Ctrl off at first', () => {
   const m = new Map(), s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
@@ -62,17 +62,18 @@ test('a terminal: shortcuts of the browser are stopped, characters, AltGr, dead 
 
 /** A window with a picture; press(list) sends keys, fire(type, event) anything else. */
 function world(over = {}) {
-  const on = {}, log = [], body = {}, picture = { contains: (x) => x === picture || x === inner }, inner = {}, m = new Map();
-  const state = { live: true, computer: true };
+  const on = {}, log = [], body = {}, picture = { contains: (x) => x === picture || x === inner }, inner = {}, m = over.kept || new Map();
+  const state = { live: true, computer: true, tab: true };
   const history = { state: null, pushState(s) { this.state = s; log.push('push'); }, forward: () => log.push('forward'), back: () => log.push('back') };
   const win = { document: { body, documentElement: {} }, history, navigator: {}, addEventListener: (t, f) => (on[t] ||= []).push(f) };
+  win.document.activeElement = inner;
   const grab = createKeyGrab({
-    win, picture, mine: (x) => x === picture || x === inner, live: () => state.live, computer: () => state.computer, storage: { getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, v) },
+    win, picture, mine: (x) => x === picture || x === inner, live: () => state.live, computer: () => state.computer, tab: () => state.tab, storage: { getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, v) },
     down: (e) => { log.push('+' + e.code); e.preventDefault(); }, up: (e) => log.push('-' + e.code), focus: () => log.push('focus'), blur: () => log.push('blur'), release: () => log.push('release'),
-    changed: (x) => log.push('has:' + x), say: (x) => log.push('say:' + x), texts: { first: 'first', left: 'left', back: 'back' }, ...over,
+    changed: (x) => log.push('has:' + x), say: (x) => log.push('say:' + x), texts: { first: 'first', left: 'left', edge: 'edge', back: 'back' }, ...over,
   });
   const fire = (type, e = {}) => { const ev = { type, target: inner, stopped: false, preventDefault() { this.stopped = true; }, ...e }; for (const f of on[type] || []) f(ev); return ev; };
-  return { grab, log, state, history, body, picture, fire, press: (list, target) => events(list).map((e) => fire(e.type, { ...e, target: target || inner, stopped: false })) };
+  return { grab, log, state, win, history, body, picture, fire, press: (list, target) => events(list).map((e) => fire(e.type, { ...e, target: target || inner, stopped: false })) };
 }
 test('keys go to the machine and are stopped in the browser, also when nothing has the focus', () => {
   const w = world(); w.log.length = 0;
@@ -94,8 +95,8 @@ test('after a way out everything is let go and the keys are the browser\'s until
   w.log.length = 0;
   assert.equal(w.press('+F5')[0].stopped, false);
   assert.deepEqual(w.log, []);
-  w.fire('pointerdown', { target: {} }); assert.equal(w.grab.left, true, 'the bar is not the picture');
-  w.fire('pointerdown'); assert.equal(w.grab.left, false); assert.ok(w.log.includes('has:true'));
+  w.fire('pointerdown', { target: {} }); assert.equal(w.grab.away, true, 'the bar is not the picture');
+  w.fire('pointerdown'); assert.equal(w.grab.away, false); assert.ok(w.log.includes('has:true'));
   assert.equal(w.press('+F5')[0].stopped, true);
 });
 test('another window in front lets every key go', () => {
@@ -125,11 +126,44 @@ test('a step back is taken back while the session is open, and goes on when it e
   w.state.live = false; w.fire('popstate');
   assert.equal(w.log.at(-1), 'back');
 });
-test('a page closed by a held shortcut asks first; the cross of the tab does not', () => {
-  const w = world(); w.press('+ControlLeft');
-  assert.equal(w.fire('beforeunload').stopped, true);
-  w.press('+KeyA -KeyA'); w.fire('blur');
-  assert.equal(w.fire('beforeunload').stopped, false);
+test('a page closed by a key that cannot be stopped asks first; the cross of the tab does not', () => {
+  const w = world(), asks = () => w.fire('beforeunload').stopped;
+  assert.equal(asks(), false);
+  w.press('+ControlLeft'); assert.equal(asks(), true, 'Ctrl+W of a tab');
+  w.state.tab = false; assert.equal(asks(), false, 'an app window or full screen hands Ctrl+W out: it was stopped, something else closes the page');
+  w.fire('blur'); w.press('+AltLeft'); assert.equal(asks(), true, 'Alt+F4 closes an app window too');
+  w.state.tab = true; w.fire('blur'); w.press('+ShiftLeft'); assert.equal(asks(), false);
+});
+test('a tab is a page with the display mode of a browser that is not in full screen', () => {
+  const win = (mode, full) => ({ document: { fullscreenElement: full ? {} : null }, matchMedia: (q) => ({ matches: q === `(display-mode: ${mode})` }) });
+  assert.deepEqual([win('browser'), win('browser', true), win('standalone')].map(inTab), [true, false, false]);
+});
+test('the line after a way out comes once per way and device', () => {
+  const kept = new Map(), w = world({ kept }), said = (x, t = 'left') => x.log.filter((y) => y === 'say:' + t).length;
+  const combo = '+ControlLeft +AltLeft +ShiftLeft -ShiftLeft -AltLeft -ControlLeft';
+  w.press(combo); w.fire('pointerdown'); w.press(combo);
+  assert.equal(said(w), 1);
+  w.fire('pointerdown'); w.grab.setOut('right', true); w.press('+ControlRight -ControlRight');
+  assert.equal(said(w), 2, 'the other way has its own first time');
+  const later = world({ kept }); later.press(combo); later.fire('pointerdown'); later.press('+ControlRight -ControlRight');
+  later.fire('pointerdown'); later.grab.bar(true); later.grab.bar(false); later.grab.bar(true);
+  assert.deepEqual([said(later), said(later, 'edge'), said(later, 'first')], [0, 1, 0]);
+});
+test('the mouse on the bar has the keys only for as long as it is there', () => {
+  const w = world(); w.grab.refresh(); w.press('+ShiftLeft'); w.log.length = 0; w.win.document.activeElement = w.body;
+  w.grab.bar(true);
+  assert.ok(w.log.includes('release') && w.log.includes('blur') && w.log.includes('has:false'));
+  assert.equal(w.press('+F5')[0].stopped, false); assert.equal(w.grab.away, true);
+  w.log.length = 0; w.grab.bar(false);
+  assert.deepEqual(w.log, ['has:true', 'focus'], 'back over the picture without a press');
+  assert.equal(w.press('+F5')[0].stopped, true);
+});
+test('a field the person went into from the bar keeps its focus; after a way out by key the bar changes nothing', () => {
+  const w = world(); w.grab.bar(true); w.win.document.activeElement = {}; w.log.length = 0; w.grab.bar(false);
+  assert.ok(!w.log.includes('focus'));
+  w.press('+ControlLeft +AltLeft +ShiftLeft -ShiftLeft'); w.log.length = 0; w.win.document.activeElement = w.body;
+  w.grab.bar(true); w.grab.bar(false);
+  assert.deepEqual(w.log, []); assert.equal(w.grab.away, true);
 });
 test('the two switches of the menu', () => {
   const w = world(), rows = outRows(w.grab, (x) => x);
