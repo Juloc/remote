@@ -566,7 +566,7 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 @keyframes ph-wiggle { from { rotate: -1.3deg; } to { rotate: 1.3deg; } }
 
 /* the sheet: as high as its content, at most everything above the row; the strip stays directly above the row */
-.rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: var(--bb, 38px); max-height: calc(100% - var(--bb, 38px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
+.rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: calc(var(--bb, 38px) + var(--mh, 0px)); max-height: calc(100% - var(--bb, 38px) - var(--mh, 0px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
 .rs2 .psh[hidden] { display: none; }
 .rs2 .psb { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 12px 10px 8px; font-size: 14px; }
 .rs2 .pst { flex: none; display: flex; margin: 0 10px 6px; padding: 3px; border-radius: 12px; background: var(--side-fill); }
@@ -655,8 +655,12 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2 .pnet { position: absolute; z-index: 4; left: 50%; top: 6px; translate: -50% 0; padding: 3px 10px; border-radius: 99px; background: color-mix(in oklab, var(--surface) 60%, transparent); color: var(--text); font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .rs2 .pnet[hidden] { display: none; }
 .rs2 .pnet.amb, .rs2 .pnet.red { color: var(--danger); }
-.rs2 .phmsg { position: absolute; z-index: 6; left: 8px; right: 8px; top: 32px; display: flex; justify-content: center; pointer-events: none; }
-.rs2 .phmsg .rs-msgline:not([hidden]) { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-3); font-size: 13px; pointer-events: auto; }
+.rs2 .phmsg { position: absolute; z-index: 61; left: 0; right: 0; bottom: var(--bb, 38px); padding: 0 6px; }
+.rs2 .phmsg .rs-msgline:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 6px; white-space: normal; }
+.rs2 .phmsg .ph-line { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 12px; border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); font-size: 13px; line-height: 1.35; }
+.rs2 .phmsg .ph-line > span { flex: 1; min-width: 0; padding: 0; background: none; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rs2 .phmsg .ph-line > .btn { flex: none; height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+.rs2 .phmsg .ph-line > .ph-x { width: 36px; min-width: 36px; padding: 0; font-size: 20px; }
 .rs2 .pmap { position: absolute; z-index: 4; right: 8px; top: 8px; overflow: hidden; border-radius: 7px; box-shadow: 0 0 0 2px var(--surface), var(--shadow-3); pointer-events: none; }
 .rs2 .pmap[hidden] { display: none; }
 .rs2 .pmap canvas { display: block; width: 100%; height: 100%; }
@@ -676,10 +680,12 @@ dialog.f-pick[open] { display: flex; flex-direction: column; gap: var(--s2); hei
 .rs2.ph-land .prow .pk::after { inset: 0 -2px; }
 .rs2.ph-land .prow .pend { inset: 20px 0 auto; font-size: 11.5px; }
 .rs2.ph-land .pedit .psc { touch-action: none; }
-.rs2.ph-land .psh { left: auto; right: 44px; top: 0; bottom: 0; max-height: none; flex-direction: row; align-items: flex-end; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
+.rs2.ph-land .psh { left: auto; right: 44px; top: 0; bottom: var(--mh, 0px); max-height: none; flex-direction: row; align-items: flex-end; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
 .rs2.ph-land .psb, .rs2.ph-land .pst { pointer-events: auto; }
 .rs2.ph-land .psb { width: 400px; max-width: calc(100vw - 100px); max-height: 100%; padding: 12px 14px; border-radius: 18px 0 0 0; background: var(--surface); box-shadow: var(--shadow-3); }
 .rs2.ph-land .pst { flex-direction: column; align-self: stretch; width: 46px; margin: 0; padding: 14px 3px; border-radius: 0; }
 .rs2.ph-land .psh .pst button { flex: 1 1 0; height: auto; }
 .rs2.ph-land .pst .wd span { display: none; }
 .rs2.ph-land .xsw { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rs2.ph-land .phmsg { right: 44px; bottom: 0; }
+.rs2.rs-phone.ph-land .sheet { inset: auto 44px 0 0; }     /* there the row is no band under them */

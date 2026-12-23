@@ -330,7 +330,12 @@ export function buildPhoneBars(frame, a) {
 
   /* ---------- the numbers and the message over the picture ---------- */
   const net = el('div', 'pnet'), msgBox = el('div', 'phmsg'); msgBox.append(frame.msg.node); keepFromStage(msgBox);
-  frame.stage.append(net, msgBox);
+  frame.stage.append(net);
+  // the messages lie directly above the key row (so above the soft keyboard); an open sheet stands on top of them, never over them
+  root.append(msgBox);
+  const room = new ResizeObserver(() => root.style.setProperty('--mh', msgBox.offsetHeight + 'px'));
+  room.observe(msgBox);
+  frame.msg.redraw();
   let numbers = read(NUMBERS) === '1';
   const numbersOn = () => numbers;
   function setNumbers(on) { numbers = !!on; write(NUMBERS, numbers ? '1' : '0'); paintNumbers(); }
@@ -352,7 +357,7 @@ export function buildPhoneBars(frame, a) {
   const resize = () => { placed(); bar.fit(); };
   addEventListener('resize', resize, { signal });
   screen.orientation?.addEventListener('change', resize, { signal });
-  signal.addEventListener('abort', () => { clearInterval(tick); rows.onPaint = () => {}; a.panel.setDock(null); sheet.remove(); net.remove(); msgBox.remove(); root.classList.remove('ph-land'); });
+  signal.addEventListener('abort', () => { clearInterval(tick); rows.onPaint = () => {}; a.panel.setDock(null); sheet.remove(); net.remove(); room.disconnect(); msgBox.remove(); root.style.removeProperty('--mh'); root.classList.remove('ph-land'); });
   bar.draw(); bar.keyboard(false);
   requestAnimationFrame(() => bar.draw());
 
