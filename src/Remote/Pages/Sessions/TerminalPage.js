@@ -34,6 +34,8 @@ import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
 import { setById, loadFitOn, saveFitOn } from './key-sets.js';
 import { Reattach, onReturn, isDrop } from './reattach.js';
+import { createStill } from './still.js';
+import { drawTerminal } from './term-still.js';
 import { openExtra } from './extra-session.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, freeSlot, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
@@ -185,7 +187,9 @@ function TerminalSession(rootEl) {
     },
   });
   let toldUp = false;          // one session for the whole page, however many tabs of the shell it has
-  const tellDesk = () => { const up = anyUp(); if (up === toldUp) return; toldUp = up; if (up) desk.connected(); else desk.lost(); };
+  const tellDesk = () => { const up = anyUp(); if (up === toldUp) return; toldUp = up; if (up) { desk.connected(); still.connected(); } else { desk.lost(); still.stop(); } };
+  /* the last picture for the start page (term-still.js): of the shell in front, never while it asks for a password */
+  const still = createStill({ connId: spec.id, frame: () => (view && view.connected && !document.hidden && !view.asksPassword() ? drawTerminal(view.term, view.term?.options.theme || {}) : null) });
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
   /* the clipboard (clip-page.js): the history of all servers, the pins and the panel */
@@ -257,7 +261,7 @@ function TerminalSession(rootEl) {
   const uploader = createUploader({ get view() { return view; }, say: note });
 
   /* the files: the lists, copying between computers and dragging (files-panel.js, docs/DECISIONS.md 42) */
-  const filesPanel = createFilesPanel({ sheet: filesPane, connId: spec.id, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, terminal: () => view });
+  const filesPanel = createFilesPanel({ sheet: filesPane, connId: spec.id, admin: spec.settings, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, terminal: () => view });
   filesPane.hooks({ onOpen: () => filesPanel.show(), onClose: () => filesPanel.hidden() });
   dropZone(frame.stage, (target) => {
     const p = [...panes.values()].find((q) => q.box.contains(target)) || panes.get(layout.tabs[layout.current].focus);

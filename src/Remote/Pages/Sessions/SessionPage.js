@@ -26,6 +26,7 @@ import { KS, charKeysym, parseChord } from './keys-shortcuts.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bar.js';
+import { rates } from './bar-handlers.js';
 import { createStill } from './still.js';
 import { buildPhoneBars } from './phone-bars.js';
 import { createPictureMap } from './phone-map.js';
@@ -313,7 +314,7 @@ function RemoteSession(rootEl) {
   });
   /* the files: this device beside the computer, whose list comes over an SSH connection to the same machine when there is one (files-panel.js, docs/DECISIONS.md 50); else what is sent goes into its clipboard */
   filesPanel = createFilesPanel({
-    sheet: filesPane, connId: spec.id, desktop: true, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, photo: () => sender.pickPhoto(),
+    sheet: filesPane, connId: spec.id, desktop: true, admin: spec.settings, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, photo: () => sender.pickPhoto(),
     clip: async (items) => { if (await sender.send(items)) filesPanel.arrived(items.length === 1 ? items[0].path : t('rs.js.f.n_items', { n: items.length }), spec.name, items.reduce((n, i) => n + (i.file ? i.file.size : 0), 0)); },
   });
   filesPane.hooks({ onOpen: () => filesPanel.show(), onClose: () => filesPanel.hidden() });
@@ -344,6 +345,7 @@ function RemoteSession(rootEl) {
     const now = Date.now(), c = client;
     const sample = c && c.perf ? c.perf.sample(performance.now()) : { fps: 0, kbps: 0, reaction: null };
     const level = connLevel({ connected: !!c && c.connected, reconnecting, ms: sample.reaction, reconnectedAt, now });
+    sample.reaction = sample.reaction ?? (c && c.connected ? c.rtt : null);          // what a key or a click took, else the way there and back
     last = { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps, level };
     info.setConn(level, connText({ fps: sample.fps, ms: sample.reaction, kbps: sample.kbps }, (n) => fmtNumber(n, 1), { phone: phone }), { ms: sample.reaction, fps: sample.fps, kbps: sample.kbps });
     info.tick(now);
@@ -511,7 +513,7 @@ function RemoteSession(rootEl) {
       zoom: { percent: () => zoomPercent(k), fixed: () => ownSize(), step: (d) => setK(stepK(k, d > 0 ? 'in' : 'out')), set: (p) => setK(kForPercent(p)) },
       res: has.resolution ? { value: () => stored.resolution || '', set: (v) => setResolution(v), list: () => RESOLUTIONS.slice(1) } : null,
       picture: has.performance ? { value: () => !!stored.performance, set: (v) => keepSetting('performance', v) } : null,
-      fps: has.frameRate ? { value: () => quality, set: (v) => setQuality(v), list: () => QUALITIES.map((q) => [q.id, t('rs.js.ph.fps_' + q.id)]) } : null,
+      fps: has.frameRate ? { value: () => quality, set: (v) => setQuality(v), list: () => rates(quality).map((q) => [q.id, t('rs.js.ph.fps_' + q.id)]) } : null,
       show: spec.machine ? { state: () => agentBar.wb.state, set: (m) => taskbar.setMode(m) } : null,
       kbMove: { value: () => kbMode, set: (v) => setKbMode(v) }, kbKind: { value: () => inputMode, set: (v) => setInputMode(v) }, autoKb: { on: () => autoKb, set: (v) => setAutoKb(v) },
       perfLine: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) },

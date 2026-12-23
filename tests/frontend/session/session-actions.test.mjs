@@ -40,5 +40,6 @@ test('the numbers, long and short', () => {
   assert.equal(linkNumbers({ ms: 18, fps: 60, kbps: 12000 }, o), '18 ms · 60 Bilder · 12 Mbit/s');
   assert.equal(linkNumbers({ ms: 18, fps: 60, kbps: 2400 }, o), '18 ms · 60 Bilder · 2,4 Mbit/s');
   assert.equal(linkNumbers({ ms: 18, fps: 60, kbps: 2400 }, { ...o, short: true }), '18 ms');
-  assert.equal(linkNumbers({ ms: null }, { ...o, terminal: true }), '– ms');
+  assert.equal(linkNumbers({ ms: null }, { ...o, terminal: true }), '');
+  assert.equal(linkNumbers({ ms: 9, fps: 0, kbps: 3 }, o), '9 ms', 'a picture that stands still');
 });

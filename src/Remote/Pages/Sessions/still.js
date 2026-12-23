@@ -1,6 +1,6 @@
 /* =====================================================================
- * The last still of a desktop for the start page: the picture as it stands, made small (at most 480 px wide, a WebP or JPEG of at most 60 kB) and sent to the server, which keeps it sealed, one per machine
- * (docs/DECISIONS.md). Only desktops: a terminal may show secrets and is never pictured. The person switches it off in the settings; the server then says so and nothing more is sent.
+ * The last still of a session for the start page: the picture as it stands, made small (at most 480 px wide, a WebP or JPEG of at most 60 kB) and sent to the server, which keeps it sealed, one per machine
+ * (docs/DECISIONS.md). A terminal is drawn from its text (term-still.js), never while it asks for a password. The person switches it off in the settings; the server then says so and nothing more is sent.
  * ===================================================================== */
 import { door } from './session-core.js';
 

@@ -15,6 +15,9 @@ import { QUALITIES } from './perf.js';
 const resName = (v) => v.replace('x', ' × ');
 
 /** b: what the bar itself offers: numbersMode(), setNumbers(v), sample(), panel(id), redraw() */
+/** The rates to choose from, in the order of the plan; the quickest answer (fewer colours) stands there only while it is chosen. */
+export const rates = (now) => ['auto', '30', '60', 'eco', 'fast'].filter((id) => id !== 'fast' || now === 'fast').map((id) => QUALITIES.find((q) => q.id === id));
+
 /** The person's notes of this connection, as they typed them. */
 export const notesText = (text) => { const n = el('div', 'mnote', text); return n; };
 
@@ -100,7 +103,7 @@ export function barHandlers(a, b) {
     h.fixedSizes = { can: () => !!p.resolution(), items: () => RESOLUTIONS.filter(Boolean).map((v) => [v, resName(v)]), value: p.resolution, set: p.setResolution };
     if (p.performance) h.picture = { value: () => (p.performance() ? 'fast' : 'sharp'), set: (v) => { if ((v === 'fast') !== !!p.performance()) return p.setPerformance(v === 'fast'); } };
     const short = { auto: 'Auto', 60: '60', 30: '30', eco: t('rs.js.sm.eco'), fast: t('rs.js.sm.fast') };
-    h.fps = { items: QUALITIES.map((q) => [q.id, short[q.id] || q.label]), value: p.quality, set: p.setQuality };
+    h.fps = { items: rates(p.quality()).map((q) => [q.id, short[q.id] || q.label]), value: p.quality, set: p.setQuality };
     h.show = { can: agent, value: () => (windows()?.mode === 'apps' ? 'apps' : 'desktop'), set: (v) => a.windows.setMode(v) };
     if (p.popOut) h.popout = { can: () => !a.own, run: () => p.popOut() };
     if (a.own) h.pinback = { run: () => p.pinBack() };

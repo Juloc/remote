@@ -62,7 +62,13 @@ export function createFilesPanel(o) {
   addEventListener('beforeunload', (e) => { if (transfers.uploading()) { e.preventDefault(); e.returnValue = ''; } });          // an upload needs the page; a copy goes on in the server
 
   const body = el('div', 'fpanel fm'), listsEl = el('div', 'f2'), side = el('div', 'fsw'), buttons = el('div', 'fb'), past = el('div', 'ftr');
-  const off = el('p', 'fp-off', t('rs.js.f.writes_off')); off.hidden = true;          // the entries for copying are missing then: say why, and where it is switched on
+  const linkButton = (name, label, href) => { const a = el('a', 'mb'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.append(sign(name), document.createTextNode(t(label))); return a; };
+  const off = el('div', 'fp-off'); off.hidden = true;
+  {
+    // whoever may change the installation switches it on here; everybody else reads who can
+    const words = el('span', '', t(o.admin ? 'rs.js.fm.writes_off_mine' : 'rs.js.f.writes_off')); off.append(words);
+    if (o.admin) { const b = el('button', 'mb', t('rs.js.fm.switch_on')); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; const r = await ask('POST', '/api/remote/allow-upload', {}); b.disabled = false; if (r.ok) loadServers(); else o.say(t('rs.js.set_failed')); }); off.append(b); }
+  }          // the entries for copying are missing then: say why, and where it is switched on
   body.append(side, listsEl, off, askBox, progress.node, past, buttons);
   o.sheet.setBody(body);
 
@@ -192,6 +198,7 @@ export function createFilesPanel(o) {
     const actions = [uploadButton(() => list), ...(more.actions || [])];
     list = createFileList({
       server, folder, mouse, actions, writes: () => writes, onName: more.onName, onDrop,
+      onProblem: (code, at) => (code === 'files.host_key' ? linkButton('term', 'rs.js.fm.open_terminal', `/session/${encodeURIComponent(at.id)}/terminal`) : null),
       onMenu: (items, anchor) => menu(list, items, anchor), onFetch: (item) => { download({ ...item, conn: list.server().id }); arrived(item.name + (item.isDirectory ? '.zip' : ''), t(o.phone() ? 'rs.js.fm.phone' : 'rs.js.fm.device'), item.isDirectory ? 0 : item.size); },
       onFolder: (path) => { kept.folders[list.server().id] = path; remember(); },
     });

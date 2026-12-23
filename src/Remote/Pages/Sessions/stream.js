@@ -44,6 +44,7 @@ import { typeMessages } from './vault-type.js';
 const IN = { picture: 1, cursor: 2, size: 3, error: 4, taken: 5, clipboard: 6, image: 7, files: 8, fileState: 9, result: 10, session: 11, resumeFailed: 12, limits: 14, clipNote: 15, audio: 20, audioStatus: 21, encoder: 30, refine: 40, refineClear: 41, link: 50, pong: 51 };
 const OUT = { ack: 1, move: 2, button: 3, wheel: 4, key: 5, unicode: 6, resize: 7, keyframe: 8, clipboard: 9,
   sendBegin: 10, sendChunk: 11, sendEnd: 12, sendCancel: 13, fileRequest: 14, fileCancel: 15, pause: 16, end: 17, keysym: 18, view: 19, codecs: 30, quality: 31, ping: 50 };
+const MEASURE_MS = 4000;
 export const CLIP_TEXT_MAX = 1024 * 1024;   // so lang darf Text auf dem Weg zwischen Browser und Server sein (ClipboardBridge.MaxTextBytes)
 const CHUNK = 128 * 1024;                 // so gross sind die Stuecke beim Senden (der Server nimmt bis 256 kB)
 const BUFFER_HIGH = 1024 * 1024;          // darueber wartet das Senden, bis der Socket leer laeuft (sonst steht die Maus hinter einer Datei)
@@ -206,7 +207,7 @@ export class StreamClient {
     this.heldKeysyms = new Set();   // gedrueckte Keysyms (VNC), damit sie beim Fokusverlust losgelassen werden koennen
     this.display = opts.display || new StreamDisplay();   // opts.display: beim stillen Wiederaufnehmen bleibt die Ansicht mit dem letzten Bild stehen
     this.resumed = !!opts.resumed;
-    this.link = new LinkHealth(); this.linkTimer = 0; this.pingId = 0;   // Lebenszeichen der Leitung (link-health.js)
+    this.link = new LinkHealth(); this.linkTimer = 0; this.pingId = 0; this.pingAt = 0; this.pingLast = 0; this.rtt = null;   // Lebenszeichen der Leitung (link-health.js)
     this.onstatechange = null; this.onerror = null; this.onclipboard = null;
     this.onsession = null; this.onresumefailed = null; this.onpicture = null;                            // Sitzungserhalt: Token des Servers, Token abgelehnt (siehe resume.js)
     this.onclipimage = null; this.onclipfiles = null; this.onclipresult = null; this.onclipnote = null;   // Bilder, Dateien und Meldungen der VM (siehe docs/CLIPBOARD.md)
@@ -318,9 +319,12 @@ export class StreamClient {
   /* ---- Lebenszeichen ---- */
   linkTick() {
     const a = this.link.tick();
+    if (!a && !document.hidden) this.measure();
     if (a === 'ping') this.sendPing(); else if (a === 'dead') this.dropLine('silence');
   }
-  sendPing() { const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.ping); b.setUint32(1, ++this.pingId >>> 0); this.send(b.buffer); }
+  /** The way there and back in ms, measured every few seconds with the ping of the line (the bar shows it); null while there is no answer yet. */
+  measure() { if (this.link.enabled && !this.pingAt && performance.now() - (this.pingLast || 0) > MEASURE_MS) this.sendPing(); }
+  sendPing() { this.pingAt = this.pingLast = performance.now(); const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, OUT.ping); b.setUint32(1, ++this.pingId >>> 0); this.send(b.buffer); }
 
   /** Die Leitung gibt kein Lebenszeichen mehr: aktiv schliessen und wie bei einem Abriss melden (ein halbtoter Socket meldet sein Ende sonst erst nach Minuten). */
   dropLine(reason) {
@@ -369,7 +373,7 @@ export class StreamClient {
         break;
       }
       case IN.link: this.link.enable(); break;
-      case IN.pong: break;
+      case IN.pong: if (this.pingAt && buffer.byteLength >= 5 && v.getUint32(1) === (this.pingId >>> 0)) { this.rtt = performance.now() - this.pingAt; this.pingAt = 0; } break;
       case IN.session: if (this.onsession && buffer.byteLength > 3) { const [token, handle] = new TextDecoder().decode(new Uint8Array(buffer, 3)).split(' '); this.onsession({ keep: v.getUint16(1), token, handle: handle || null }); }; break;
       case IN.resumeFailed:
         this.closing = true;
