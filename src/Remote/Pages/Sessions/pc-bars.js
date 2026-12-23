@@ -283,6 +283,8 @@ export function buildComputerBars(frame, a) {
     /** Nothing to refresh by the second: the menus read their values when they open. */
     refresh() {},
     tools,
+    /** The microphone is on: the message line says so as long as it is, with the button that ends it. In full screen a message brings the bar in by itself, so the sign is always in sight. */
+    setMicLive(on) { if (on) frame.msg.hold('mic', t('rs.js.mic_on'), { label: t('rs.js.mic_stop'), run: a.micStop }); else frame.msg.release('mic'); },
     /** The desk shows the machine's programs in its taskbar: our own taskbar goes (and comes back when the desk no longer does). */
     setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; },
     /**

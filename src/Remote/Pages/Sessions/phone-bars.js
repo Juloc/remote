@@ -231,7 +231,7 @@ export function buildPhoneBars(frame, a) {
     typing(on) { typing = on; showKeys(); },
     menu,
     renderWindows, showWindows,
-    setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },
+    setMicLive: (on) => { frame.msg.release('mic'); micLive.hidden = !on; frame.syncBand(); },          // the message line of the computer's bands holds it there
     /** The performance display was switched (the ⋮ sheet): the info line under the bar follows. */
     paintInfo: () => { paintInfo(); frame.syncBand(); },
     toggleMenu: () => toggle(menu, fillMenu),
