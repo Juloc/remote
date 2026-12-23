@@ -53,7 +53,7 @@ import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer, planSend } from './clip-send.js';
 import { dropZone } from './file-drag.js';
 import { coverPage } from './cover.js';
-import { followLayout, hasKeys, inPhoneShell } from './layout-follow.js';
+import { followLayout, hasKeys, inPhoneShell, layoutQueryOf } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
@@ -87,7 +87,7 @@ if (root) RemoteSession(root);
 function RemoteSession(rootEl) {
   const spec = readSpec(rootEl);
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21)
-  const layoutQuery = matchMedia(MEDIA_QUERY);
+  const layoutQuery = matchMedia(layoutQueryOf(MEDIA_QUERY, inDeskWindow(readDeskPage())));
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
   const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null
@@ -187,7 +187,7 @@ function RemoteSession(rootEl) {
   const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
   const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
   let popped = null, stopPopWatch = null, autoTake = own;
-  const common = { t, own, notes: spec.notes, elsewhere: () => elsewhere(), keyOuts: () => outRows(grab, t), popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const common = { t, own, notes: spec.notes, elsewhere: () => elsewhere(), keyOuts: () => outRows(grab, t), popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname, name: spec.name, inDesk: inDeskWindow(readDeskPage()) }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';

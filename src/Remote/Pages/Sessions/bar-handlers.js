@@ -105,7 +105,7 @@ export function barHandlers(a, b) {
     const short = { auto: 'Auto', 60: '60', 30: '30', eco: t('rs.js.sm.eco'), fast: t('rs.js.sm.fast') };
     h.fps = { items: rates(p.quality()).map((q) => [q.id, short[q.id] || q.label]), value: p.quality, set: p.setQuality };
     h.show = { can: agent, value: () => (windows()?.mode === 'apps' ? 'apps' : 'desktop'), set: (v) => a.windows.setMode(v) };
-    if (p.popOut) h.popout = { can: () => !a.own, run: () => p.popOut() };
+    if (p.popOut) h.popout = { can: () => !a.own && !a.inDesk, run: () => p.popOut() };
     if (a.own) h.pinback = { run: () => p.pinBack() };
     h.perfLine = { on: p.perf.on, toggle: p.perf.toggle };
     if (p.redraw) h.redraw = { run: () => p.redraw() };

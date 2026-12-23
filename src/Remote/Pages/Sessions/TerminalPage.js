@@ -28,7 +28,7 @@ import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { createDeskLink } from './desk-link.js';
-import { followLayout, hasKeys, inPhoneShell } from './layout-follow.js';
+import { followLayout, hasKeys, inPhoneShell, layoutQueryOf } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createPromptWatch } from './prompt-watch.js';
 import { createTermActions } from './term-actions.js';
@@ -49,7 +49,7 @@ if (root) TerminalSession(root);
 function TerminalSession(rootEl) {
   const spec = readSpec(rootEl);
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21); the shell title is added when it changes
-  const layoutQuery = matchMedia(MEDIA_QUERY);
+  const layoutQuery = matchMedia(layoutQueryOf(MEDIA_QUERY, inDeskWindow(readDeskPage())));
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
   const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null; a terminal goes on in the back
@@ -180,7 +180,7 @@ function TerminalSession(rootEl) {
     conn: spec.id, name: spec.name, t, kind: 'ssh', vault: hasVault, ui: () => ui, path: location.pathname, colour: spec.colour, label: spec.label,
     act: (action, what) => {
       if (action === 'end') return end();
-      if (action === 'again') { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); return undefined; }
+      if (action === 'again') { if (openExtra({ win: window, pathname: location.pathname, name: spec.name, inDesk: inDeskWindow(readDeskPage()) }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); return undefined; }
       const tab = layout.tabs.findIndex((tb) => tabId(tb) === what);          // its tabs are its programs in the desk's taskbar
       if (tab < 0) return agentBar.taskbar.fromDesk(action, what);
       return action === 'activate' ? selectTab(tab) : action === 'close' ? closeTab(tab) : undefined;

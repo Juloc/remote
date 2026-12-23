@@ -12,6 +12,9 @@ export const hasKeys = (win = window) => { try { return !win.matchMedia('(pointe
 /** In the phone view of the JulOS desk (its name for the frames, base PhoneBack.js) Back belongs to the shell: the session never holds it, also when the "phone" is a narrow window with a mouse. */
 export const inPhoneShell = (win = window) => win.name === 'b-phone-shell';
 
+/** A narrow window on the desk of a computer keeps the bar of a computer: its menus stand in the title bar, which folds to signs, and the row of keys of a phone would be a second set. */
+export const layoutQueryOf = (query, inDesk, win = window) => (inDesk && !inPhoneShell(win) && hasKeys(win) ? '(pointer: coarse)' : query);
+
 /**
  * @param {object} mq  a MediaQueryList of MEDIA_QUERY (vault-phone-logic.js)
  * @param {(phone: boolean) => void} onChange  called only when the answer to "is this a phone?" really changed

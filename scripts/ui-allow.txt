@@ -420,7 +420,6 @@ css	src/Remote/Pages/Sessions/TerminalPage.css	.rs-phone .term-tab
 css	src/Remote/Pages/Sessions/TerminalPage.css	.sv-terminal .mi[data-act="touchMode"], .sv-terminal .mi[data-act="autoPaste"]
 css	src/Remote/Pages/Sessions/TerminalPage.css	.sv-terminal .sv-display, .sv-terminal .sv-touch, .sv-terminal .sv-zoom
 css	src/Remote/Pages/Sessions/TerminalPage.css	.sv-terminal .sv-stage
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-area
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-banner
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog .actions
@@ -456,10 +455,8 @@ css	src/Remote/Pages/Sessions/TerminalPage.css	.term-menu button:hover, .term-me
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-menu button[aria-disabled="true"]
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-menu-head
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane > .rs-overlay
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane.focus
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane.multi.focus::after
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-pane[hidden]
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-paste-preview
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-search
@@ -467,23 +464,12 @@ css	src/Remote/Pages/Sessions/TerminalPage.css	.term-search button
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-search button:hover
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-search input
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-search-n
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-split
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-split.down
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab-x
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab-x:hover
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab.add
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab.on
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tab[hidden]
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabbtn
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabbtn button
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabbtn button:hover
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabbtn span
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabbtn.on
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs
-css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs[hidden]
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs[hidden]
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-under span
 css	src/Remote/Pages/Sessions/TerminalPage.css	.term-wait

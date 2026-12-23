@@ -8,7 +8,7 @@ const add = document.querySelector('.st-add a');
 if (add && typeof window.baseDesk?.bar === 'function') {
   const words = add.textContent.trim();
   // a desk before the groups does not know the plus and would drop the button with it
-  window.baseDesk.on('hello', (m) => { if (Array.isArray(m?.can) && m.can.includes('bar')) window.baseDesk.bar([{ id: 'add', ...(m.can.includes('groups') ? { icon: 'plus', go: true } : {}), text: words, label: words }]); });
+  window.baseDesk.on('hello', (m) => { if (Array.isArray(m?.can) && m.can.includes('bar')) { add.parentElement.hidden = add.hidden = true; window.baseDesk.bar([{ id: 'add', ...(m.can.includes('groups') ? { icon: 'plus', go: true } : {}), text: words, label: words }]); } });
   window.baseDesk.on('tool', (m) => { if (m?.id === 'add') add.click(); });
   window.baseDesk.hello();
 }

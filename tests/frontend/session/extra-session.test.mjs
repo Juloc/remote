@@ -16,4 +16,8 @@ test('a window the browser refuses is reported, one that opens is not', () => {
   assert.equal(openExtra({ win: { open: (...a) => { calls.push(a); return {}; } }, pathname: '/session/x' }), 'opened');
   assert.deepEqual(calls[0], ['/session/x?extra=1', '_blank']);
   assert.equal(openExtra({ win: { open: () => null }, pathname: '/session/x' }), 'blocked');
+  const asked = [], win = { open: () => null, baseDesk: { open: (...a) => { asked.push(a); return true; } } };
+  assert.equal(openExtra({ win, pathname: '/session/x', name: 'Box', inDesk: true, now: () => 36 }), 'opened');
+  assert.deepEqual(asked, [['/session/x?extra=1&n=10', 'Box']]);
+  assert.ok(isExtra('?extra=1&n=10'));
 });
