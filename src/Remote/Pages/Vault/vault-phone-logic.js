@@ -1,8 +1,8 @@
 /**
  * Vault on the phone: the pure parts, no DOM (node test: tests/frontend/vault/phone.test.mjs).
- *  - isPhone: which interface a device gets (the pills above the keyboard) and which the popover.
- *  - stripBottom: where the row of pills sits (on the soft keyboard when it is open, else on the lower edge of the picture).
- *  - looksLikePasswordPrompt: whether the line the cursor is on is a question for a password (the terminal then brings the pills up by itself).
+ *  - isPhone: which sizes a device gets (a sheet with touch sizes, or the panel).
+ *  - floatBottom: where the suggestion over the picture sits (on the soft keyboard when it is open, else on the lower edge of the picture).
+ *  - looksLikePasswordPrompt: whether the line the cursor is on is a question for a password (the terminal then brings the suggestion up).
  *  - pinAfter: what a key of the PIN pad does to the digits typed so far.
  */
 
@@ -10,22 +10,22 @@
 export const MEDIA_QUERY = '(max-width: 600px), (pointer: coarse)';
 export const isPhone = (media) => !!media?.matches;
 
-/** The height of the row of pills (a pill is 32 px, the row has 4 px above and below). */
-export const STRIP_HEIGHT = 40;
+/** The room the suggestion needs (a button of 44 px and its padding). */
+export const FLOAT_HEIGHT = 58;
 /** A visual viewport shorter than the layout viewport by more than this is a soft keyboard (an address bar that slides away is far less). */
 export const KEYBOARD_MIN = 120;
 
 /**
- * The distance of the row's lower edge from the lower edge of the layout viewport (CSS `bottom` of a fixed element).
+ * The distance of the suggestion's lower edge from the lower edge of the layout viewport (CSS `bottom` of a fixed element).
  * `vv`: the visual viewport ({ height, offsetTop }); `layoutHeight`: the height of the layout viewport; `stageBottom`: where the picture (or the terminal) ends, in viewport coordinates.
- * Keyboard open: the row sits on the keyboard (the lower edge of the visual viewport). Closed: on the lower edge of the picture, over the key rows, never below the visible part. The row always stays
+ * Keyboard open: it sits on the keyboard (the lower edge of the visual viewport). Closed: on the lower edge of the picture, over the key rows, never below the visible part. It always stays
  * inside the visible part, however short it is.
  */
-export function stripBottom({ layoutHeight, vv, stageBottom }) {
+export function floatBottom({ layoutHeight, vv, stageBottom }) {
   const vvBottom = (vv?.offsetTop ?? 0) + (vv?.height ?? layoutHeight);
   const keyboard = layoutHeight - vvBottom > KEYBOARD_MIN;
   let y = keyboard || !Number.isFinite(stageBottom) ? vvBottom : Math.min(stageBottom, vvBottom);
-  y = Math.max(y, (vv?.offsetTop ?? 0) + STRIP_HEIGHT);
+  y = Math.max(y, (vv?.offsetTop ?? 0) + FLOAT_HEIGHT);
   return { bottom: Math.max(0, Math.round(layoutHeight - y)), keyboard, maxHeight: Math.max(0, Math.round((vv?.height ?? layoutHeight))) };
 }
 

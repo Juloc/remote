@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Changed: the vault has one simpler view on phone and computer: the entries for this computer first, one unfolded with large buttons (password, user, 2FA code, copy, more), a PIN pad when locked and a lock button on top; when a password is asked for, one suggestion floats over the picture instead of the row of pills.
 - Changed: the clipboard, the files of a terminal and the vault open in one place: a panel beside the picture on a computer (it stays open while you work), a sheet from below on a phone with five buttons under the keys (paste, clips, files, vault, keyboard).
 - Added: VNC to a Mac (its built-in Screen Sharing) signs in with the name and password of the Mac user. The line is not encrypted: use it at home or over a VPN.
 - Fixed: the fields and buttons of the sign-in, the certificate question and "Reconnect" answer to a tap and a click; the picture below took them.

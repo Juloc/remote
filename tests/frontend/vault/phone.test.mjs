@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { looksLikePasswordPrompt, stripBottom, isPhone, pinAfter, STRIP_HEIGHT } from '../../../src/Remote/Pages/Vault/vault-phone-logic.js';
+import { looksLikePasswordPrompt, floatBottom, isPhone, pinAfter, FLOAT_HEIGHT } from '../../../src/Remote/Pages/Vault/vault-phone-logic.js';
 
 test('password prompts of ssh, sudo, su, passphrases and German systems are recognised', () => {
   for (const line of [
@@ -28,30 +28,30 @@ test('the phone interface is for narrow screens and fingers', () => {
   assert.equal(isPhone(null), false);
 });
 
-test('the row sits on the soft keyboard when it is open', () => {
-  const r = stripBottom({ layoutHeight: 800, vv: { height: 500, offsetTop: 0 }, stageBottom: 700 });
+test('the suggestion sits on the soft keyboard when it is open', () => {
+  const r = floatBottom({ layoutHeight: 800, vv: { height: 500, offsetTop: 0 }, stageBottom: 700 });
   assert.equal(r.keyboard, true);
   assert.equal(r.bottom, 300);            // 800 - 500: the lower edge of the visual viewport is the top of the keyboard
 });
 
-test('the row sits on the picture when there is no keyboard, and never below the visible part', () => {
-  assert.deepEqual(stripBottom({ layoutHeight: 800, vv: { height: 800, offsetTop: 0 }, stageBottom: 640 }), { bottom: 160, keyboard: false, maxHeight: 800 });
+test('the suggestion sits on the picture when there is no keyboard, and never below the visible part', () => {
+  assert.deepEqual(floatBottom({ layoutHeight: 800, vv: { height: 800, offsetTop: 0 }, stageBottom: 640 }), { bottom: 160, keyboard: false, maxHeight: 800 });
   // the picture ends below the screen: the row stays in the visible part
-  assert.equal(stripBottom({ layoutHeight: 800, vv: { height: 800, offsetTop: 0 }, stageBottom: 1500 }).bottom, 0);
+  assert.equal(floatBottom({ layoutHeight: 800, vv: { height: 800, offsetTop: 0 }, stageBottom: 1500 }).bottom, 0);
   // the address bar has slid away a little: that is not a keyboard
-  assert.equal(stripBottom({ layoutHeight: 800, vv: { height: 760, offsetTop: 0 }, stageBottom: 1500 }).keyboard, false);
+  assert.equal(floatBottom({ layoutHeight: 800, vv: { height: 760, offsetTop: 0 }, stageBottom: 1500 }).keyboard, false);
 });
 
 test('a scrolled visual viewport moves the row with it, and the row stays inside it', () => {
-  const r = stripBottom({ layoutHeight: 800, vv: { height: 400, offsetTop: 100 }, stageBottom: 700 });
+  const r = floatBottom({ layoutHeight: 800, vv: { height: 400, offsetTop: 100 }, stageBottom: 700 });
   assert.equal(r.keyboard, true);
   assert.equal(r.bottom, 300);            // 800 - (100 + 400)
-  const tiny = stripBottom({ layoutHeight: 800, vv: { height: 20, offsetTop: 0 }, stageBottom: 700 });
-  assert.equal(tiny.bottom, 800 - STRIP_HEIGHT);
+  const tiny = floatBottom({ layoutHeight: 800, vv: { height: 20, offsetTop: 0 }, stageBottom: 700 });
+  assert.equal(tiny.bottom, 800 - FLOAT_HEIGHT);
 });
 
 test('no visual viewport and no picture: the lower edge of the screen', () => {
-  assert.equal(stripBottom({ layoutHeight: 800, vv: null, stageBottom: NaN }).bottom, 0);
+  assert.equal(floatBottom({ layoutHeight: 800, vv: null, stageBottom: NaN }).bottom, 0);
 });
 
 test('the PIN pad: digits up to eight, back, clear', () => {

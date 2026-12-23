@@ -15,7 +15,7 @@ test('the master password field: not called password, autocomplete off, ignored 
 });
 
 test('wiring: the unlock form builds the master field from these values and reads it by the same name', () => {
-  const src = readFileSync(new URL('../../../src/Remote/Pages/Vault/vault-ui.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../../src/Remote/Pages/Vault/vault-lock-view.js', import.meta.url), 'utf8');
   assert.match(src, /field\(MASTER_FIELD\.name, vt\('master'\), 'password', 'off', \{ id: MASTER_FIELD\.id \}\)/);
   assert.match(src, /v\(MASTER_FIELD\.name\)/);
   assert.match(src, /if \(type === 'password'\) noSave\(i\)/);
@@ -24,9 +24,7 @@ test('wiring: the unlock form builds the master field from these values and read
 });
 
 test('the 2FA code of the toast is kept in a closure, no copy of it sits in a data attribute of the page', () => {
-  const src = readFileSync(new URL('../../../src/Remote/Pages/Vault/vault-ui.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /dataset\.code/);
-  assert.doesNotMatch(src, /data-code/);
-  assert.match(src, /const code = first\.code;/);
-  assert.match(src, /copyText\(code\)/);
+  const read = (f) => readFileSync(new URL('../../../src/Remote/Pages/Vault/' + f, import.meta.url), 'utf8');
+  for (const f of ['vault-toast.js', 'vault-actions.js', 'vault-list-view.js', 'vault-detail-view.js', 'vault-ui.js']) { assert.doesNotMatch(read(f), /dataset\.code/, f); assert.doesNotMatch(read(f), /data-code/, f); }
+  assert.match(read('vault-actions.js'), /const again = \(code\) => async \(\) => guard\(\) && \(await copyText\(code\)\)/);
 });
