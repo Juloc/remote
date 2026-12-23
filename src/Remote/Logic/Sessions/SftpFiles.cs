@@ -50,7 +50,7 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
         var secret = stored.Value.Secret;
         if (string.IsNullOrEmpty(secret.Password) && string.IsNullOrEmpty(secret.PrivateKey)) return Error.Invalid("session.password_needed", "A stored login is needed for the files.");
         var options = new SshConnectOptions(host.Value, c.Port, c.User, secret.Password ?? "", 80, 24) { PrivateKey = secret.PrivateKey ?? "", Passphrase = secret.Passphrase ?? "" };
-        if (settings is not null) options = options with { Network = (await settings.CurrentAsync(ct)).Network };       // the rules the shell gets, with the administrator's exceptions
+        if (settings is not null) options = options with { Network = (await settings.ForAsync(host.Value, c is { Address.Length: 0, HostId: not null }, ct)).Network };       // the rules the shell gets, with the administrator's exceptions
         try
         {
             var source = await connector.ConnectAsync(options, c.HostKey, ct);

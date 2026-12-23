@@ -7,7 +7,7 @@ import { t, tk, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
 import { sessionList } from './session-peers.js';
-import { el, sleep, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { el, sleep, allowButton, OWN_NETWORK, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
@@ -644,7 +644,8 @@ function RemoteSession(rootEl) {
     const known = code === 778 && !gaveAway ? t('rs.js.lost') : ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
     const msg = known || (err && err.message ? serverMsg(err.message) : t('app.errConnection'));
     fatal = true;
-    frame.message(everConnected ? msg : (known || t('app.errCannotConnect', { msg })), [{ label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: true }, back()]);
+    const allow = code === OWN_NETWORK ? allowButton(spec, (x) => note(x, 6000), () => { resume.reset(); start(); }) : [];
+    frame.message(everConnected ? msg : (known || t('app.errCannotConnect', { msg })), [...allow, { label: t('app.reconnect'), run: () => { resume.reset(); start(); }, primary: !allow.length }, back()]);
   }
 
   function certWarning(err) {

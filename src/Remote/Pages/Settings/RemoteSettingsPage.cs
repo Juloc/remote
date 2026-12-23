@@ -52,7 +52,7 @@ public sealed class RemoteSettingsPage(ReadInstallationSettings read, SaveInstal
     private Error NamedNetworkError(Error error, FormData form)
     {
         if (error.Fields is not { } fields || !fields.ContainsKey(SessionSettingRules.OwnNetworks)) return error;
-        var parsed = Outbound.ParseNetworks(string.Join('\n', form.Get(SessionSettingRules.OwnNetworks).Split('\n').Select(line => line.Trim())));
+        var parsed = OwnTargets.Parse(form.Get(SessionSettingRules.OwnNetworks).Split('\n'));
         if (parsed.Ok) return error;
         _wrongNetworks = string.Join(", ", parsed.Error!.Fields?.Keys ?? []);
         return error with { Fields = new Dictionary<string, string>(fields) { [SessionSettingRules.OwnNetworks] = SessionSettingRules.WrongOwnNetworks } };

@@ -25,8 +25,11 @@ public static class SessionSettingRules
     /// <summary>Whether a file may be put on the host of a terminal session (a pasted or dropped file, SFTP on the login of the session). Off until the administrator turns it on.</summary>
     public const string TerminalUpload = "remote.terminal_upload";
 
-    /// <summary>Networks that connections may reach although they lie in the server's own networks (decision 24): one network or address per line (<c>192.0.2.0/24</c>), checked by the base's <c>Outbound.ParseNetworks</c>. Empty: none.</summary>
+    /// <summary>Networks that connections may reach although they lie in the server's own networks (decision 24): one name of a machine, network or address per line (<c>office-pc</c>, <c>192.0.2.0/24</c>), read by <see cref="OwnTargets"/>. Empty: none.</summary>
     public const string OwnNetworks = "remote.own_networks";
+
+    /// <summary>At most this many lines.</summary>
+    public const int MostOwnTargets = 50;
 
     /// <summary>The code a wrong list stands under at its field (<c>form.error.own_networks</c>); the wrong entries are named beside it by the page.</summary>
     public const string WrongOwnNetworks = "own_networks";
@@ -50,19 +53,19 @@ public static class SessionSettingRules
     ];
 
     /// <summary>
-    /// The list is checked as a whole, the way it is read back (<c>SessionSettings</c>): the shape and the length of the items by the base's text list, then every item joined and parsed once by <see cref="Outbound.ParseNetworks"/>,
+    /// The list is checked as a whole, the way it is read back (<c>SessionSettings</c>): the shape and the length of the items by the base's text list, then all of them by <see cref="OwnTargets.Parse"/>,
     /// which also holds the cap of 50 networks over all items (an item may carry several). So a saved list always parses at read time.
     /// </summary>
     private static SettingRule OwnNetworksRule()
     {
-        var shape = SettingRule.TextList(OwnNetworks, SettingScope.Instance, 50, 100);
+        var shape = SettingRule.TextList(OwnNetworks, SettingScope.Instance, MostOwnTargets, 100);
         return shape with
         {
             Normalize = v =>
             {
                 if (shape.Normalize(v) is not { } stored) return null;
                 var lines = System.Text.Json.JsonSerializer.Deserialize<string[]>(stored) ?? [];
-                return Outbound.ParseNetworks(string.Join('\n', lines)).Ok ? stored : null;
+                return OwnTargets.Parse(lines).Ok ? stored : null;
             },
         };
     }
@@ -79,5 +82,5 @@ public static class SessionSettingRules
     ];
 
     /// <summary>The network card: what a connection may reach although the server itself sits there.</summary>
-    public static IReadOnlyList<SettingField> NetworkFields { get; } = [SettingField.List(OwnNetworks, "rs.set.own", 50, 100, "rs.set.own_hint")];
+    public static IReadOnlyList<SettingField> NetworkFields { get; } = [SettingField.List(OwnNetworks, "rs.set.own", MostOwnTargets, 100, "rs.set.own_hint")];
 }

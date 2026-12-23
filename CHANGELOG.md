@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: computers of your JulOS list are always allowed, also when they lie in the server's own network and get another address after a restart (before, every connection to such a computer was then refused). For a connection you typed yourself an administrator gets the button "Allow this computer"; the setting takes names now. The server itself and its database stay closed.
 - Added: in the JulOS desktop a terminal stands in the taskbar and has its bar in the title bar, like a picture session.
 - Added: the programs of the computer in the bar under the picture: the list of a program's windows with a close button each (rest the mouse on it or click), close with the middle button, a menu on the right button, and pinned programs that stand first, start with a click and can be dragged into your order.
 - Added: the start page switches between a list and tiles (kept on each device). Every machine has a mark with its own colour, a label of two characters and a sign for terminal or desktop; colour and label can be chosen in the form of the connection, under "Look and place".

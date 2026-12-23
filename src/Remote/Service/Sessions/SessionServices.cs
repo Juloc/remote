@@ -22,13 +22,13 @@ public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPla
 
     protected override async ValueTask<Result<TicketReply>> Run(Call<TicketBody> c)
     {
-        var limits = await settings.CurrentAsync(c.Ct);
         var access = await link.OpenAsync(c.UserId, c.Ct);
         if (!access.Ok) return access.Error!;
         var stored = await book.OpenAsync(access.Value, c.In.Connection, c.Ct);
         if (!stored.Ok) return stored.Error!;
         var host = await book.AddressOfAsync(access.Value, stored.Value.Connection, c.Ct);
         if (!host.Ok) return host.Error!;
+        var limits = await settings.ForAsync(host.Value, stored.Value.Connection is { Address.Length: 0, HostId: not null }, c.Ct);
         // the number of open sessions of the person is a limit of the app (the registry holds the real one when the socket opens); asking here tells the page at once and with a text
         var slot = SessionRegistry.SlotOf(c.UserId, stored.Value.Connection.Id, c.In.Sid);
         if (!registry.CanOpen(c.UserId, slot)) return new Error(ErrorKind.TooMany, SessionPlanner.TooManyOpen, "Too many sessions are open.", RetryAfter: 5);

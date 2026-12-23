@@ -41,3 +41,13 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** the marks of a conflict in `CHANGELOG.md` were committed and pushed (the code was not affected; put right in the next commit).
 - **Why:** `git merge ... | tail` hid the exit code and the next lines of the script did `git add -A; git commit`.
 - **What prevents it now:** a merge stands alone in its command, and `git diff --check` / `git ls-files -u` is looked at before the next commit.
+
+## 2026-12-23: the live app refused a machine, and no test could see it
+- **What happened:** after a restart of the server Remote answered "own network" for a machine that had worked before, while every test and every look here were fine.
+- **Why:** the machine is a container in a network the app shares; the allowed exception was its address, and a restart gives a container another one. The dev host of the looks swaps this very rule (`TestNetwork.Loose`), so what differs live was never looked at.
+- **What prevents it now:** machines of the JulOS list are allowed, others by name, looked up for each connection; a candidate goes out only after it has connected FROM the server it will run on.
+
+## 2026-12-23: real addresses in a test
+- **What happened:** a test for this fix held a real container name and real network addresses; the push was stopped before anything left the machine.
+- **Why:** the values were copied from the log that showed the fault.
+- **What prevents it now:** examples only from 192.0.2.x, 198.51.100.x, 203.0.113.x and example.com, also in a hurry; the fault is described, not pasted.

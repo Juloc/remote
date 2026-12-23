@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Service;
 using Base.Ui;
 using Remote.Connections;
 using Remote.Vault;
@@ -16,6 +17,7 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
     private Guid _person;
+    private bool _settings;          // may change the installation: a refused machine can be allowed from the message
 
     public override async ValueTask Load(PageContext c)
     {
@@ -23,6 +25,7 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
         _person = c.Caller!.UserId;
+        _settings = c.Allows(BasePermissions.Settings);
         if (_row.Connection.Kind == ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}/terminal");
     }
 
@@ -30,7 +33,7 @@ public sealed class SessionPage(ReadConnection read, VaultAddress vault) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault(), _person));
+        page.Add(SessionFrame.For(_row, Workspace.Remote, vault.Sources.FirstOrDefault(), _person, _settings));
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
@@ -45,6 +48,7 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
 {
     private ConnectionRow? _row;
     private Guid _person;
+    private bool _settings;          // may change the installation: a refused machine can be allowed from the message
 
     public override async ValueTask Load(PageContext c)
     {
@@ -52,6 +56,7 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _row = result.Value;
         _person = c.Caller!.UserId;
+        _settings = c.Allows(BasePermissions.Settings);
         if (_row.Connection.Kind != ConnectionKinds.Ssh) c.Redirect($"/session/{_row.Connection.Id}");
     }
 
@@ -59,7 +64,7 @@ public sealed class TerminalPage(ReadConnection read, VaultAddress vault) : Page
     {
         if (_row is null) return;
         page.TitleOf(_row.Connection.Name).Back("/connections");
-        page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault(), _person));
+        page.Add(SessionFrame.For(_row, Workspace.Terminal, vault.Sources.FirstOrDefault(), _person, _settings));
         page.Add(new SessionTexts());
         if (vault.Sources.Count > 0) page.Add(new VaultTexts());
     }
@@ -72,7 +77,7 @@ internal static class SessionFrame
     /// With a vault address (the installation's setting, decision 10) the page also carries what the vault's popover begins with: the vault's origin, the host and port the items are matched against and the item the person chose for this connection (an id only) and the id of the signed-in person (not secret): the vault in the browser is bound to that person, so another person in the same browser profile does not get it.
     /// The host is a name or address the person typed or JulOS lists, no secret; without a vault address none of it is written.
     /// </summary>
-    public static IComponent For(ConnectionRow row, Workspace workspace, string? vault, Guid person)
+    public static IComponent For(ConnectionRow row, Workspace workspace, string? vault, Guid person, bool settings)
     {
         var c = row.Connection;
         // a login is typed on the page when the connection asks each time or holds none (a VNC server may have no password at all, so it asks only when told to)
@@ -81,7 +86,7 @@ internal static class SessionFrame
             .Class("rs-session")
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("person"), person.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("colour"), ConnectionMark.ColourOf(c).ToString(System.Globalization.CultureInfo.InvariantCulture)).Set(Attr.Data("label"), ConnectionMark.LabelOf(c))
-            .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
+            .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("settings"), settings ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
             .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("layout"), KeyboardLayouts.ClientKey(c.Layout)).Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)
             .Set(Attr.Data("machine"), c.HostId is null ? "0" : "1");       // only whether a machine of JulOS stands behind it: the window bar asks its agent
         if (string.IsNullOrEmpty(vault)) return new SpriteRoot(frame);

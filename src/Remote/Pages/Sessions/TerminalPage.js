@@ -7,7 +7,7 @@
 import { t, fmtNumber, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { sessionList } from './session-peers.js';
-import { readSpec, loginForm, newSid, door, el } from './session-core.js';
+import { readSpec, loginForm, newSid, door, el, allowButton, OWN_NETWORK } from './session-core.js';
 import { buildSessionFrame } from './session-frame.js';
 import { TerminalView } from './terminal.js';
 import { readDeviceText } from './clipperm.js';
@@ -422,7 +422,8 @@ function TerminalSession(rootEl) {
     }
     p.wait.hidden = true; p.reconnecting = false;
     const again = { label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true };
-    paneMsg(p, i && i.message ? i.message : t('rs.js.ended'), [again, ...(panes.size > 1 ? [{ label: t('rs.js.tab_close'), run: () => closePane(p.id) }] : [back()])]);
+    const allow = i && i.code === OWN_NETWORK ? allowButton(spec, (x) => note(x, 6000), () => beginPane(p)) : [];
+    paneMsg(p, i && i.message ? i.message : t('rs.js.ended'), [...allow, again, ...(panes.size > 1 ? [{ label: t('rs.js.tab_close'), run: () => closePane(p.id) }] : [back()])]);
   }
 
   function askPane(p, error) {

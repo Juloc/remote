@@ -15,7 +15,7 @@ export const newSid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/
 /** The data the server put on the page (SessionPage.cs / TerminalPage.cs). */
 export function readSpec(root) {
   const d = root.dataset;
-  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', layout: d.layout || 'de', sound: d.sound !== '0', performance: d.performance === '1', program: d.program || 'shell', workDir: d.workDir || '', machine: d.machine === '1' };
+  return { id: d.id, kind: d.kind, name: d.name || '', ask: d.ask === '1', user: d.user || '', domain: d.domain || '', resolution: d.resolution || '', layout: d.layout || 'de', settings: d.settings === '1', sound: d.sound !== '0', performance: d.performance === '1', program: d.program || 'shell', workDir: d.workDir || '', machine: d.machine === '1' };
 }
 
 /**
@@ -97,4 +97,15 @@ export function confirmSheet({ title, text = '', lines = [], yes, no }) {
     d.addEventListener('close', () => { d.remove(); resolve(answer); });
     document.body.append(d); d.showModal();
   });
+}
+
+/** The code of a machine that lies in the server's own networks (decision 24). */
+export const OWN_NETWORK = 521;
+/** "Allow this machine", for whoever may change the installation: the button of that message, or nothing. Afterwards the caller connects again. */
+export function allowButton(spec, say, again) {
+  if (!spec.settings) return [];
+  return [{ label: t('rs.js.allow_target'), primary: true, run: async () => {
+    const r = await door('POST', '/api/remote/allow-target', { connection: spec.id });
+    if (r.ok) again(); else say(t(r.data && r.data.error === 'session.never_allowed' ? 'rs.err.session.never_allowed' : 'rs.js.set_failed'));
+  } }];
 }
