@@ -30,6 +30,11 @@ export class SizeGate {
   sent(now) { this.times.push(now); this.lastSendAt = now; this.pend = null; }
 }
 
+/** So long the area must stand still before the machine is asked for its size. */
+export const SETTLE_MS = 400;
+/** The same area, zoom and cut as when the size was asked for; the scale factor of the monitor is left out on purpose. */
+export const sameArea = (a, b) => !!a && !!b && Math.abs(a.w - b.w) <= 2 && Math.abs(a.h - b.h) <= 2 && a.k === b.k && a.cut === b.cut;
+
 /** The first seconds: the machine builds its first picture, and every size sent now restarts it. Until the first frame (or this long) nothing is sent. */
 export const FIRST_FRAME_WAIT_MS = 6000;
 export const waitsForFirstFrame = (now, connectedAt, frameSeen) => !frameSeen && now - connectedAt < FIRST_FRAME_WAIT_MS;

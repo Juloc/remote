@@ -3,6 +3,8 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Changed: while you move or pull the window only the picture is scaled; the computer gets a new resolution when the window has stood still for a moment, and none at all when its size is the same, also on another monitor.
+- Changed: a phone starts as a touchpad: your finger moves the pointer, the zoomed picture follows it. Direct tapping is one choice away (touch mode).
 - Fixed: computers of your JulOS list are always allowed, also when they lie in the server's own network and get another address after a restart (before, every connection to such a computer was then refused). For a connection you typed yourself an administrator gets the button "Allow this computer"; the setting takes names now. The server itself and its database stay closed.
 - Added: in the JulOS desktop a terminal stands in the taskbar and has its bar in the title bar, like a picture session.
 - Added: the programs of the computer in the bar under the picture: the list of a program's windows with a close button each (rest the mouse on it or click), close with the middle button, a menu on the right button, and pinned programs that stand first, start with a click and can be dragged into your order.

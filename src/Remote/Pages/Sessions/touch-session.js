@@ -19,21 +19,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * The touch settings of this device. Until 22 Dec two fingers did not zoom, and any changed setting stored that old default with it: a device that still says "off" from then gets the zoom once
  * ("z" marks a store written since), and a person who switches it off after that keeps it off.
  */
-export function loadTouch(storage = localStorage) {
-  try {
-    const o = JSON.parse(storage.getItem(STORE));
-    return normalizeTouch(o && !o.z && o.pinch === 'off' ? { ...o, pinch: TOUCH_DEFAULTS.pinch } : o);
-  } catch { return normalizeTouch(null); }
+export function loadTouch(storage = localStorage, phone = smallScreen()) {
+  let o = null;
+  try { o = JSON.parse(storage.getItem(STORE)); } catch { /* the defaults */ }
+  if (o && !o.z && o.pinch === 'off') o = { ...o, pinch: TOUCH_DEFAULTS.pinch };
+  // a phone starts as a touchpad: the finger moves the pointer (the owner, 23 Dec 2026). A device that kept the old default with some other setting gets it once ("p"); who then chooses another mode keeps it
+  if (phone && (!o || (!o.p && o.mode === 'tablet'))) o = { ...o, mode: 'pad' };
+  return normalizeTouch(o);
 }
 
+/** A phone, no tablet: its shorter side is under 600 px, whichever way it is held. */
+export const smallScreen = (win = globalThis) => { try { return Math.min(win.screen.width, win.screen.height) < 600 && win.matchMedia('(pointer: coarse)').matches; } catch { return false; } };
+
 export function saveTouch(cfg, storage = localStorage) {
-  try { storage.setItem(STORE, JSON.stringify({ ...cfg, z: 1 })); } catch { /* kept for this page only */ }
+  try { storage.setItem(STORE, JSON.stringify({ ...cfg, z: 1, p: 1 })); } catch { /* kept for this page only */ }
 }
 
 const VIEW_STEP = 1.25;       // one press of a zoom button on the picture itself
 
 /**
- * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onClicked?: ()=>void, panBy?: (dy:number)=>number, onView?: () => void, storage?: Storage}} o
+ * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onClicked?: ()=>void, onPointer?: (y:number)=>void, panBy?: (dy:number)=>number, onView?: () => void, storage?: Storage}} o
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
@@ -58,11 +63,21 @@ export function attachTouch(o) {
     if (!zoomFrom && (view.z !== told.z || view.x !== told.x || view.y !== told.y)) { told = { ...view }; if (o.onView) o.onView(); }       // zoomed or moved; not while two fingers still zoom
   }
   function resetView() { view = { ...VIEW_ONE }; applyView(); }
+  /** The touchpad's pointer stays in sight: the zoomed picture moves with it, and above an open keyboard the page moves the picture (o.onPointer). */
+  function followPointer() {
+    const d = o.getDisplay(); if (!d || !pad) return;
+    const s = d.getScale(), r = o.stage.getBoundingClientRect(), edge = 40;
+    if (view.z > 1) {
+      const x = base.x + view.x + pad.x * s * view.z, y = base.y + view.y + pad.y * s * view.z;
+      const dx = x < edge ? edge - x : x > r.width - edge ? r.width - edge - x : 0, dy = y < edge ? edge - y : y > r.height - edge ? r.height - edge - y : 0;
+      if (dx || dy) { view = { ...view, x: view.x + dx, y: view.y + dy }; applyView(); }
+    } else if (o.onPointer) o.onPointer(pad.y * s);
+  }
   function setConfig(patch) {
     cfg = normalizeTouch({ ...cfg, ...patch });
     saveTouch(cfg, storage);
     g.setConfig(cfg); wheel.step = scrollStep(cfg.scrollSpeed);
-    if (cfg.mode !== 'tablet' || cfg.pinch !== 'view') resetView();
+    if (cfg.mode === 'direct' || cfg.pinch !== 'view') resetView();
   }
 
   async function exec(a) {
@@ -75,7 +90,7 @@ export function attachTouch(o) {
       }
       case 'press': { const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y); send(q.x, q.y); send(q.x, q.y, true); dragging = true; break; }
       case 'move':
-        if (a.where === 'pointer') { const d = o.getDisplay(); padPoint(); pad = padStep(pad, a.dx, a.dy, d ? d.getScale() : 1, d ? d.getWidth() : 0, d ? d.getHeight() : 0); send(pad.x, pad.y, dragging); }
+        if (a.where === 'pointer') { const d = o.getDisplay(); padPoint(); pad = padStep(pad, a.dx, a.dy, d ? d.getScale() : 1, d ? d.getWidth() : 0, d ? d.getHeight() : 0); send(pad.x, pad.y, dragging); followPointer(); }
         else { const q = remoteXY(a.x, a.y); send(q.x, q.y, true); }
         break;
       case 'release': { const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y); send(q.x, q.y); dragging = false; break; }
@@ -128,7 +143,7 @@ export function attachTouch(o) {
     resetView,
     /** One step of the zoom buttons on the picture itself, about the middle of the stage; false when this touch mode has no zoom of the view. */
     stepView(dir) {
-      if (cfg.mode !== 'tablet') return false;
+      if (cfg.mode === 'direct') return false;
       const r = o.stage.getBoundingClientRect(), mid = { x: r.width / 2, y: r.height / 2 };
       view = zoomAbout(view, dir === 'in' ? VIEW_STEP : 1 / VIEW_STEP, mid, mid, bounds()); applyView();
       return true;

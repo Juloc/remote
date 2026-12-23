@@ -1,7 +1,7 @@
 // The size logic of the session (no browser): node --test tests/frontend. The gate cases are those of the JulOS 0.37 test (layoutlog.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SizeGate, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize, ticketRequest } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { SizeGate, SETTLE_MS, sameArea, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize, ticketRequest } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 
 const last = { w: 1100, h: 2000 };
 
@@ -95,4 +95,19 @@ test('ticket: carries the level this device chose for the connection', () => {
   const quality = loadQuality({ getItem: (k) => store.get(k) ?? null }, 'c1', (id) => (id === 'fast' ? id : 'auto'));
   const body = ticketRequest({ connection: 'c1', sid: 's', login: { password: '', username: 'anna' }, size: { w: 1280, h: 800 }, acceptCert: null, quality });
   assert.deepEqual(JSON.parse(JSON.stringify(body)), { connection: 'c1', sid: 's', username: 'anna', width: 1280, height: 800, quality: 'fast' });
+});
+
+test('a window that is moved asks for nothing, one that is pulled only after it stood still', () => {
+  const area = { w: 1200, h: 700, k: 1, cut: '' };
+  assert.equal(sameArea(area, { ...area }), true);
+  assert.equal(sameArea(area, { ...area, w: 1201 }), true);          // a pixel of rounding on another monitor
+  assert.equal(sameArea(area, { ...area, w: 1240 }), false);
+  assert.equal(sameArea(area, { ...area, k: 0.8 }), false);
+  assert.equal(sameArea(area, null), false);
+  const gate = new SizeGate({ settleMs: SETTLE_MS }), last = { w: 1200, h: 700 };
+  let sent = 0;
+  for (let t = 0; t <= 1000; t += 50) { const want = { w: 1200 + t / 5, h: 700 }; gate.observe(t, want); if (gate.decide(t, want, last).action === 'send') sent++; }
+  assert.equal(sent, 0);          // still being pulled
+  assert.equal(gate.decide(1000 + SETTLE_MS - 60, { w: 1400, h: 700 }, last).action, 'wait');
+  assert.equal(gate.decide(1000 + SETTLE_MS, { w: 1400, h: 700 }, last).action, 'send');
 });

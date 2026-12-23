@@ -1,9 +1,9 @@
-using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Remote.Connections;
 using Remote.Vault;
+using BasePermissions = Base.Accounts.BasePermissions;
 
 namespace Remote.Sessions;
 

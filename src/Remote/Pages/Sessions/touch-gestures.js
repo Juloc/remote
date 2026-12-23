@@ -458,7 +458,7 @@ export class TouchGestures {
       else if (dd >= PINCH_MIN && mm >= SCROLL_MIN) two.decided = 'scroll';
       if (two.decided === 'scroll') two.mLast = two.m0;
     }
-    const view = this.tablet && this.cfg.pinch === 'view';
+    const view = this.cfg.mode !== 'direct' && this.cfg.pinch === 'view';
     if (two.decided === 'pinch' && d > 10) {
       two.lastRatio = d / two.d0;
       // optisch: Verhaeltnis seit Beginn und beide Mitten (Start und jetzt); das Bild bleibt unter den Fingern. Sonst: Aufloesung der VM
@@ -525,7 +525,7 @@ export class TouchGestures {
         const two = this.two;
         this.phase = left ? 'multi' : 'idle';
         if (two.decided === 'pinch') {
-          acts.push(this.tablet && this.cfg.pinch === 'view' ? { type: 'zoomEnd', ratio: two.lastRatio } : { type: 'pinchEnd', ratio: two.lastRatio });
+          acts.push(this.cfg.mode !== 'direct' && this.cfg.pinch === 'view' ? { type: 'zoomEnd', ratio: two.lastRatio } : { type: 'pinchEnd', ratio: two.lastRatio });
           if (this.tablet) acts.push(this.logAct('pinch', 2, two.t0, ev.t, Math.abs(two.lastRatio - 1) * 100));
         } else if (!two.decided && ev.t - two.t0 <= TWO_TAP_MS) {
           acts.push(...this.twoTap(ev.t, two));

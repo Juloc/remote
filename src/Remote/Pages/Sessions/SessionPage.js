@@ -11,7 +11,7 @@ import { el, sleep, allowButton, OWN_NETWORK, readSpec, postTicket, loginForm, t
 import { buildSessionFrame } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, SETTLE_MS, sameArea, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, panDrag, normalizeKbMode, kbModeLabel } from './kbpan.js';
@@ -91,7 +91,7 @@ function RemoteSession(rootEl) {
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
   let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
-  let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false, followed = false;
+  let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: SETTLE_MS }), connectedAt = 0, frameSeen = false, fixedAsked = false, followed = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
   let wantSound = spec.sound;          // what the person chose last; kept in the connection
@@ -99,7 +99,7 @@ function RemoteSession(rootEl) {
   const clipDiag = new ClipDiag();
   let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
-  const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onView: () => shown.schedule() });
+  const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => shown.schedule() });
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
   const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
@@ -492,7 +492,7 @@ function RemoteSession(rootEl) {
     // the layout size, not the box on the screen: a transform reports no size event and the box of a scaled stage would be too small
     // as long as the machine never took a size that was asked for, the whole picture is shown with margins: filling the width would cut off its lower edge (the Dock of a Mac)
     if (tookSize({ w, h }, lastSent)) followed = true;
-    const f = fitPicture({ stage: stageDims(), pic: { w, h }, dpr: devicePixelRatio || 1, fixed: ownSize() || (!cutTb && !followed), tb: cutTb });
+    const f = fitPicture({ stage: stageDims(), pic: { w, h }, dpr: devicePixelRatio || 1, fixed: ownSize() || (!cutTb && (!followed || !tookSize({ w, h }, stageSize()))), tb: cutTb });          // while the window is pulled: the whole picture, scaled
     scale = f.scale;
     display.scale(scale);
     touch.fitted(f.x, f.y);
@@ -507,7 +507,11 @@ function RemoteSession(rootEl) {
   }
   // When the size really goes out is decided by the SizeGate (sizegate.js): only a real difference, settled, at most once a second, with a brake, and nothing before the first frame.
   let sizeTimer = 0;
-  function scheduleSize(delay = 250) { if (client) gate.observe(Date.now(), stageSize()); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => pushSize(), delay); }
+  /* What the machine's size was asked for: the area in the window, the zoom and the cut. The person moves and pulls the window often (the owner, 23 Dec 2026): as long as it moves only the picture is scaled, a new size is
+     asked for when the area has stood still, and an area as before asks for nothing, also on another monitor with another scale factor. */
+  let askedArea = null;
+  const areaNow = () => { const st = stageDims(); return { w: st.w, h: st.h, k, cut: cutTb ? cutTb.side + cutTb.p : '' }; };
+  function scheduleSize(delay = SETTLE_MS) { if (client) gate.observe(Date.now(), stageSize()); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => pushSize(), delay); }
   function pushSize(force = false) {
     if (!client || !client.connected || unseen()) return;
     const now = Date.now();
@@ -515,10 +519,11 @@ function RemoteSession(rootEl) {
     const want = stageSize(), pinned = fixed || parseSize(spec.resolution);
     // a fixed resolution: a resumed session (or a target that did not take it) may still have the old size; ask once per connection, then never again
     if (pinned && !fixedAsked && display && display.getWidth() && (display.getWidth() !== want.w || display.getHeight() !== want.h)) { fixedAsked = true; gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff); return; }
+    if (!force && sameArea(areaNow(), askedArea)) return;
     const d = gate.decide(now, want, lastSent, { force });
-    if (d.action === 'skip') return;
+    if (d.action === 'skip') { askedArea = areaNow(); return; }
     if (d.action === 'wait') return scheduleSize(d.delay);
-    gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff);
+    gate.sent(now); lastSent = want; askedArea = areaNow(); client.sendSize(want.w & 0xffff, want.h & 0xffff);
     refitLater();
   }
   // a machine that does not take the size tells nothing: when its time is over the picture is fitted again, whole and in the middle
@@ -570,7 +575,7 @@ function RemoteSession(rootEl) {
     let ticket = null, query;
     if (resume.usable() && everConnected) query = 'resume=' + encodeURIComponent(resume.token);
     else {
-      const size = stageSize(); lastSent = size;
+      const size = stageSize(); lastSent = size; askedArea = areaNow();
       connectedWith = { sound: stored.sound, performance: stored.performance }; reconnectPending = false;
       const got = await postTicket(ticketRequest({ connection: spec.id, sid, login, size, acceptCert, quality }));
       acceptCert = null;
@@ -587,6 +592,7 @@ function RemoteSession(rootEl) {
   }
 
   function open(query, how) {
+    if (how === 'resumed') askedArea = null;          // the machine may stand at the size of another window or device
     const was = client;
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
     const c = client = new StreamClient(wsUrl(), spec.layout, { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
@@ -616,7 +622,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
