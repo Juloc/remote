@@ -1263,3 +1263,4 @@ rs.pictures_sub = A small picture of each desktop, for the start page. Terminals
 rs.pictures_keep = Keep pictures
 rs.pictures_change = Change
 rs.all_machines = All machines ({count})
+rs.js.sm.eco = Saving

@@ -101,6 +101,8 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
   }
 
   function paintButtons() {
+    // the word of the bar whose menu is this panel says whether it is open (the vault opens under "Connection", which keeps its own state)
+    for (const [id, b] of anchorNodes) if (id !== 'vault') b.setAttribute('aria-expanded', String(state.current() === id));
     for (const [id, b] of buttons) {
       const on = state.current() === id;
       b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-expanded', String(on));

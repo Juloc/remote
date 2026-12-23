@@ -3,6 +3,8 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: the tabs of a terminal lay over the bar above them and hid it.
+- Fixed: "Own window" left the page without noticing when the window was closed again.
 - Changed: on a computer a session has one flat bar with a sign and a word for Connection, Keys, Screen (a terminal: Terminal), Sound, Files and Clipboard, each with its menu; the name of the machine opens the list to switch. The numbers of the line stand at the right (right click: numbers or signs only). The bar narrows step by step. Clipboard, files and vault open as menus under their word.
 - Changed: the start page shows the machine you used last large with its last picture and "Continue", the others beside it; "+" asks for name, address and kind only. The list and tiles are still there ("List").
 - Added: a small picture of each desktop is kept sealed on the server for the start page and the switch list (never of a terminal). Switch: Settings; off deletes them all, deleting a connection deletes its picture.

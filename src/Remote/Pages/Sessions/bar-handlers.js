@@ -38,7 +38,7 @@ export function barHandlers(a, b) {
     },
   };
   if (a.vault) h.password = { run: () => b.panel('vault') };
-  if (a.edit) h.edit = { run: () => a.edit() };
+  if (a.editConnection) h.edit = { run: () => a.editConnection() };
   if (a.diag) h.diag = { page: (ctx) => [row('clip', t('rs.js.diag_clip'), () => { ctx.done(); a.diag.clip(); })] };
   h.disconnect = { run: () => a.leave() };
   h.logout = { run: () => a.end() };
@@ -94,7 +94,8 @@ export function barHandlers(a, b) {
     h.resolution = { value: () => (p.resolution() ? 'fixed' : 'window'), set: (v) => p.setResolution(v === 'fixed' ? '1920x1080' : '') };
     h.fixedSizes = { can: () => !!p.resolution(), items: () => RESOLUTIONS.filter(Boolean).map((v) => [v, resName(v)]), value: p.resolution, set: p.setResolution };
     if (p.performance) h.picture = { value: () => (p.performance() ? 'fast' : 'sharp'), set: (v) => { if ((v === 'fast') !== !!p.performance()) return p.setPerformance(v === 'fast'); } };
-    h.fps = { items: QUALITIES.map((q) => [q.id, q.label]), value: p.quality, set: p.setQuality };
+    const short = { auto: 'Auto', 60: '60', 30: '30', eco: t('rs.js.sm.eco'), fast: t('rs.js.sm.fast') };
+    h.fps = { items: QUALITIES.map((q) => [q.id, short[q.id] || q.label]), value: p.quality, set: p.setQuality };
     h.show = { can: agent, value: () => (windows()?.mode === 'apps' ? 'apps' : 'desktop'), set: (v) => a.windows.setMode(v) };
     if (p.popOut) h.popout = { can: () => !a.own, run: () => p.popOut() };
     if (a.own) h.pinback = { run: () => p.pinBack() };

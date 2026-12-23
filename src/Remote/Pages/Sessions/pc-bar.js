@@ -75,6 +75,7 @@ export function buildComputerBars(frame, a) {
   function mark(id) {
     openId = id;
     for (const [key, b] of buttons) if (!panelOf(key)) b.setAttribute('aria-expanded', String(key === id));
+    if (!id) for (const [key, b] of buttons) if (panelOf(key) && a.panel.current() !== panelOf(key)) b.setAttribute('aria-expanded', 'false');
   }
   const handlers = barHandlers(a, {
     numbersMode: () => mode, setNumbers, sample: () => a.info.sample(), panel: (id) => { pop.close(false); a.panel.open(id); }, redraw: () => menu?.refresh(),
@@ -92,7 +93,7 @@ export function buildComputerBars(frame, a) {
     if (openId === id && pop.isOpen()) { pop.close(); return; }
     a.panel.close();
     if (id === 'screen' || id === 'net') a.windows?.refresh();
-    pop.open(anchorOf(b), content(id), { cls: 'mm' + (id === 'files' ? ' wide' : ''), closed: () => { if (openId === id) { mark(''); menu = null; } } });
+    pop.open(anchorOf(b), content(id), { cls: 'mm', closed: () => { if (openId === id) { mark(''); menu = null; } } });
     mark(id);
   }
   /** Where a menu stands: under its word, or (in the desk's title bar) at the top of the frame under the desk's tool. */

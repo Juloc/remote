@@ -1263,3 +1263,4 @@ rs.pictures_sub = Ein kleines Bild je Desktop für die Startseite. Terminals wer
 rs.pictures_keep = Bilder speichern
 rs.pictures_change = Ändern
 rs.all_machines = Alle Rechner ({count})
+rs.js.sm.eco = Sparsam
