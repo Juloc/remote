@@ -34,6 +34,9 @@ internal sealed class FakeRdpServer : IDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+    /// <summary>How far the last connection came: a test that waits for ever says it (seen three times on GitHub in Dec 2026, never here in 470 runs).</summary>
+    public string Step { get; private set; } = "nobody connected";
+
     /// <summary>The payload of the Client Info message the client sent.</summary>
     public Task<byte[]> ClientInfo => _clientInfo.Task;
 
@@ -66,18 +69,22 @@ internal sealed class FakeRdpServer : IDisposable
                     return;
                 }
 
+                Step = "accepted, waiting for the connection request";
                 var network = client.GetStream();
                 await ReadTpktAsync(network);
                 byte[] confirm = [0x03, 0x00, 0x00, 0x13, 0x0E, 0xD0, 0x00, 0x00, 0x12, 0x34, 0x00, 0x02, 0x00, 0x08, 0x00, 0, 0, 0, 0];
                 BinaryPrimitives.WriteUInt32LittleEndian(confirm.AsSpan(15), SelectedProtocol);
                 await network.WriteAsync(confirm, _stop.Token);
 
+                Step = "TLS handshake";
                 await using var tls = new SslStream(network, false);
                 await tls.AuthenticateAsServerAsync(_certificate);
 
+                Step = "waiting for the MCS connect";
                 await ReadTpktAsync(tls);
                 await tls.WriteAsync(ConnectResponse(), _stop.Token);
 
+                Step = "waiting for attach user and the joins";
                 // Erect Domain, Attach User, then a join for the user channel and one for the session's channel.
                 await ReadTpktAsync(tls);
                 await ReadTpktAsync(tls);
@@ -88,20 +95,25 @@ internal sealed class FakeRdpServer : IDisposable
                     await tls.WriteAsync(new byte[] {0x03, 0x00, 0x00, 0x0F, 0x02, 0xF0, 0x80, 0x3C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, _stop.Token);
                 }
 
+                Step = "waiting for the client info";
                 var info = await ReadTpktAsync(tls);
                 _clientInfo.TrySetResult(ClientInfoPayload(info));
 
                 // "No licence needed", as a server without licensing says it.
                 await tls.WriteAsync(Indication([0x80, 0x00, 0x00, 0x00, 0xFF, 0x03, 0x10, 0x00, 0x07, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), _stop.Token);
+                Step = "licence sent, playing the script";
                 if (Script is { } script)
                 {
                     await script(tls);
                 }
 
+                Step = "everything sent";
+
                 await Task.Delay(Timeout.Infinite, _stop.Token);
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException or System.Security.Authentication.AuthenticationException)
             {
+                Step += ", ended by " + exception.GetType().Name;
                 _clientInfo.TrySetCanceled();
             }
         }

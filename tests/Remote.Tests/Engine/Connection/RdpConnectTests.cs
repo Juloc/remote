@@ -45,6 +45,13 @@ public sealed class RdpConnectTests
         await tls.WriteAsync(FakeRdpServer.Data(0x28));
     };
 
+    // A connect that ran into the time of the test says how far the server came.
+    private static async Task Connect(RdpClient client, FakeRdpServer server, CancellationToken token)
+    {
+        try { await client.ConnectAsync(token); }
+        catch (RdpException) when (token.IsCancellationRequested) { throw new TimeoutException("The connect hung; the server's step: " + server.Step); }
+    }
+
     private static (uint Flags, int PasswordBytes, bool PasswordInClear) LookAt(byte[] info)
     {
         var flags = BitConverter.ToUInt32(info, 8);
@@ -65,7 +72,7 @@ public sealed class RdpConnectTests
         using var server = new FakeRdpServer { Script = Activation };
         await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await client.ConnectAsync(cts.Token);
+        await Connect(client, server, cts.Token);
 
         Assert.Equal("127.0.0.1", ClientAddress(await server.ClientInfo));
     }
@@ -95,7 +102,7 @@ public sealed class RdpConnectTests
         RdpException failure;
         await using (var client = new RdpClient(Trusting(server, trust), new NoHandler()))
         {
-            failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+            failure = await Assert.ThrowsAsync<RdpException>(() => Connect(client, server, cts.Token));
         }
 
         Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
@@ -112,7 +119,7 @@ public sealed class RdpConnectTests
         await using var client = new RdpClient(Options(server), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+        var failure = await Assert.ThrowsAsync<RdpException>(() => Connect(client, server, cts.Token));
 
         Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
     }
@@ -125,7 +132,7 @@ public sealed class RdpConnectTests
         var trust = new CertificateTrust(null, server.Fingerprint, (fp, _) => { remembered = fp; return Task.CompletedTask; });
         await using var client = new RdpClient(Trusting(server, trust), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await client.ConnectAsync(cts.Token);
+        await Connect(client, server, cts.Token);
 
         var (flags, passwordBytes, inClear) = LookAt(await server.ClientInfo);
         Assert.NotEqual(0u, flags & AutoLogon);
@@ -144,7 +151,7 @@ public sealed class RdpConnectTests
         await using var client = new RdpClient(Trusting(server, trust), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+        var failure = await Assert.ThrowsAsync<RdpException>(() => Connect(client, server, cts.Token));
 
         Assert.Equal(server.Fingerprint, failure.CertificateToTrust);
     }
@@ -157,7 +164,7 @@ public sealed class RdpConnectTests
         await using var client = new RdpClient(Trusting(server, trust, password: ""), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        await client.ConnectAsync(cts.Token);
+        await Connect(client, server, cts.Token);
 
         var (flags, passwordBytes, _) = LookAt(await server.ClientInfo);
         Assert.Equal(0u, flags & AutoLogon);
@@ -170,7 +177,7 @@ public sealed class RdpConnectTests
         using var server = new FakeRdpServer { Script = Activation };
         await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await client.ConnectAsync(cts.Token);
+        await Connect(client, server, cts.Token);
 
         var (flags, passwordBytes, inClear) = LookAt(await server.ClientInfo);
         Assert.NotEqual(0u, flags & AutoLogon);
@@ -186,7 +193,7 @@ public sealed class RdpConnectTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var started = DateTime.UtcNow;
 
-        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+        var failure = await Assert.ThrowsAsync<RdpException>(() => Connect(client, server, cts.Token));
 
         Assert.Contains("did not answer in time", failure.Message);
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(20));
@@ -200,7 +207,7 @@ public sealed class RdpConnectTests
         await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
+        var failure = await Assert.ThrowsAsync<RdpException>(() => Connect(client, server, cts.Token));
 
         Assert.Contains("does not understand", failure.Message);
         Assert.False(client.IsActive);
@@ -214,7 +221,7 @@ public sealed class RdpConnectTests
         await using var client = new RdpClient(Options(server, known: () => true), new NoHandler());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        await client.ConnectAsync(cts.Token);
+        await Connect(client, server, cts.Token);
 
         Assert.True(client.IsActive);
         Assert.Equal(1280, client.Width);
