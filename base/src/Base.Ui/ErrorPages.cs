@@ -42,7 +42,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
         using var content = new PooledBuffer(4 * 1024);
         using var head = new PooledBuffer(1024);
         var uses = new PageUses();
-        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false);
+        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
         var h = new Html(content, set, null, icons, uses);
         h.Open(Tag.Body);
         h.Open(Tag.Main); h.Class("auth"u8);
@@ -68,7 +68,7 @@ public sealed class ErrorPages(TextCatalog texts, Assets assets, ShellInfo? shel
     private async ValueTask<Caller?> SignedInAsync(HttpContext ctx)
     {
         if (app is null || ctx.RequestServices?.GetService<RequestScope>() is not { } scope) return null;
-        try { return await scope.ResolveCallerAsync(ctx.Request.Cookies[Cookies.SessionName(app, ctx.Request.IsHttps)], ctx.RequestAborted); }
+        try { return await scope.ResolveCallerAsync(Cookies.ReadSession(app, ctx.Request).Value, ctx.RequestAborted); }
         catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return null; }
     }
 }

@@ -1,0 +1,2 @@
+
+.chips.cchips:not(.start-chips) > .chip > .tint-dot { margin-inline-end: 0; }

@@ -1,11 +1,31 @@
 namespace Base.Ui;
 
-/// <summary>The round tile at the start of a row (<c>dot</c>): an icon, in a tone (<c>f</c> folder, <c>c</c> done, <c>d</c> danger, or none).</summary>
+/// <summary>The round tile at the start of a row (<c>dot</c>): an icon, in a tone (<c>f</c> folder, <c>c</c> done, <c>d</c> danger, or none) or in the colour of a category (<c>cat-0 cat-soft</c> to <c>cat-9 cat-soft</c>).</summary>
 public sealed class Lead(string icon, string? tone = null) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.Write(ref h, icon); h.Close(Tag.Span);
+    }
+}
+
+/// <summary>
+/// The lead of a row that is an app: the app's themed icon (<see cref="AppIcon"/>, KIT-04: the symbol of the kit's icon set, or the first letter of the name when the symbol is null or unknown) in the size of a <see cref="Lead"/>,
+/// in the shape of <c>--ico-r</c>. It is decoration (the name stands next to it) and has its own class <c>app-lead</c>, so the corner rule of <see cref="ListVariant.Tiles"/> leaves it at the start of the tile.
+/// </summary>
+public sealed class AppLead(string name, string? symbol = null) : IComponent
+{
+    /// <summary>
+    /// A picture of THIS server (KIT-04, decision 824): a local path (one slash, no "//", no scheme, no backslash, no ".."), else an exception when the part is written. It is drawn at the size of the lead (the stylesheet's, 36 px) over the
+    /// letter or symbol, which stays as the fallback when the picture does not load. Hosts store such a picture re-encoded (<c>IconImage</c>).
+    /// </summary>
+    public string? Image { get; init; }
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Span); h.Class("app-lead"u8); h.Set(Attr.AriaHidden, "true");
+        new AppIcon("/", name, symbol, Image).Write(ref h);
+        h.Close(Tag.Span);
     }
 }
 
@@ -18,26 +38,66 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     public string? Href { get; init; }
     public bool Danger { get; init; }
 
-    /// <summary>What stands under the second line, inside the text column (a meter, a line of small numbers).</summary>
+    /// <summary>The id of the list item, an anchor a link can lead back to (encoded).</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The row that is open beside the list: the link says <c>aria-current</c>.</summary>
+    public bool Current { get; init; }
+
+    /// <summary>
+    /// What stands under the second line, inside the text column (a meter, a line of small numbers). This is the place for a <see cref="Meter"/> (progress): the column shrinks with the row, so the bar keeps the width
+    /// that is left at 375 px, where a meter at the row's end would squeeze the name. The end (<c>params end</c>) is for small tags.
+    /// </summary>
     public IReadOnlyList<IComponent>? Extra { get; init; }
+
+    /// <summary>
+    /// Something small between the text column and the end (a <see cref="Spark"/>), shown only where the row is at least 420 px wide (a container query) and left out below that. A row with one is a row of a value: the end stays beside the text at every width.
+    /// Say there what it shows in words (the second line) or on the page the row leads to. null (the default): none, the markup is as before.
+    /// </summary>
+    public IComponent? Mid { get; init; }
 
     /// <summary>The same row from the parts the stopgap of docker-app took: an icon name (null for none), the tone of its tile, the address of the whole row, the tint.</summary>
     public static ListRow Of(string? icon, string tone, IComponent title, IComponent? sub, string? href, bool danger, IEnumerable<IComponent>? extra = null, IEnumerable<IComponent>? tags = null) =>
         new(icon is null ? null : new Lead(icon, tone), title, sub, tags is null ? [] : [.. tags]) { Href = href, Danger = danger, Extra = extra is null ? null : [.. extra] };
 
+    private static uint Fnv(string s)
+    {
+        var x = 2166136261u;
+        foreach (var c in s) x = (x ^ c) * 16777619u;
+        return x;
+    }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Li);
-        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href);
+        h.Open(Tag.Li); if (Id is not null) h.Set(Attr.Id, Id); if (Mid is not null) { h.Use("c/RowMid.css"); h.Class("has-mid"u8); }
+        h.Open(Href is null ? Tag.Div : Tag.A); h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
+        // the link is named by the title alone (the same at every width), not by the whole row: the lead, the columns that show on a wide screen, the tags (the id is unique per row and per address, so a part written apart does not clash)
+        string? titleId = null;
+        if (Href is not null) { var seq = ++h.RowSeq; titleId = "rn" + Fnv(Href).ToString("x") + "-" + seq; h.Set(Attr.AriaLabelledBy, titleId); }
         lead?.Write(ref h);
         h.Open(Tag.Div); h.Class("g"u8);
-        h.Open(Tag.Span); h.Class("rn"u8); title.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rn"u8); if (titleId is not null) h.Set(Attr.Id, titleId); title.Write(ref h); h.Close(Tag.Span);
         if (sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); sub.Write(ref h); h.Close(Tag.Span); }
         if (Extra is not null) foreach (var e in Extra) e.Write(ref h);
         h.Close(Tag.Div);
+        if (Mid is not null) { h.Open(Tag.Div); h.Class("row-mid"u8); Mid.Write(ref h); h.Close(Tag.Div); }
         foreach (var e in end) e.Write(ref h);
         h.Close(Href is null ? Tag.Div : Tag.A);
         h.Close(Tag.Li);
+    }
+}
+
+/// <summary>
+/// The keys at the end of a <see cref="ListRow"/> (two answers of a request): at the right of the row where it has the room, on a line of their own under the text where the text would have less than 10rem (a phone).
+/// Give it as the row's one end.
+/// </summary>
+public sealed class RowEnd(params IComponent[] children) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Span); h.Class("row-end"u8);
+        foreach (var c in children) c.Write(ref h);
+        h.Close(Tag.Span);
     }
 }
 
@@ -115,7 +175,7 @@ public sealed class FilterChips(string labelKey, params CountChip[] items) : ICo
 {
     public void Write(ref Html h)
     {
-        h.Use("c/Swipe.js"); h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/Swipe.js"); h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Class("cl-1"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var c in items)
         {
             h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8);

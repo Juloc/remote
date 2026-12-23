@@ -10,7 +10,7 @@ namespace Base.Web;
 /// Runs the jobs of <see cref="Jobs"/> (decision 739): in a loop it takes the oldest due job of a kind that has a handler (<c>FOR UPDATE SKIP LOCKED</c>, so two workers, in this process or another, never take the same one), runs its
 /// <see cref="IJobHandler"/> and marks it. ONE job at a time per process. A handler that throws is tried again after a back-off (30 seconds, 2 minutes, 8, 32, then an hour) until its <see cref="IJobHandler.MaxTries"/> runs were made, then the
 /// job is failed with the error kept. A job is leased while it runs (<see cref="IJobHandler.Lease"/>): when the process dies the lease runs out and the job is taken again, also by another process; a job whose runs were lost that
-/// often is failed, so one poisonous job cannot stop the app in a loop. The server stopping puts the running job back as if it had not been tried. Jobs of a kind without a handler here are left alone (another version of the app may run them).
+/// often is failed, so one poisonous job cannot stop the app in a loop. The server stopping puts the running job back as if it had not been tried, and so does a handler that throws <see cref="JobLaterException"/>, which also says when it starts again. Jobs of a kind without a handler here are left alone (another version of the app may run them).
 /// Done jobs are deleted after a week, failed ones after a month. A fault of the database is logged and the loop goes on. It runs only for an app that says <see cref="BaseAppOptions.UsesJobs"/>.
 /// </summary>
 public sealed class JobWorker : BackgroundService
@@ -25,11 +25,12 @@ public sealed class JobWorker : BackgroundService
     private readonly string[] _kinds;
     private readonly TimeProvider _clock;
     private readonly ILogger<JobWorker> _log;
+    private readonly ErrorBuffer? _errors;
     private DateTimeOffset _purgedAt = DateTimeOffset.MinValue;
 
-    public JobWorker(NpgsqlDataSource db, IEnumerable<IJobHandler> handlers, TimeProvider clock, ILogger<JobWorker> log)
+    public JobWorker(NpgsqlDataSource db, IEnumerable<IJobHandler> handlers, TimeProvider clock, ILogger<JobWorker> log, ErrorBuffer? errors = null)
     {
-        (_db, _clock, _log) = (db, clock, log);
+        (_db, _clock, _log, _errors) = (db, clock, log, errors);
         _handlers = [];
         foreach (var handler in handlers)
             if (!_handlers.TryAdd(handler.Kind, handler)) throw new ArgumentException($"Two handlers work the job kind '{handler.Kind}'.", nameof(handlers));
@@ -63,9 +64,17 @@ public sealed class JobWorker : BackgroundService
             await _db.ExecAsync(JobStore.ReleaseSql, CancellationToken.None, job.Id, job.Tries, _clock.GetUtcNow());       // the server stops: not the job's fault
             throw;
         }
+        catch (JobLaterException later)
+        {
+            var now = _clock.GetUtcNow();
+            var next = later.Until < now + JobLaterException.Shortest ? now + JobLaterException.Shortest : later.Until > now + JobLaterException.Longest ? now + JobLaterException.Longest : later.Until;
+            await _db.ExecAsync(JobStore.LaterSql, CancellationToken.None, job.Id, job.Tries, next, now);
+            _log.LogInformation("Job {Id} ({Kind}) put off until {Until}", job.Id, job.Kind, next);
+        }
         catch (Exception e)
         {
             var now = _clock.GetUtcNow();
+            _errors?.Worker(nameof(JobWorker), e);        // a job that went wrong is a worker's exception: the handler's own frames tell which (decision 784)
             var failed = job.Tries >= handler.MaxTries;
             var next = now + Backoff(job.Tries);
             await _db.ExecAsync(JobStore.FailSql, CancellationToken.None, job.Id, job.Tries, failed, next, ErrorText(e, run.IsCancellationRequested), now);
@@ -100,10 +109,11 @@ public sealed class JobWorker : BackgroundService
     }
 
     /// <summary>Deletes what was done a week ago or failed a month ago. Returns how many rows went.</summary>
-    public Task<int> PurgeAsync(CancellationToken ct)
+    public async Task<int> PurgeAsync(CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        return _db.ExecAsync(JobStore.PurgeSql, ct, now - Jobs.KeepDone, now - Jobs.KeepFailed);
+        await _db.ExecAsync(AiOrderStore.PurgeSql, ct, now - AiOrders.Keep);      // the AI orders that ended a month ago: their jobs are this queue's
+        return await _db.ExecAsync(JobStore.PurgeSql, ct, now - Jobs.KeepDone, now - Jobs.KeepFailed);
     }
 
     private static string ErrorText(Exception e, bool leaseRanOut)
@@ -129,7 +139,7 @@ public sealed class JobWorker : BackgroundService
                     }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
-                catch (Exception e) { _log.LogWarning(e, "The job queue could not be read or written; it is tried again."); }
+                catch (Exception e) { _log.LogWarning(e, "The job queue could not be read or written; it is tried again."); _errors?.Worker(nameof(JobWorker), e); }
                 if (!ran) await Task.Delay(Period, stoppingToken);
             }
         }

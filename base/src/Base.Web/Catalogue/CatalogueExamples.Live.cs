@@ -12,46 +12,6 @@ internal static partial class CatalogueExamples
 {
     // ---- Parts with script (step 7b) ----
 
-    [Example("Parts with script", "Chart", "A stacked area chart drawn on the server: smooth layers in the category colours (or a tone: ok, warn, danger, as the third layer here, and neutral for a series that is neither good nor bad, the last one), three guide lines with their numbers (four round steps, whole numbers for counts), an axis, a legend and a sentence and a hidden table for a screen reader. The title of a tip is a text key with values (ChartPoint.TitleKey and TitleValues), so it follows the person's language. With script a dark tip with every value follows the pointer, a tap and the arrow keys, and the keys of the legend become buttons that hide or show a layer (the scale stays, the table keeps every value). Without script that is the whole chart and the legend is plain text.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint))]
-    private static IComponent ChartExample()
-    {
-        // show
-        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        double[][] values =
-        [
-            [820, 340, 120], [820, 310, 160], [820, 360, 90], [830, 420, 210], [830, 390, 140], [830, 450, 80],
-            [830, 480, 260], [830, 430, 190], [840, 400, 150], [840, 460, 120], [840, 520, 310], [840, 610, 380],
-        ];
-        var points = new ChartPoint[months.Length];
-        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], [.. values[i], 60 + i * 8]) { TitleKey = "catalog.live.chart.month", TitleValues = [("month", months[i]), ("year", "2026")] };
-        return new Chart("catalog-chart", [ChartSeries.Keyed("catalog.live.chart.rent"), new("Food"), new("Fun", Tone: "danger"), new("Other", Tone: "neutral")], points) { TitleKey = "catalog.live.chart.title" };
-        // end
-    }
-
-    [Example("Parts with script", "Chart bars", "The same chart as bars (Kind = ChartKind.Bars): a group of vertical bars per point, one bar per series side by side (months of this year against last year), drawn on the server in the series' colours. The scale is the highest single value, not the sum; the legend, the tip, Format and Height work as on the area chart. Without script it is the whole chart.", typeof(Chart), typeof(ChartKind), typeof(ChartMath))]
-    private static IComponent ChartBarsExample()
-    {
-        // show
-        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
-        double[][] values = [[120, 90], [140, 110], [95, 130], [180, 150], [160, 170], [210, 160]];
-        var points = new ChartPoint[months.Length];
-        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], values[i]);
-        return new Chart("catalog-chart-bars", [new ChartSeries("2026", 1), new ChartSeries("2025", Tone: "neutral")], points) { Kind = ChartKind.Bars, Height = 160 };
-        // end
-    }
-
-    [Example("Parts with script", "Chart horizontal bars", "One row per point with a bar per series (Kind = ChartKind.BarsHorizontal): the names of the rows stand at the left, the values under the bars. Good for a ranking or long names; the height is the plot's usual Height, so give a chart with many rows more of it.", typeof(Chart), typeof(ChartKind))]
-    private static IComponent ChartBarsHorizontalExample()
-    {
-        // show
-        string[] names = ["Files", "Notes", "Calendar", "Photos"];
-        double[][] values = [[42, 30], [18, 24], [35, 12], [60, 55]];
-        var points = new ChartPoint[names.Length];
-        for (var i = 0; i < names.Length; i++) points[i] = new ChartPoint(names[i], values[i]);
-        return new Chart("catalog-chart-bars-h", [new ChartSeries("This month", 0), new ChartSeries("Last month", Tone: "neutral")], points) { Kind = ChartKind.BarsHorizontal, Height = 190 };
-        // end
-    }
-
     [Example("Parts with script", "Live feed", "Rows with a colour dot, the newest first. The server writes the first rows, so without script it is a plain list. With a Stream (the address of a server-sent event stream of the app, whose events are one row each, written with LiveFeed.Row) and script the element follows it, a button pauses it and counts the rows that wait. This example has no stream, so it shows the plain state.", typeof(LiveFeed), typeof(FeedItem), typeof(FeedTone))]
     private static IComponent LiveFeedExample()
     {
@@ -86,6 +46,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Live terminal", "A terminal that follows a session of the app's server (b-terminal): the frame of the terminal (title bar, screen, extra keys: Esc, Tab, Ctrl and Alt as sticky keys, the arrows) written hidden, so without script the page shows its first state (WorkspaceStart). With script it opens or takes up a session through the open address, shows the output in a screen emulator that treats everything as text, and sends the keys in order; paste is cleaned of escape characters and asks first when it would run several lines. The three addresses are paths of this server. The exec and every permission check stay in the app. This example is a still picture of the frame (SampleLines): it has no connection.", typeof(LiveTerminal))]
+    private static IComponent LiveTerminalExample()
+    {
+        // show
+        return new LiveTerminal("web-1", "web-1", "/api/terminal/open", "/api/terminal/", "/api/live/terminal/")
+        {
+            SampleLines = ["$ ls", "app  data  logs", "$ tail -n 2 logs/access.log", "192.0.2.7 GET /app 200", "192.0.2.7 GET /health 200", "$"],
+            ErrorTexts = new Dictionary<string, string> { ["terminal_limit"] = "common.search" },
+        };
+        // end
+    }
+
     [Example("Parts with script", "Live region", "A piece of the page that is asked for again when the live stream names it. The page writes the piece as it is at load, so without script that is the page. With script the element follows the page's stream (one connection per address, shared with a live feed) and, when the event region names it (LiveHub.PublishRegion), asks the part again, keeps what is equal, replaces what changed and glows; it never empties itself, so nothing moves. This example has no stream, so it shows the plain state.", typeof(LiveRegion))]
     private static IComponent LiveRegionExample()
     {
@@ -107,6 +79,35 @@ internal static partial class CatalogueExamples
             new JobPanel(new JobProgress("failed", null, 2, 5, null), "/base/catalog", "/base/catalog"),
             new JobPanel(null, "/base/catalog", "/base/catalog")).Class("stack");
         // a page with a stream: JobPanel.Region("job", "/jobs/panel?job=" + id, "/api/live/jobs", progress, "/result", "/start"), and the app's registry publishes hub.PublishRegion(topic, "job") when a step moves
+        // end
+    }
+
+    [Example("Parts with script", "Job with steps", "A job with steps that survives a restart (JobPanel with a StepJobView, decision 785): the steps with their state, ONE bar from the real part-progress of the steps (a step that has done 40 of 100 counts 40 %, a step that took longer weighs more), and, while the app is away, the line \"{what} – back in about N s\" with a running clock while the bar stands still. With script the panel asks the app's part by itself from its last seq (long poll, every 2 seconds again during a gap or after a lost connection) and continues exactly where the job is; when the job ended the page reads itself again: green when it is ok, the reason when it failed (the app adds its own way-back button below). The store is JobRuns (steps, progress, gap, end; all in the database) and the hub follows the same runs at GET /api/jobs/v1 with the scope jobs. The panels below are made-up states (Live = false) and do not poll.", typeof(JobPanel), typeof(StepJobView), typeof(JobEvent), typeof(JobStepDef))]
+    private static IComponent JobWithSteps()
+    {
+        // show
+        static StepJobView Run(params JobEvent[] events)
+        {
+            var view = new StepJobView([new("pull", 3), new("stop", 1), new("restart", 1), new("verify", 1)]);
+            foreach (var e in events) view.Apply(e);
+            return view;
+        }
+        var t = new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero);   // a made-up time: the panels are demo states
+        JobEvent Pull(long seq) => new(seq, t, "step", "pull", "running");
+        JobEvent Done(long seq, string step) => new(seq, t, "step", step, "done");
+        // a step runs and says how far it is: the bar is the weighted share of all steps
+        var running = Run(Pull(1), new(2, t, "progress", "pull", Done: 40, Total: 100, Unit: "MB"));
+        // the app announced its restart: the line counts down by itself, the bar stands still
+        var gap = Run(Pull(1), Done(2, "pull"), new(3, t, "step", "restart", "running"), new(4, t, "gap", GapWhat: "Calendar restarts", GapSeconds: 20));
+        var ok = Run(Pull(1), Done(2, "pull"), Done(3, "stop"), Done(4, "restart"), Done(5, "verify"), new(6, t, "end", Outcome: "ok"));
+        var failed = Run(Pull(1), new(2, t, "step", "pull", "failed"), new(3, t, "end", Outcome: "pull_failed"));
+        return new El(Tag.Div,
+            new JobPanel(running, "/base/catalog/job-demo") { StepPrefix = "catalog.job.s.", Live = false },
+            new JobPanel(gap, "/base/catalog/job-demo") { StepPrefix = "catalog.job.s.", Live = false },
+            new JobPanel(ok, "/base/catalog/job-demo") { StepPrefix = "catalog.job.s.", Live = false },
+            new JobPanel(failed, "/base/catalog/job-demo") { StepPrefix = "catalog.job.s.", Live = false }).Class("stack");
+        // in an app: var id = await runs.StartAsync("update", "Update Calendar", [new("pull", 3), new("stop"), new("restart"), new("verify")]);  await runs.ProgressAsync(id, "pull", 40, 100, "MB");  await runs.GapAsync(id, "Calendar restarts", 20);  await runs.EndAsync(id);
+        // and the page: var (run, view) = (await runs.ReadViewAsync(id))!;  new JobPanel(view, "/jobs/events?job=" + id);  with the app's part answering  await runs.WriteAnswerAsync(ctx, id)  after it checked that the person may see the run
         // end
     }
 
@@ -162,6 +163,7 @@ internal static partial class CatalogueExamples
                 h.Text(Money(sum));
             },
             Link = static (ref Html h, Spend r) => h.SetUrl(Attr.Href, "/base/catalog?spend=", r.Id),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, Spend r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],      // from 1100 px: one line per row, the column before the amount
             Today = Today,
             Earlier = new DayMore("/base/catalog/days", Part: "/base/catalog/days"),
             Selectable = static r => r.Place != "Landlord",      // the rent is only expected: a line with a link and no box
@@ -226,15 +228,44 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes). Capture (\"environment\" or \"user\", with Accept = \"image/*\") makes a phone open its camera for a picture instead of the chooser.", typeof(FileDrop), typeof(UploadPaths))]
+    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes). FilesAndFolder is one box with two choosers (files, folder) that also takes a dropped folder, each file arriving with its path inside it; SendOnChoose posts the form as soon as something is chosen or dropped (the button stays without script). Capture (\"environment\" or \"user\", with Accept = \"image/*\") makes a phone open its camera for a picture instead of the chooser. Zip also takes one .zip instead of files (a hint says so): ZipFiles.In finds it in the post and ZipFiles.OpenAsync gives its files with their paths, checked and counted before the app writes anything.", typeof(FileDrop), typeof(UploadPaths), typeof(ZipFiles))]
     private static IComponent FileDropExample()
     {
         // show
         return new El(Tag.Div,
             new FileDrop("/base/catalog", "file") { HintKey = "catalog.live.drop.hint", Accept = ".csv,.txt", Multiple = true },
             new FileDrop("/base/catalog", "site") { Folder = true, Id = "drop-folder", HintKey = "catalog.live.drop.folder_hint" },
+            // FilesAndFolder: one box for dropped files and dropped folders (and two choosers); SendOnChoose posts as soon as something is chosen
+            new FileDrop("/base/catalog", "both") { FilesAndFolder = true, SendOnChoose = true, Id = "drop-both", HintKey = "catalog.live.drop.both_hint" },
+            // Zip: one .zip is taken too; the page unpacks it with ZipFiles
+            new FileDrop("/base/catalog", "pack") { FilesAndFolder = true, Zip = true, Id = "drop-zip" },
             // Capture: a phone opens its camera (the back one) for a picture instead of the file chooser
             new FileDrop("/base/catalog", "photo") { Accept = "image/*", Capture = "environment", Id = "drop-camera", HintKey = "catalog.live.drop.camera_hint" }).Class("stack");
+        // end
+    }
+
+    [Example("Parts with script", "File pick", "The one \"choose a file\" of every app (decision 886): FilePick.Field in a multipart form is a plain file input without script; with script its button opens the dialog behind /base/pick (an app that sets BaseAppOptions.FilePick) with the sources of the person: this device (a drop field and the browser's own chooser; on a phone the camera, the photos and the files), the Files app and, through it, Google Drive when the Files app is connected. What was chosen shows as chips with a cross; the files of the device stay in the real input, a file of another source becomes a hidden value {name}.pick (files:{ticket}). The page that takes the post reads every source with PickedFiles.ReadAsync, through the intake of the files. A form that already has files passes them as HeldFile: chips with a cross, what stays comes back as {name}.keep.", typeof(FilePick), typeof(FilePickDialog))]
+    private static IComponent FilePickExample()
+    {
+        // show
+        return new Form("/base/catalog", FilePick.Field("attach", "catalog.live.pick.label", [new HeldFile("1", "Agenda.pdf", 86_016)], multiple: true, accept: "image/*,.pdf"), Button.Primary("common.save")) { Multipart = true };
+        // end
+    }
+
+    [Example("Dialogs", "File pick dialog", "The card behind FilePick.Field (the page /base/pick): the switch of the sources on top when the Files app is connected too (then also Google Drive; short names on a phone), the pane of the chosen source, and in the foot Cancel and Attach (n). Shown here as the card alone; its field is on the page that opens it.", typeof(FilePickDialog))]
+    private static IComponent FilePickDialogExample()
+    {
+        // show
+        return FilePickDialog.Card("pick-attach", true, "image/*,.pdf", "/base/catalog");          // no Files app connected here: the pane of this device alone, without a switch
+        // end
+    }
+
+    [Example("Dialogs", "Save in Files dialog", "The card behind the menu line FilePick.SaveLine (decision 888; the page /base/pick/save): the Files app's own save page in a frame (the file, its name, the folders, \"Save here\", \"Cancel\"). The script waits for the slot the Files app sends, posts it to /base/files/save with the app's id of the file, and says in a toast that the file is saved, with a link that opens it there. The line itself is written only in an app that is connected to the Files app with files.save and has an IFileSaveSource.", typeof(FileSaveDialog))]
+    private static IComponent FileSaveDialogExample()
+    {
+        // show
+        // the address and origin of the Files app's save page come from the connection; none here, so the catalogue makes no frame
+        return FileSaveDialog.Card("doc-7", "", "", "", "token", "/base/catalog");
         // end
     }
 }
@@ -257,6 +288,7 @@ internal sealed class CatalogueDaysPart : Part
         return new DayList<(DateOnly Day, string Name, decimal Amount)>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Name))
         {
             Amount = static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Amount.ToString("0.00", CultureInfo.InvariantCulture)),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],
             Today = CatalogueExamples.Today,
             Fragment = true,
         };

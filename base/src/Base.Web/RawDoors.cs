@@ -23,6 +23,9 @@ public enum DoorProof
     /// <summary>A one-time code of a grant with its verifier (PKCE S256) and the return address it was bound to: the exchange of the connect protocol, a POST from the asking app's server. Wrong tries are counted per address before anything is compared (CONTRACT-03).</summary>
     Code,
 
+    /// <summary>The key of the hosting platform (<c>MAT_API_KEY</c>) in the header <c>X-Api-Key</c>, compared in constant time; without that variable every such door answers 401 (decision 782, CONTRACT-05). Wrong tries are counted per address.</summary>
+    Platform,
+
     /// <summary>The key of a connected app as a Bearer token: the app unlinks itself. Wrong keys are counted per address before the key is compared (CONTRACT-03).</summary>
     Key,
 
@@ -45,22 +48,43 @@ public static class RawDoors
 {
     public const string Health = "/api/health", About = "/api/about";
 
+    /// <summary>The description for a hosting platform (<c>GET /api</c>, anonymous) and the doors that need its key (decision 782): the state, the connections and the buttons.</summary>
+    public const string Platform = "/api", PlatformState = "/api/state", PlatformStateKey = "/api/state/{key}", PlatformConnections = "/api/connections", PlatformAction = "/api/actions/{id}", PlatformConfigure = "/api/configure";
+
     public static readonly IReadOnlyList<RawDoor> All =
     [
         new("GET", Health, DoorProof.None),
         new("GET", About, DoorProof.None),
+        new("GET", Platform, DoorProof.None),
+        new("GET", PlatformState, DoorProof.Platform),
+        new("GET", PlatformStateKey, DoorProof.Platform),
+        new("GET", PlatformConnections, DoorProof.Platform),
+        new("POST", PlatformAction, DoorProof.Platform),
         new("POST", HubPaths.Begin, DoorProof.Origin),
         new("GET", HubPaths.Callback, DoorProof.State),
         new("POST", HubPaths.BackChannelLogout, DoorProof.Signature),
-        new("POST", HubPaths.Confirm, DoorProof.Session),
+        new("POST", OidcPaths.Begin, DoorProof.Origin),
+        new("GET", OidcPaths.Callback, DoorProof.State),
+        new("GET", OidcPaths.SignedOut, DoorProof.None),
+        new("POST", OidcPaths.BackChannelLogout, DoorProof.Signature),
         new("POST", ToolPaths.Mcp, DoorProof.Bearer),
+        new("GET", JobPaths.Events, DoorProof.Key),
         new("POST", PasskeyPaths.LoginBegin, DoorProof.Origin),
         new("POST", PasskeyPaths.LoginFinish, DoorProof.Origin),
+        new("POST", PasskeyPaths.InviteBegin, DoorProof.Origin),
+        new("POST", PasskeyPaths.SetupBegin, DoorProof.Origin),
         new("POST", PasskeyPaths.RegisterBegin, DoorProof.Session),
         new("POST", PasskeyPaths.RegisterFinish, DoorProof.Session),
         new("POST", PushPaths.Key, DoorProof.Session),
         new("POST", PushPaths.Subscribe, DoorProof.Session),
         new("POST", PushPaths.Unsubscribe, DoorProof.Session),
+    ];
+
+    /// <summary>The two doors of the settings the platform may change (decision 782), mapped only while the app declares <c>PlatformOptions.Configure</c>; without entries they are not there. Their paths are reserved either way.</summary>
+    public static readonly IReadOnlyList<RawDoor> PlatformSettings =
+    [
+        new("GET", PlatformConfigure, DoorProof.Platform),
+        new("PUT", PlatformConfigure, DoorProof.Platform),
     ];
 
     /// <summary>The two endpoints of the connect protocol, mapped only while the app offers connect (<c>BaseAppOptions.Connect</c>, CONTRACT-03); without it they are not there. Their paths are reserved either way (no own door may lie on them).</summary>
@@ -71,13 +95,14 @@ public static class RawDoors
     ];
 
     /// <summary>
-    /// The two doors of the connect of an outside account (decision 367), mapped only while the app names a provider (<c>BaseAppOptions.Outside</c>); without one they are not there. They lie OUTSIDE <c>/api</c>: the callback is a navigation from the provider,
+    /// The two doors of the connect of an outside account (decision 367) and the hub's door about its Google grant (decision 892), mapped only while the app names a provider (<c>BaseAppOptions.Outside</c>); without one they are not there. The first two lie OUTSIDE <c>/api</c>: the callback is a navigation from the provider,
     /// and the session cookie is <c>SameSite=Strict</c>. The path holds the provider's name as a route value; an unknown name is a 404.
     /// </summary>
     public static readonly IReadOnlyList<RawDoor> Outside =
     [
         new("POST", OutsidePaths.ConnectPattern, DoorProof.Session),
         new("GET", OutsidePaths.CallbackPattern, DoorProof.State),
+        new("POST", HubPaths.GoogleGrant, DoorProof.Signature),        // the hub asks about its Google grant or ends it (decision 892)
     ];
 
     /// <summary>
@@ -92,6 +117,12 @@ public static class RawDoors
         .. (options.Share ? [new RawDoor("GET", FilePaths.PublicPattern, DoorProof.Link)] : Array.Empty<RawDoor>()),
     ];
 
+    /// <summary>The doors of the file pick (decision 888), mapped only while the app sets <c>BaseAppOptions.FilePick</c>: the save in Files (the session and the session's form token).</summary>
+    public static IReadOnlyList<RawDoor> FilePickDoors(FilePickOptions options) =>
+    [
+        new("POST", Base.Ui.FilePick.SavePath, DoorProof.Session),
+    ];
+
     /// <summary>The icon door of the desk (decision 414), mapped only while the host sets <c>DeskOptions.AppIcons</c>. An image for the person's own page: the session, nothing else.</summary>
     public static IReadOnlyList<RawDoor> Desk(Base.Web.Desk.DeskOptions options) =>
         options.AppIcons is null ? [] : [new("GET", Base.Web.Desk.DeskPaths.IconPattern, DoorProof.Session)];
@@ -101,10 +132,10 @@ public static class RawDoors
     /// (<c>BaseAppOptions.RawDoors</c>, decision 400): the one list a test of the host compares with the endpoints it really maps.
     /// </summary>
     public static IReadOnlyList<RawDoor> Of(BaseAppOptions options) =>
-        [.. All, .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : []), .. (options.Files is { } files ? Files(files) : []), .. (options.Desk is { } desk ? Desk(desk) : []), .. options.RawDoors];
+        [.. All, .. (options.Platform is { Configure.Count: > 0 } ? PlatformSettings : []), .. (options.Connect is { Enabled: true } ? Connect : []), .. (options.Outside is { Enabled: true } ? Outside : []), .. (options.Files is { } files ? Files(files) : []), .. (options.FilePick is { } pick ? FilePickDoors(pick) : []), .. (options.Desk is { } desk ? Desk(desk) : []), .. options.RawDoors];
 
     /// <summary>Every path the base may serve below /api: what no own door and no declared endpoint may lie on, whether the app offers connect or not.</summary>
-    public static IEnumerable<string> Reserved => All.Concat(Connect).Select(d => d.Path);
+    public static IEnumerable<string> Reserved => All.Concat(Connect).Concat(PlatformSettings).Select(d => d.Path).Append(HubPaths.GoogleGrant);
 
     /// <summary>The same and the paths of the app's own raw doors: an own door of SEC-07 skips the session, so it must not cover one of them (the start is refused).</summary>
     public static IEnumerable<string> ReservedFor(BaseAppOptions options) => Reserved.Concat(options.RawDoors.Select(d => d.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -117,7 +148,7 @@ public static class RawDoors
     /// </summary>
     public static void Check(BaseAppOptions options)
     {
-        var taken = All.Concat(Connect).Concat(Outside).Concat(Files(new FilesOptions())).Concat(Desk(new Base.Web.Desk.DeskOptions { AppIcons = _ => null })).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
+        var taken = All.Concat(Connect).Concat(PlatformSettings).Concat(Outside).Concat(Files(new FilesOptions())).Concat(Desk(new Base.Web.Desk.DeskOptions { AppIcons = _ => null })).Select(d => d.Method + " " + RouteBinding.Shape(d.Path).ToLowerInvariant()).ToHashSet();
         foreach (var d in options.RawDoors)
         {
             if (!Methods.Contains(d.Method, StringComparer.Ordinal)) throw new InvalidOperationException($"The raw door '{d.Method} {d.Path}': the method is one of {string.Join(", ", Methods)}, in capitals.");

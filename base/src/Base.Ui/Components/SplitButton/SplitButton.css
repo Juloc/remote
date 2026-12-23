@@ -1,0 +1,3 @@
+/* ---------- SplitButton.css ---------- */
+/* A split button made of <details> (SplitButton): the arrow is the summary of a details beside the main button. The shape (joined corners, the seam) is the button's own (Button.css, .split-main and .split-more). */
+.btn-split > .split-wrap { display: flex; }

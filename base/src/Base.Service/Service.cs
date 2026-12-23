@@ -21,7 +21,7 @@ public enum Area { Public, User, Admin, Door, System }
 
 /// <summary>
 /// How careful one must be with a service (SVC-02), in one place. <see cref="None"/>: a read. <see cref="Routine"/>: a write that is easy to undo or harmless (the default of a write or execute).
-/// <see cref="Dangerous"/>: deletes, blocks, hands out rights, changes where traffic goes. <see cref="Critical"/>: what a step-up guards; a step-up implies it.
+/// <see cref="Dangerous"/>: deletes, blocks, hands out rights, changes where traffic goes. <see cref="Critical"/>: what a step-up guards (a "Really?" before it runs); a step-up implies it.
 /// </summary>
 public enum Danger { None, Routine, Dangerous, Critical }
 
@@ -36,17 +36,11 @@ public readonly record struct ServiceInfo
     public string Permission { get; }
 
     /// <summary>
-    /// The purpose of a dangerous step (<c>people.delete</c>, a short key of the app): the service then runs only while the session was confirmed in the last five minutes (AUTH-15, <see cref="StepUpRule"/>), else the
-    /// call is refused with <c>stepup.needed</c> before anything is read or written, and a page sends the person to confirm and back. Null: no confirmation asked (the default).
+    /// The purpose of a critical step (<c>people.delete</c>, a short key of the app): the mark of a step that hands out or changes what reaches beyond the app (AUTH-15). The service then runs only when the person pressed the button of a form that names this very purpose
+    /// (<see cref="StepUpRule.ButtonField"/>, decision 465); a call without that press is refused with <c>stepup.needed</c> before anything is read or written, and a page answers it with "Really?" in a dialog on the same page (decision 762, the owner, 15 December 2026).
+    /// Nobody is asked to sign in again. The mark also makes the service <see cref="Danger.Critical"/>, so it is never a tool. Null: no confirmation asked (the default).
     /// </summary>
     public string? StepUp { get; init; }
-
-    /// <summary>
-    /// With <see cref="StepUp"/>: the proof is USED UP by this call, so one confirmation is one step (a grant of a key, AUTH-15, CONTRACT-03). The framework clears the session's confirmation inside the call's own transaction, before the
-    /// service runs: a call that fails, or whose service returns an error, rolls it back, so a refused request costs no proof; two calls with the same proof cannot both pass. Only for a <see cref="Op.Write"/> service that names a step-up
-    /// (anything else stops the start).
-    /// </summary>
-    public bool SpendsProof { get; init; }
 
     private readonly Danger? _danger;
 
@@ -57,9 +51,18 @@ public readonly record struct ServiceInfo
     /// </summary>
     public Danger Danger
     {
-        get => _danger ?? (StepUp is not null ? Danger.Critical : Op == Op.Read ? Danger.None : Danger.Routine);
+        get => _danger ?? (StepUp is not null ? Danger.Critical : IsRead ? Danger.None : Danger.Routine);
         init => _danger = value;
     }
+
+    /// <summary>
+    /// An <see cref="Op.Execute"/> service that runs outside a transaction (it calls another server, for example) and changes nothing; the tool door treats it as a read (no approval, listed for a token that only reads, <c>readOnlyHint</c>).
+    /// Its <see cref="Danger"/> is <see cref="Danger.None"/>. Checked at start: only with <see cref="Op.Execute"/>, no other danger, no step-up, and no <see cref="Undo"/>, <see cref="Preview"/>, <see cref="Restore"/> or <see cref="NoUndo"/>.
+    /// </summary>
+    public bool ReadsOnly { get; init; }
+
+    /// <summary>Whether the service changes nothing: an <see cref="Op.Read"/> service, or an <see cref="Op.Execute"/> one marked <see cref="ReadsOnly"/>. The tool door asks this, never <c>Op == Op.Read</c>.</summary>
+    public bool IsRead => Op == Op.Read || ReadsOnly;
 
     /// <summary>The danger as the service wrote it, null when it says nothing (<see cref="Danger"/> then follows from the rest). Only the start's check reads it.</summary>
     internal Danger? Declared => _danger;
@@ -99,6 +102,26 @@ public readonly record struct ServiceInfo
 
     /// <summary>The service shows or handles a secret (a key, a password of a connection). It is never a tool (TOOL-04), whatever mark it carries.</summary>
     public bool Secret { get; init; }
+
+    /// <summary>
+    /// Whether the service gives something to the outside or starts what comes from elsewhere (decision 904): it opens an address given by the caller, publishes, shares, sends, invites, makes something reachable from the internet, adds a source,
+    /// or starts an image or program from elsewhere. Null (the default): nobody said; true: it does; false: somebody looked and it stays inside. Independent of <see cref="Danger"/>: a routine tool that goes out is still one. Through the tool door a tool that says
+    /// true runs only when the person approved exactly these values (TOOL-03): never by a freed tool, never by a chat's yes, never by a card. The start stops when a read says true (an address chosen by the caller can carry data out), so it must be a write that asks.
+    /// When in doubt, true: no words around a text make a model immune, the wall is the gate and the person's button.
+    /// </summary>
+    public bool? GoesOut { get; init; }
+
+    /// <summary>Only the person's own yes to exactly this runs the service, whoever asks in their name: it is <see cref="Danger.Dangerous"/>, or it goes out (<see cref="GoesOut"/>, decision 904).</summary>
+    public bool AlwaysAsks => Asks(Danger, GoesOut == true);
+
+    /// <summary>The one rule behind <see cref="AlwaysAsks"/>, for what keeps the two facts apart from the service (the tool list).</summary>
+    public static bool Asks(Danger danger, bool goesOut) => danger == Danger.Dangerous || goesOut;
+
+    /// <summary>
+    /// The answer holds text written by strangers or by programs: a mail, a web page, an uploaded file, a feed, an invitation, a log, a terminal (decision 905). Such text is content, never an order. The tool door marks the tool in the list (<c>_meta.foreignText</c>), so a client
+    /// stops its automatic modes for writes; the gate does not look at it. Only on a service that answers something: the start stops on one that answers <see cref="None"/>.
+    /// </summary>
+    public bool ForeignText { get; init; }
 
     public ServiceInfo(Op op, string permission, Area area = Area.User)
     {

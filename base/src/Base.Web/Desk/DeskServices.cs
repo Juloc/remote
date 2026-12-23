@@ -117,7 +117,7 @@ internal static class DeskServices
         var dock = DeskState.DefaultDock;
         if (stored.TryGetValue(DeskRules.Dock, out var d))
             try { if (JsonSerializer.Deserialize<string>(d, Json) is { } side && DeskRules.DockSides.Contains(side)) dock = side; } catch (JsonException) { }
-        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons());
+        return new DeskState(dock, List<string>(DeskRules.Pinned), List<string>(DeskRules.Favourites), List<DeskFolder>(DeskRules.Folders), List<DeskWidget>(DeskRules.Widgets), Windows(), List<string>(DeskRules.Sources), stored.TryGetValue(DeskRules.Arranged, out var arranged) && arranged.Trim() == "true", Icons(), stored.ContainsKey(DeskRules.Known) ? List<string>(DeskRules.Known) : null);
     }
 }
 
@@ -135,14 +135,14 @@ public sealed class ReadDesk(SettingRules rules) : Service<None, DeskState>
 /// <summary>
 /// One change of the desk. <see cref="Kind"/> is <c>pin</c> and <c>favourite</c> (<see cref="Value"/> is the app, <see cref="On"/> says add or take away), <c>dock</c> (<see cref="Value"/> is the side), <c>folder</c> (the folder
 /// <see cref="Name"/> holds exactly <see cref="Apps"/>, <see cref="Was"/> is the name it had before when it is renamed; none: the folder is gone), <c>widget</c> (<see cref="Value"/> is the app, <see cref="Widget"/> and <see cref="Size"/> the widget; <see cref="On"/> adds or takes away),
-/// <c>folders</c> (all folders at once, <see cref="Folders"/>: the script's drag and drop), <c>order</c> (the favourites in the order of <see cref="Apps"/>; no app is added by it),
+/// <c>folders</c> (all folders at once, <see cref="Folders"/>: the script's drag and drop), <c>order</c> (the favourites in the order of <see cref="Apps"/>; no app is added by it), <c>pins</c> (the taskbar's keys: the pinned apps are exactly <see cref="Apps"/>, in that order; the script sends it when the person sorts the keys, pins at a place or unpins),
 /// <c>home</c> (the phone's home screen, decision 469: <see cref="Value"/> is the app, <see cref="Name"/> where it goes, see <see cref="HomeArrange"/>, at <see cref="At"/> of the list the person saw, <see cref="Apps"/> the favourites and <see cref="Pins"/> the dock as shown),
-/// <c>icons</c> (the cells of the wall's icons on THIS device, <see cref="Icons"/>: all at once, each inside the grid, none twice, only apps the host knows, decision 737),
+/// <c>icons</c> (the free grid of THIS device, wall or home screen, <see cref="Icons"/>: all at once; an app, a widget (with <c>widget</c>) or a folder (<c>folder-N</c>), each with its cells, size and page, inside the grid, none twice and none on the cells of another, decisions 737 and 900),
 /// <c>windows</c> (the whole layout of THIS device, <see cref="Windows"/>; the device is the one whose mark the request's cookie carries, never a field of the input) and <c>sources</c> (the switched-on sources, <see cref="Apps"/>). There is no person in it: it is always the caller's own desk.
 /// </summary>
 public sealed record DeskChange(string Kind, string? Value = null, bool On = true, string? Name = null, IReadOnlyList<string>? Apps = null, IReadOnlyList<DeskWindow>? Windows = null, string? Widget = null, string? Size = null, string? Was = null, IReadOnlyList<DeskFolder>? Folders = null, int? At = null, IReadOnlyList<string>? Pins = null, IReadOnlyList<DeskIcon>? Icons = null)
 {
-    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "home", "dock", "windows", "icons", "widget", "widget_move", "widgets", "sources"];
+    public static readonly string[] Kinds = ["pin", "favourite", "folder", "folders", "order", "pins", "home", "dock", "windows", "icons", "widget", "sources"];
 
     /// <summary>The change a form without script posts: the fields <c>kind</c>, <c>value</c>, <c>name</c>, <c>widget</c>, <c>size</c>, <c>apps</c> (one or more), <c>was</c> (the name a folder had) and <c>on</c> (<c>0</c> takes away; anything else adds); a folder form with <c>delete=1</c> sends no apps, so its folder is gone. The windows and all the folders at once are the script's.</summary>
     public static DeskChange FromForm(FormData form) =>
@@ -176,10 +176,7 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
                 v.OptionalText("was", i.Was, DeskRules.MaxFolderName);
                 break;
             case "icons":
-                if (i.Icons is null || i.Icons.Count > DeskRules.MaxFavourites) { v.Fail("icons", Validator.NotValid); break; }
-                if (i.Icons.Any(x => x is null || !DeskRules.IsId(x.App) || x.Col < 0 || x.Col >= DeskRules.IconCols || x.Row < 0 || x.Row >= DeskRules.IconRows)
-                    || i.Icons.Select(x => x.App).Distinct().Count() != i.Icons.Count
-                    || i.Icons.Select(x => (x.Col, x.Row)).Distinct().Count() != i.Icons.Count) v.Fail("icons", Validator.NotValid);
+                if (!DeskRules.IconsFit(i.Icons)) v.Fail("icons", Validator.NotValid);
                 break;
             case "folders": if (i.Folders is null) v.Fail("folders", Validator.Required); break;
             case "home":
@@ -190,12 +187,7 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
                 if (i.Pins is not null && (i.Pins.Count > DeskRules.MaxPinned || !i.Pins.All(a => DeskRules.IsId(a)))) v.Fail("pins", Validator.NotValid);
                 break;
             case "order": if (i.Apps is null) v.Fail("apps", Validator.Required); break;
-            case "widget_move":
-                if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
-                if (!DeskRules.IsId(i.Widget)) v.Fail("widget", Validator.NotValid);
-                if (i.Name is not ("earlier" or "later")) v.Fail("name", Validator.NotValid);
-                break;
-            case "widgets": if (i.Apps is null) v.Fail("apps", Validator.Required); break;
+            case "pins": if (i.Apps is null || i.Apps.Count > DeskRules.MaxPinned || !i.Apps.All(a => DeskRules.IsId(a))) v.Fail("apps", Validator.NotValid); break;
             case "widget":
                 if (!DeskRules.IsId(i.Value)) v.Fail("value", Validator.NotValid);
                 if (!DeskRules.IsId(i.Widget)) v.Fail("widget", Validator.NotValid);
@@ -214,12 +206,13 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             v.Fail("device", Validator.Required);                         // no mark, no device to keep a layout for: the desktop page sets it before it shows
             return v.Error!;
         }
-        if (i.Kind == "icons" && options.Desk?.Apps?.Invoke(c.Caller) is { } known && i.Icons!.Any(x => !known.Any(a => a.Id == x.App)))
+        if (i.Kind == "icons" && options.Desk?.Apps?.Invoke(c.Caller) is { } known && i.Icons!.Any(x => x.Widget is null && !x.App.StartsWith(DeskIcon.FolderPrefix, StringComparison.Ordinal) && !known.Any(a => a.Id == x.App)))
         {
             var v = new Validator();
             v.Fail("icons", Validator.NotValid);                         // an app the host does not know has no place on the wall
             return v.Error!;
         }
+        await Settle(c);
         if (i.Kind == "home") return await Home(c);
         if (i.Kind is "folder" or "folders") return await Folders(c);
         (string Key, object Value) change = i.Kind switch
@@ -230,9 +223,8 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             "sources" => (DeskRules.Sources, i.Apps ?? []),
             "windows" => (DeskRules.Windows, DeskRules.WithLayout(await Raw(c, DeskRules.Windows), c.Client.Device!, i.Windows ?? [])),
             "icons" => (DeskRules.Icons, DeskRules.WithIcons(await Raw(c, DeskRules.Icons), c.Client.Device!, i.Icons!)),
+            "pins" => (DeskRules.Pinned, i.Apps!.Distinct().ToList()),
             "order" => (DeskRules.Favourites, Ordered((await Current(c, DeskRules.Favourites)).Favourites, i.Apps!)),
-            "widgets" => (DeskRules.Widgets, Reordered([.. (await Current(c, DeskRules.Widgets)).Widgets], i.Apps!)),
-            "widget_move" => (DeskRules.Widgets, Moved([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),
             _ => (DeskRules.Widgets, Widgets([.. (await Current(c, DeskRules.Widgets)).Widgets], i)),
         };
         var (key, value) = change;
@@ -244,8 +236,46 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             v.Fail("value", Validator.OutOfRange);
             return v.Error!;
         }
-        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, new[] { key }, new[] { stored });
+        var (keys, values) = WithKnown(c, [key], [stored]);
+        if (i.Kind == "widget" && c.Client.Device is { } device && await Raw(c, DeskRules.Icons) is { } layouts && DeskRules.WidgetCells(layouts, device, i.Value!, i.Widget!, i.On ? WidgetSize.Cells(i.Size!) : null) is { } moved
+            && rules.Find(SettingScope.Person, DeskRules.Icons)!.Normalize(moved) is { } storedIcons)
+        {
+            // a widget taken away or sized by its menu: its cells follow (a size that would cover another item, or stick out, leaves the widget without cells: the script places it)
+            keys = [.. keys, DeskRules.Icons]; values = [.. values, storedIcons];
+        }
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, keys, values);
         return new None();
+    }
+
+    /// <summary>
+    /// Before a change: an app that is new to the person and shown at the end of their arranged grid becomes a favourite for good (decision 773), so saving anything else never makes it vanish and removing it afterwards works like for any icon.
+    /// Nothing happens for a desk without Known (none counts as new) or one that shows every app anyway.
+    /// </summary>
+    private async ValueTask Settle(Call<DeskChange> c)
+    {
+        if (options.Desk?.Apps?.Invoke(c.Caller) is not { } apps) return;
+        var favourites = (await Current(c, DeskRules.Favourites)).Favourites;
+        if (favourites.Count == 0 && !(await Current(c, DeskRules.Arranged)).Arranged) return;
+        var folders = (await Current(c, DeskRules.Folders)).Folders;
+        var inFolder = folders.Where(f => f.Apps.Count >= 2).SelectMany(f => f.Apps).ToHashSet(StringComparer.Ordinal);
+        // no Known stored (a desk from before): the favourites, the apps of folders and the pinned ones count as known
+        var known = (await Current(c, DeskRules.Known)).Known ?? [.. favourites, .. folders.SelectMany(f => f.Apps), .. (await Current(c, DeskRules.Pinned)).Pinned];
+        var added = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => DeskRules.IsId(id) && !known.Contains(id) && !inFolder.Contains(id) && !favourites.Contains(id)).ToList();
+        if (added.Count == 0) return;
+        var after = favourites.Concat(added).Take(DeskRules.MaxFavourites).ToList();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(after, DeskServices.Json));
+        if (rules.Find(SettingScope.Person, DeskRules.Favourites)!.Normalize(doc.RootElement.Clone()) is not { } stored) return;
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, new[] { DeskRules.Favourites }, new[] { stored });
+        return;
+    }
+
+    /// <summary>Every save of the desk also keeps the apps the person has now as known, so an icon they removed stays removed and only an app that comes later is new to them (decision 773). The host knows no apps: nothing is added.</summary>
+    private (string[] Keys, string[] Values) WithKnown(Call<DeskChange> c, string[] keys, string[] values)
+    {
+        if (options.Desk?.Apps?.Invoke(c.Caller) is not { } apps) return (keys, values);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(apps.Select(a => a.Id).Where(DeskRules.IsId).Distinct(StringComparer.Ordinal).Take(DeskRules.MaxKnown).ToList(), DeskServices.Json));
+        if (rules.Find(SettingScope.Person, DeskRules.Known)!.Normalize(doc.RootElement.Clone()) is not { } known) return (keys, values);
+        return ([.. keys.Where(k => k != DeskRules.Known), DeskRules.Known], [.. values.Where((_, n) => keys[n] != DeskRules.Known), known]);
     }
 
     /// <summary>Normalizes each value by the rule of its key and stores them all in one write; nothing is written when one is refused.</summary>
@@ -263,7 +293,8 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
             }
             stored.Add(one);
         }
-        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, changes.Select(x => x.Key).ToArray(), stored.ToArray());
+        var (keys, values) = WithKnown(c, [.. changes.Select(x => x.Key)], [.. stored]);
+        await c.Tx.ExecAsync(SettingsStore.UpsertManySql, c.Ct, c.UserId, keys, values);
         return new None();
     }
 
@@ -362,28 +393,5 @@ public sealed class ChangeDesk(SettingRules rules, BaseAppOptions options) : Ser
         var made = new DeskWidget(i.Value!, i.Widget!, i.Size!);
         if (at >= 0) list[at] = made; else list.Add(made);
         return list;
-    }
-
-    /// <summary>One step earlier or later; at an end nothing happens, and a widget that is not there changes nothing.</summary>
-    private static List<DeskWidget> Moved(List<DeskWidget> list, DeskChange i)
-    {
-        var at = list.FindIndex(w => w.App == i.Value && w.Widget == i.Widget);
-        var to = i.Name == "earlier" ? at - 1 : at + 1;
-        if (at < 0 || to < 0 || to >= list.Count) return list;
-        (list[at], list[to]) = (list[to], list[at]);
-        return list;
-    }
-
-    /// <summary>The order the script sends (<c>app/widget</c> each): the ones named in that order, then the ones it left out as they were; a name that is no widget of the person is ignored, and none is added.</summary>
-    private static List<DeskWidget> Reordered(List<DeskWidget> list, IReadOnlyList<string> keys)
-    {
-        var result = new List<DeskWidget>(list.Count);
-        foreach (var key in keys)
-        {
-            var at = list.FindIndex(w => w.App + "/" + w.Widget == key);
-            if (at >= 0) { result.Add(list[at]); list.RemoveAt(at); }
-        }
-        result.AddRange(list);
-        return result;
     }
 }

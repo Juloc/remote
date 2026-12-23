@@ -1,7 +1,7 @@
 // <b-deferred>: a part of a page that arrives right after the page (PERF-01, PERF-02). The element holds a skeleton of a fixed height; this script fetches the part, from this origin only,
 // and puts it in the skeleton's place. A failure keeps the room (the box stays as tall as it was) and says so with a button to try again. Without script the element holds a plain link to the
 // part's own address (Deferred.css, Deferred.cs). The words come from the server (data-failed, data-retry).
-import { h, fragment, word } from './dom.js';
+import { h, fragment, word, icon, styled } from './dom.js';
 
 const LIMIT_MS = 20000;
 
@@ -34,6 +34,7 @@ class BDeferred extends HTMLElement {
         signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]),
       });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return;
       this.#run = null;
@@ -51,9 +52,10 @@ class BDeferred extends HTMLElement {
     const box = this.querySelector('.deferred-box');
     if (!box) return;
     box.classList.add('failed');
+    // a failure of one part is the warning mark and the words in the danger colour, with Try again on the same line (decision 810)
     box.replaceChildren(
-      h('p', { class: 'deferred-failed', role: 'alert', text: word(this, 'failed') }),
-      h('button', { class: 'btn sm', type: 'button', text: word(this, 'retry') }));
+      h('div', { class: 'line-error deferred-failed' }, icon(this, 'alert'), h('span', { role: 'alert', text: word(this, 'failed') }),
+        h('button', { class: 'btn sm ghost', type: 'button', text: word(this, 'retry') })));
     box.querySelector('button').addEventListener('click', () => {
       // the room is kept while it tries again: the lines of the skeleton come back, the box stays as tall as it was
       box.classList.remove('failed');

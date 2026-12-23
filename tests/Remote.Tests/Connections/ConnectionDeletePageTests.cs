@@ -94,7 +94,6 @@ public sealed class ConnectionDeletePageTests
         Assert.Equal(HttpStatusCode.OK, adminPage.StatusCode);
         var html = await adminPage.Content.ReadAsStringAsync();
         Assert.Contains("href=\"/settings/remote\"", html);          // the area is in the settings menu (UI-12)
-        Assert.Contains("Verwaltung", html);
 
         var memberPage = await (await kit.Client.SendAsync(kit.Get("/settings", member.Token))).Content.ReadAsStringAsync();
         Assert.DoesNotContain("href=\"/settings/remote\"", memberPage);

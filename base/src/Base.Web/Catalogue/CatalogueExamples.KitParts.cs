@@ -8,7 +8,7 @@ namespace Base.Web.Catalogue;
 /// </summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Lists", "Rows with meters, links and tags", "A row is a round tile (Lead), a name, a second line, what stands under them (Extra: a meter) and the tags at the right. Href makes the whole row one link, Danger tints it. ListRow.Of takes the parts a stopgap had: icon, tone, name, second line, address, tint, extra, tags.", typeof(ListRow), typeof(Lead), typeof(RowList), typeof(StartedText), typeof(Counted))]
+    [Example("Lists", "Rows with meters, links and tags", "A row is a round tile (Lead), a name, a second line, what stands under them (Extra: a meter) and the tags at the right (a tag and a button go under the text on a phone). Href makes the whole row one link, Danger tints it. ListRow.Of takes the parts a stopgap had: icon, tone, name, second line, address, tint, extra, tags.", typeof(ListRow), typeof(Lead), typeof(RowList), typeof(StartedText), typeof(Counted))]
     private static IComponent KitRowsExample()
     {
         // show
@@ -16,12 +16,14 @@ internal static partial class CatalogueExamples
         return new Card("catalog.kp.rows",
             new RowList(
                 ListRow.Of(Ic.Cpu, "", new Text("web-server"), new StartedText(true, now.AddDays(-3)) { Now = now }, "/base/catalog", false,
-                    extra: [new Meter(62, 100) { LabelText = "CPU", Mark = 80 }], tags: [new Badge("catalog.kp.state.running", "ok")]),
+                    extra: [new Meter(62, 100) { LabelText = "CPU", Mark = 80 }], tags: [Badge.Ok("catalog.kp.state.running")]),
                 ListRow.Of(Ic.Disk, "d", new Text("backups"), new LateText("catalog.kp.late"), "/base/catalog", true,
                     tags: [new StateChip("catalog.kp.state.pending")]),
                 ListRow.Of(Ic.Memory, "f", new Text("cache"), new Counted("catalog.kp.items", 3), null, false,
                     tags: [new CountdownTag(now.AddMinutes(12)) { Now = now }]),
-                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new StartedText(false, null), Badge.Ok("catalog.badge.done")),
+                new ListRow(new Lead(Ic.Lock, ""), new Text("files.example.com"), new T("catalog.kp.cert.left"), Badge.Wait("catalog.kp.state.soon"),
+                    new PostButton("/base/catalog", "catalog.kp.cert.renew") { Kind = ButtonKind.Quiet, IconName = Ic.Refresh }),
                 new AddRow("/base/catalog", "catalog.list.add")));
         // end
     }
@@ -45,7 +47,7 @@ internal static partial class CatalogueExamples
         // show
         return new Card(null, new Facts(
             ("people.col.role", new Text("Member")),
-            ("people.col.state", new Badge("catalog.badge.done", "ok")),
+            ("people.col.state", Badge.Ok("catalog.badge.done")),
             ("people.col.last", new Text("Today, 09:12"))));
         // end
     }
@@ -70,9 +72,52 @@ internal static partial class CatalogueExamples
                 new TrioItem(new Text("212"), new Text("Calls")),
                 new TrioItem(new Text("31 %"), new Text("Quota"), "/base/catalog")))
         {
-            Mark = new Badge("catalog.hero.badge", "ok"),
+            Mark = Badge.Ok("catalog.hero.badge"),
             Foot = new Meter(31, 100) { Bare = true, LabelText = "Quota", Mark = 70 },
         };
+        // end
+    }
+
+    [Example("Lists", "Number trio with a tone", "A number may carry a tone (ok, warn or danger) on the number itself; the app gives the words a screen reader hears with it, so the colour is never the only signal.", typeof(NumberTrio), typeof(TrioItem))]
+    private static IComponent KitTrioToneExample()
+    {
+        // show
+        return new Card("catalog.tone.title",
+            new NumberTrio(
+                new TrioItem(new Text("82,4 kg"), new T("catalog.tone.now")),
+                new TrioItem(new Text("−1,7 kg"), new T("catalog.tone.month")) { Tone = "ok", ToneWords = new T("catalog.tone.better") },
+                new TrioItem(new Text("82,8 kg"), new T("catalog.tone.average"))));
+        // end
+    }
+
+    [Example("Lists", "Rows with a small middle", "A row with something small between the text and the number at the end (a spark). It shows where the row is at least 420 px wide and is left out below that, so say the same in words in the second line.", typeof(RowList), typeof(ListRow), typeof(Spark))]
+    private static IComponent KitRowMidExample()
+    {
+        // show
+        return new Card("catalog.mid.title",
+            new RowList(
+                new ListRow(new Lead(Ic.Activity), new T("catalog.mid.weight"), new T("catalog.mid.weight_sub"), new Text("82,4 kg")) { Mid = new Spark([84.1, 83.7, 83.9, 83.1, 82.8, 82.4]) { Cat = 1, Min = null } },
+                new ListRow(new Lead(Ic.Moon), new T("catalog.mid.sleep"), new T("catalog.mid.sleep_sub"), new Text("7:10 h")) { Mid = new Spark([6.5, 7.2, 6.1, 7.8, 7.0, 7.2]) { Cat = 6 } }));
+        // end
+    }
+
+    [Example("Building blocks", "Only wide and only phone", "Content that shows on a wide screen only, and content that shows on a phone only (the shell's own breakpoint, 900 px), with no script; what is not shown is not read either. Both are in the page, so for small things.", typeof(OnlyWide), typeof(OnlyPhone))]
+    private static IComponent KitOnlyAtExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new OnlyWide(new Card("catalog.only.wide", new Text("3 389"))),
+            new OnlyPhone(new Card("catalog.only.phone", new Text("3 389")))).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Number boxes in a category colour", "A number box with its icon tile and its spark in a category colour (Cat 0 to 9).", typeof(NumberStrip), typeof(NumberBox))]
+    private static IComponent KitNumberCatExample()
+    {
+        // show
+        return new NumberStrip("catalog.tone.title",
+            new NumberBox(Ic.Activity, "82,4 kg", "catalog.mid.weight") { ShowIcon = true, Cat = 1, Spark = [84, 83.5, 83, 82.4] },
+            new NumberBox(Ic.Moon, "7:10 h", "catalog.mid.sleep") { ShowIcon = true, Cat = 6, Spark = [6.5, 7.2, 6.8, 7.2] });
         // end
     }
 
@@ -135,8 +180,8 @@ internal static partial class CatalogueExamples
             new BackLink("/base/catalog"),
             new Breadcrumb("catalog.kp.crumbs", new Crumb("/base/catalog", "catalog.kp.crumb.home"), new Crumb("/base/catalog", "catalog.kp.crumb.lists"), new Crumb(null, "catalog.kp.crumb.entry")),
             new PageTitle("catalog.page.title", null, "catalog.page.sub"),
-            new TitleRow(new Avatar("Mia") { Size = AvatarSize.Head, Cat = 3 }, null, "Mia Example", new Text("Owner"), new Badge("catalog.badge.new", "wait")),
-            new BigHeader(Ic.Bot, "", new Text("Assistant"), new Text("Runs in the background"), new Badge("catalog.hero.badge", "ok"))).Class("stack");
+            new TitleRow(new Avatar("Mia") { Size = AvatarSize.Head, Cat = 3 }, null, "Mia Example", new Text("Owner"), Badge.Wait("catalog.badge.new")),
+            new BigHeader(Ic.Bot, "", new Text("Assistant"), new Text("Runs in the background"), Badge.Ok("catalog.hero.badge"))).Class("stack");
         // end
     }
 
@@ -148,7 +193,7 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new FieldPair(new FormControl("day", "catalog.kp.date", state, ControlKind.Date), new FormControl("time", "catalog.kp.time", state)),
             new FormControl("secret", "catalog.kp.password", state, ControlKind.Password).Reveal().NoEcho(),
-            new Button("catalog.kp.wide") { Wide = true }).Class("stack");
+            new Button("catalog.kp.wide", ButtonKind.Primary) { Wide = true }).Class("stack");
         // end
     }
 
@@ -163,16 +208,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
+    [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross, a quiet pause mark), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
     private static IComponent KitMarksExample()
     {
         // show
         var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
         return new El(Tag.Div,
-            new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail")).Class("elrow"),
+            new El(Tag.Div, new StateChip("catalog.kp.state.asked"), new StateChip("catalog.kp.state.pending"), new StateChip("catalog.kp.state.done", "ok"), new StateChip("catalog.kp.state.failed", "fail"), StateChip.OfText("Paused", "paused")).Class("elrow"),
             new El(Tag.Div, new CountdownTag(now.AddHours(5)) { Now = now }, new CountdownTag(now.AddMinutes(12)) { Now = now }, new CountdownTag(now.AddMinutes(-20)) { Now = now }).Class("elrow"),
             new El(Tag.P, new LateText("catalog.kp.late")),
-            new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8))).Class("stack");
+            new El(Tag.P, new TintDot(0), new Text(" "), new TintDot(3), new Text(" "), new TintDot(6), new Text(" "), new TintDot(8)),
+            new El(Tag.P, Badge.OfCategory("Home", 3), new Text(" "), Badge.OfCategory("Work", 6), new Text(" "), Badge.OfCategory("Errands", 1))).Class("stack");
         // end
     }
 
@@ -184,12 +230,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Check chips", "Choices from data as chips you tick, for example a person's own labels: a checkbox each under one name, posted as a repeated field with each item's value. A colour 0 to 9 puts a dot before the words. Works without script; the chips wrap, and a finger has 44 px.", typeof(CheckChips), typeof(CheckChip))]
+    private static IComponent KitCheckChipsExample()
+    {
+        // show
+        return new CheckChips("labels", "catalog.kp.labels",
+            [new("home", "Home", 3), new("work", "Work", 6), new("errands", "Errands", 1), new("someday", "Someday")], ["work"]);
+        // end
+    }
+
     [Example("Icons and marks", "Icons of the machine and the day", "The icons the apps asked for: bot, coin, calendar, book, cpu, memory, disk and trash, drawn on the 24 grid in both packs.", typeof(Icon))]
     private static IComponent KitIconsExample()
     {
         // show
         return new El(Tag.Div,
-            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d")).Class("elrow");
+            new Lead(Ic.Bot), new Lead(Ic.Coin), new Lead(Ic.Calendar), new Lead(Ic.Book), new Lead(Ic.Cpu), new Lead(Ic.Memory), new Lead(Ic.Disk), new Lead(Ic.Trash, "d"), new Lead(Ic.Bookmark, "cat-3 cat-soft")).Class("elrow");
         // end
     }
 }
