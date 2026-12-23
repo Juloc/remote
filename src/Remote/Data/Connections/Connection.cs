@@ -29,6 +29,9 @@ public sealed record Connection(
     bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null,
     string Folder = "", string Icon = "", int? Position = null, string Colour = "", string Label = "")
 {
+    /// <summary>The letters of its mark in the person's list (docs/DECISIONS.md 53): made with the others, so no two are the same; never kept, empty where the list is not known (<see cref="Label"/> is what the person chose).</summary>
+    public string Mark { get; init; } = "";
+
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;
 

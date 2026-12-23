@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Added: the menu "Clipboard" with a search, where each entry was copied, a pin, the direction, and a way to give a text to another open computer.
 - Added: go on with a session on your phone or PC, notes of a connection, draw the picture again.
 - Changed: a terminal no longer shows the key of a computer it knows; only a new or changed one is told.
+- Changed: no two of your computers have the same letters in their mark any more; words like "on" or "auf" give no letter.
 - Fixed: a second tab in a terminal broke the page; a second session now opens in a window of JulOS too; a narrow window there keeps its bar.
 - Changed: while JulOS does not answer for a moment, the start page keeps showing your computers.
 - Fixed: a computer that is switched off or loses its network is told after about half a minute; before, its last picture stayed as if all were well.

@@ -52,6 +52,25 @@ public class ConnectionBookTests
     }
 
     [Fact]
+    public async Task No_two_machines_of_the_list_have_the_same_mark_and_the_session_page_shows_the_one_of_the_list()
+    {
+        var first = await Save(Rdp("dev"));
+        var second = await Save(Rdp("dev-ssh"));
+        // a page that reads one connection first (the app has just started) finds the marks of the list
+        Assert.Equal("DS", (await new ConnectionBook(_doors).ReadAsync(A, second.Id, default)).Value.Connection.Mark);
+        var list = (await _book.ListAsync(A, default)).Value.Connections.ToDictionary(r => r.Connection.Id, r => r.Connection.Mark);
+        Assert.Equal(("DEV", "DS"), (list[first.Id], list[second.Id]));
+        // it is not what the person chose, so it is never kept nor shown in the form
+        Assert.Equal("", (await _book.ReadAsync(A, second.Id, default)).Value.Connection.Label);
+        Assert.DoesNotContain("DS", _doors.Vault[$"conn.{second.Id:D}"].Value.ToJsonString());
+        // a new name gives new letters at once
+        var read = (await _book.ReadAsync(A, first.Id, default)).Value;
+        Assert.True((await _book.SaveAsync(A, Rdp("Home Box") with { Id = first.Id, Version = read.Version, Password = null }, default)).Ok);
+        Assert.Equal("HB", (await _book.ReadAsync(A, first.Id, default)).Value.Connection.Mark);
+        Assert.Equal("DEV", (await _book.ReadAsync(A, second.Id, default)).Value.Connection.Mark);
+    }
+
+    [Fact]
     public async Task While_JulOS_does_not_answer_the_last_list_stays_and_only_for_its_person()
     {
         var gone = await Save(Rdp("Old"));

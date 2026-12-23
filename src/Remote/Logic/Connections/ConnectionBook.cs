@@ -21,6 +21,7 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
 
     /// <summary>The list: every connection with the machine it belongs to, and the machines of JulOS that have none. A list of machines that is not there does not stop the list (<see cref="ConnectionList.HostsKnown"/>).</summary>
     private readonly LastKnownLists _last = new();
+    private readonly ListMarks _marks = new();
 
     public async ValueTask<Result<ConnectionList>> ListAsync(JulOsAccess access, CancellationToken ct)
     {
@@ -31,7 +32,7 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
 
         var byHost = hosts.Ok ? hosts.Value!.ToDictionary(h => h.Id) : [];
         var known = read.Value!.Items.Select(e => (Entry: e, ConnectionJson.Read(ConnectionJson.IdOf(e.Key)!.Value, e.Value)?.Connection)).ToList();
-        List<ConnectionRow> rows = [.. ConnectionOrder.Sort([.. known.Where(k => k.Connection is not null).Select(k => Row(k.Connection!, k.Entry.Version, k.Entry.Updated, byHost))])];
+        List<ConnectionRow> rows = [.. ConnectionOrder.Sort([.. _marks.Of(access, [.. known.Where(k => k.Connection is not null).Select(k => Row(k.Connection!, k.Entry.Version, k.Entry.Updated, byHost))])])];
         var withConnection = rows.Select(r => r.Connection.HostId).OfType<Guid>().ToHashSet();
         var machines = hosts.Ok ? hosts.Value!.Where(h => !withConnection.Contains(h.Id)).ToList() : [];
         // on its own Remote has no list of machines, and nothing is missing
@@ -57,7 +58,9 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
             var hosts = await doors.ListHostsAsync(access, ct);
             if (hosts.Ok) host = hosts.Value!.FirstOrDefault(h => h.Id == hostId);
         }
-        return new ConnectionRow(stored.Connection, version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null, Quick: version == QuickVersion);
+        // the letters of its mark come from the list; it is read once when they are not known yet (after a start of the app, a new name)
+        if (version != QuickVersion && !_marks.Knows(access, stored.Connection)) await ListAsync(access, ct);
+        return new ConnectionRow(_marks.Put(access, stored.Connection), version, updated, host?.Name, host?.Agent?.Online, host?.Hostname is { Length: > 0 } name && ConnectionRules.Address().IsMatch(name) ? name : null, Quick: version == QuickVersion);
     }
 
     /// <summary>The machine (host id) of one of the person's own connections, read from the connection only: no list of machines is asked (the agent door polls every 2 s).</summary>

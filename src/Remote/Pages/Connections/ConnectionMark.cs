@@ -11,10 +11,10 @@ internal static class ConnectionMark
 
     public static int ColourOf(Connection c) => ServerMark.ColourOf(c.Id.ToString("D"), Chosen(c));
 
-    public static string LabelOf(Connection c) => ServerMark.LabelOf(c.Name, c.Label);
+    public static string LabelOf(Connection c) => c.Mark.Length > 0 ? c.Mark : ServerMark.LabelOf(c.Name, c.Label);
 
-    public static void Write(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), c.Label, small: true);
+    public static void Write(ref Html h, Connection c) => ServerMark.Write(ref h, c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon), Chosen(c), LabelOf(c), small: true);
 
     /// <summary>The full-size mark as a part (the start page: the tiles give the size).</summary>
-    public static ServerMark Large(Connection c) => new(c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon)) { Colour = Chosen(c), Label = c.Label };
+    public static ServerMark Large(Connection c) => new(c.Id.ToString("D"), c.Name, SignOf(c.Kind, c.Icon)) { Colour = Chosen(c), Label = LabelOf(c) };
 }
