@@ -3,6 +3,7 @@
  * picture written to the clipboard of this device. Moved from JulOS 0.37 (clip.js, app.js copyImageToLocal). No state; not run in node.
  * ===================================================================== */
 import { t } from './i18n.js';
+import { pictureSig } from './clip-order.js';
 
 /** A picture above this many pixels is not decoded (40 megapixels: about 160 MB of canvas). */
 export const MAX_PIXELS = 40 * 1000 * 1000;
@@ -72,4 +73,35 @@ async function draw(blob, pixels, side = 0) {
   const png = await new Promise((r) => canvas.toBlob(r, 'image/png'));
   if (!png) throw new Error(t('rs.js.clip_image_unreadable'));
   return png;
+}
+
+const known = new WeakMap();
+/** The signature of a picture (clip-order.js): 16 x 16 samples on white. null when it cannot be read or is too large to look at. */
+export async function signatureOf(blob) {
+  if (known.has(blob)) return known.get(blob);
+  let sig = null;
+  try {
+    const size = blob.type === 'image/bmp' ? bmpSize(new Uint8Array(await blob.slice(0, 26).arrayBuffer())) : null;
+    if (size && size.width * size.height > MAX_PIXELS) return null;
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 16;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 16, 16); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, 16, 16);
+    const px = g.getImageData(0, 0, 16, 16).data;
+    sig = pictureSig(bmp.width, bmp.height, px.filter((_, i) => i % 4 !== 3));
+    if (bmp.close) bmp.close();
+  } catch { return null; }
+  known.set(blob, sig);
+  return sig;
+}
+
+/** What this device's clipboard holds now, only when the browser lets the page read it without asking: { sig }, or null when it is not known. */
+export async function deviceNow(textSig, nav = navigator) {
+  try {
+    if ((await nav.permissions.query({ name: 'clipboard-read' })).state !== 'granted') return null;
+    const items = await nav.clipboard.read();
+    for (const item of items) if (item.types.includes('text/plain')) { const text = await (await item.getType('text/plain')).text(); if (text) return { sig: textSig(text) }; }
+    for (const item of items) { const type = item.types.find((x) => x.startsWith('image/')); if (type) return { sig: await signatureOf(await item.getType(type)) }; }
+    return items.length ? null : { sig: null };
+  } catch { return null; }
 }

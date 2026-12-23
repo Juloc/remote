@@ -192,3 +192,20 @@ test('a waiting offer is dropped by a timer after the limit, and dispose lets go
   inc.dispose();
   assert.equal(inc.pending, null);
 });
+
+test('what waited is never written over something newer that was copied elsewhere meanwhile', async () => {
+  let moved = 'new';
+  const { inc, log } = make({ moved: async () => moved, focused: () => false });
+  inc.waitText('from the machine');
+  assert.equal(await inc.retry(), false); assert.deepEqual(log.written, []); assert.equal(inc.pending, null);
+  moved = 'unknown';                                         // the page may not look, and the person was elsewhere: rather nothing
+  inc.waitText('from the machine'); assert.equal(await inc.retry(), false); assert.deepEqual(log.written, []);
+  moved = 'same';
+  inc.waitText('from the machine'); inc.away(); assert.equal(await inc.retry(), true); assert.deepEqual(log.written, ['from the machine']);
+});
+
+test('our own picture on its way back is neither offered nor written', async () => {
+  const { inc, log } = make({ fresh: async () => false });
+  assert.equal(await inc.onImage(1, new Uint8Array(3)), false);
+  assert.equal(inc.image, null); assert.deepEqual(log.written, []);
+});

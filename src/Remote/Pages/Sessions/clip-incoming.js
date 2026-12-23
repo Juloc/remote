@@ -45,6 +45,7 @@ export function pendingStep(pending, event, now) {
  * @param {{getClient: () => any, say: (text:string, ms?:number)=>void, progress: (text:string|null, cancel?:{label:string, run:()=>void})=>void, refresh: () => void,
  *   t?: Function, now?: () => number, convert?: (bytes: Uint8Array, format: number) => Promise<Blob>, startDownload?: (token: string, name: string) => void, saveBlob?: (blob: Blob, name: string) => void,
  *   writeImage?: (blob: Blob) => Promise<void>, writeText?: (text: string) => Promise<{ok: boolean}>, objectUrl?: (blob: Blob) => string, revoke?: (url: string) => void, focused?: () => boolean, keep?: (item: {kind:'image', blob:Blob} | {kind:'files', list:object[], batch:number}) => void}} o
+ * fresh: a picture arrived: false when it is our own on its way back (clip-order.js). moved: may what waited still be written? 'same' yes, 'new' the device holds something newer, 'unknown' the page may not look.
  * keep: what arrived goes to the clipboard history (clip-wire.js); an empty list of files: the offer of before is gone.
  */
 export function createIncoming(o) {
@@ -70,12 +71,13 @@ export function createIncoming(o) {
     let png;
     try { png = await o.convert(bytes, format); } catch (e) { o.say(t('rs.js.clip_image_unreadable')); return false; }
     if (seq !== newest) return false;
+    if (o.fresh && (!(await o.fresh(png)) || seq !== newest)) return false;
     drop('newer'); clearImage();
     o.keep?.({ kind: 'image', blob: png });
     item.files = null; item.image = png; item.imageUrl = o.objectUrl ? o.objectUrl(png) : '';
     changed();
     // the device takes it at once when the browser allows (focus); else it waits for the next gesture and the sheet offers it
-    if (o.focused && !o.focused()) { setPending({ kind: 'image', data: png, at: now() }); o.say(t('rs.js.clip_image_waiting'), 5000); return true; }
+    if (o.focused && !o.focused()) { setPending({ kind: 'image', data: png, at: now(), left: true }); o.say(t('rs.js.clip_image_waiting'), 5000); return true; }
     try { await o.writeImage(png); o.say(t('rs.js.clip_image_copied'), 2200); }
     catch { if (seq === newest) { setPending({ kind: 'image', data: png, at: now() }); o.say(t('rs.js.clip_image_waiting'), 5000); } }
     return true;
@@ -93,7 +95,7 @@ export function createIncoming(o) {
   }
 
   /** The text copied on the machine could not be written to this device: it waits for a gesture (the sheet shows it meanwhile). */
-  function waitText(data) { drop('newer'); setPending({ kind: 'text', data, at: now() }); }
+  function waitText(data) { drop('newer'); setPending({ kind: 'text', data, at: now(), left: !!o.focused && !o.focused() }); }
   function textArrived() { newest++; drop('newer'); }
 
   /** A gesture of the person in the session (focus, press, key): writes what waits, once. Returns true when something was written. */
@@ -104,6 +106,10 @@ export function createIncoming(o) {
     if (!waiting || busy) return false;
     busy = true;
     try {
+      // something newer may have been copied elsewhere meanwhile: it is never written over
+      const moved = o.moved ? await o.moved() : 'same';
+      if (pending !== waiting) return false;
+      if (moved === 'new' || (moved === 'unknown' && waiting.left)) { setPending(null); return false; }
       let ok = false;
       if (waiting.kind === 'text') ok = !!o.writeText && (await o.writeText(waiting.data)).ok;
       else { try { await o.writeImage(waiting.data); ok = true; } catch { ok = false; } }
@@ -112,8 +118,8 @@ export function createIncoming(o) {
     } finally { busy = false; }
   }
 
-  /** The person left the page or copied elsewhere: what waited is not theirs to write any more. */
-  const away = () => drop('away');
+  /** The person left the page and may copy elsewhere: what waits is written only when the device still holds what it held (retry). Without a way to look it is dropped. */
+  const away = () => { if (o.moved) { if (pending) pending.left = true; } else drop('away'); };
   const copied = () => drop('copy');
 
   /** Download a row of the list (path of the row; empty = everything as a ZIP). label names it in the progress line. */

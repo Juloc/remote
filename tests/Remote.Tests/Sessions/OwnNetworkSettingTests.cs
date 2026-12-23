@@ -25,11 +25,12 @@ public sealed class OwnNetworkSettingTests
     [Theory]
     [InlineData("[\"192.0.2.0/24\"]")]
     [InlineData("[\"192.0.2.0/24\",\"198.51.100.7\",\"2001:db8::/32\"]")]
+    [InlineData("[\"studio-pc\"]")]                  // a machine by its name: its address may change (OwnTargets)
     [InlineData("[]")]
     public void The_rule_accepts_networks_and_addresses(string given) => Assert.NotNull(Stored(given));
 
     [Theory]
-    [InlineData("[\"not-a-network\"]")]
+    [InlineData("[\"not_a/network\"]")]
     [InlineData("[\"192.0.2.0/24\",\"300.1.1.1\"]")]
     [InlineData("[\"127.0.0.0/8\"]")]                  // the loopback can never be allowed
     [InlineData("[\"0.0.0.0/0\"]")]                    // too wide
@@ -76,13 +77,13 @@ public sealed class OwnNetworkSettingTests
     {
         await using var kit = await AppKit.StartAsync();
         var admin = await kit.AddPersonAsync("Test Admin", Roles.Admin);
-        var refused = await Save(kit, admin.Token, "192.0.2.0/24\nnot-a-network\n300.1.1.1\n127.0.0.0/8");
+        var refused = await Save(kit, admin.Token, "198.51.100.0/24\nnot_a/network\n300.1.1.1\n127.0.0.0/8");
         var html = await refused.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
-        Assert.Contains("not-a-network", html);
+        Assert.Contains("not_a/network", html);
         Assert.Contains("300.1.1.1", html);
         Assert.Contains("127.0.0.0/8", html);
-        Assert.DoesNotContain("192.0.2.0/24,", html);     // the good line is not named as wrong
+        Assert.DoesNotContain("198.51.100.0/24,", html);     // the good line is not named as wrong
         Assert.False((await kit.App.Services.GetRequiredService<SettingsStore>().GetInstanceAsync()).ContainsKey(SessionSettingRules.OwnNetworks));
     }
 

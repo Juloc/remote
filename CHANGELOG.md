@@ -3,6 +3,9 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: copy and paste between this device and the computer: the newest copy wins on both sides, what you copied elsewhere is never written over by an older copy of the computer, and text arrives although you change the window right after Ctrl+C.
+- Added: folders can be pasted with Ctrl+V, not only dropped.
+- Added: a small helper for Linux desktops (`tools/linux-desktop`), so pictures can be copied and pasted in both directions there.
 - Changed: while you move or pull the window only the picture is scaled; the computer gets a new resolution when the window has stood still for a moment, and none at all when its size is the same, also on another monitor.
 - Changed: a phone starts as a touchpad: your finger moves the pointer, the zoomed picture follows it. Direct tapping is one choice away (touch mode).
 - Fixed: computers of your JulOS list are always allowed, also when they lie in the server's own network and get another address after a restart (before, every connection to such a computer was then refused). For a connection you typed yourself an administrator gets the button "Allow this computer"; the setting takes names now. The server itself and its database stay closed.

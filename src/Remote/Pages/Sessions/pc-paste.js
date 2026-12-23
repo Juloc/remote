@@ -1,6 +1,6 @@
 /* =====================================================================
  * Ctrl+V in a picture session, as in JulOS 0.37 (paste-rules.js, clip-sync.js) and as a Windows client does it: decisions without a page (tests/frontend/session/pc-paste.test.mjs).
- *   What is in the clipboard of this device (classifyPaste), does the machine hold the newer copy itself (MachineCopy), and has the machine taken the new list, so that the key may be pressed (PasteGate).
+ *   What is in the clipboard of this device (classifyPaste), and has the machine taken the new list, so that the key may be pressed (PasteGate). Which side holds the newest copy: clip-order.js.
  * ===================================================================== */
 import { NOTE } from './clipdiag.js';
 
@@ -20,35 +20,6 @@ export function classifyPaste({ types = [], files = [], plain = '' }) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const last = (l) => l.slice(Math.max(l.lastIndexOf('/'), l.lastIndexOf('\\')) + 1);
   return lines.length && lines.every((l) => names.has(last(l))) ? 'files' : 'text';
-}
-
-const same = (a, b) => String(a).replace(/\r\n/g, '\n') === String(b).replace(/\r\n/g, '\n');
-
-/**
- * What was copied on the machine last and still lies there. Its files, pictures and formatting would be lost if the plain text of this device were written over them. Once the person was elsewhere (left) or
- * copied something on this device, the device may hold something newer, so the device wins.
- */
-export class MachineCopy {
-  constructor() { this.copy = null; }
-  text(text, { focused = true } = {}) { this.copy = { kind: 'text', text, written: false, left: !focused }; }
-  image({ focused = true } = {}) { this.copy = { kind: 'image', written: false, left: !focused }; }
-  files(count, { focused = true } = {}) { this.copy = count ? { kind: 'files', left: !focused } : null; }
-  /** The text or the picture now lies in the clipboard of this device too. */
-  written(kind) { if (this.copy && this.copy.kind === kind) this.copy.written = true; }
-  /** The page lost the focus, or the person copied on this device. */
-  away() { if (this.copy) this.copy.left = true; }
-  /** Something of this device went to the machine, or the session is another one. */
-  replaced() { this.copy = null; }
-  /** Is pressing the key enough? device: { kind (classifyPaste), plain }. */
-  holds(device) {
-    const c = this.copy;
-    if (!c) return false;
-    if (c.kind === 'image') return !c.left && (c.written || device.kind !== 'files');      // the picture on the device is the one of the machine
-    if (c.kind === 'files') return !c.left && device.kind !== 'files';
-    if (device.kind === 'files') return false;
-    if (device.kind === 'text' && same(device.plain, c.text)) return true;
-    return !c.written && !c.left;
-  }
 }
 
 /** The key only after the machine took the new list, else it pastes the text before. */

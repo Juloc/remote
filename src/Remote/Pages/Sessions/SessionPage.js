@@ -35,7 +35,8 @@ import { normalizeQuality, QUALITIES } from './perf.js';
 import { fmtNumber } from './i18n.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { createIncoming } from './clip-incoming.js';
-import { pngFromBytes, saveBlob, startDownload, writeImage } from './clip-device.js';
+import { deviceNow, pngFromBytes, saveBlob, signatureOf, startDownload, writeImage } from './clip-device.js';
+import { ClipOrder, EarlyWrite, copies, fileSig, itemSig, textSig } from './clip-order.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError, asksUser } from './login.js';
@@ -58,7 +59,7 @@ import { browserKind, queryState } from './clipperm.js';
 import { openExtra, isExtra } from './extra-session.js';
 import { popUrl, isOwn, popFeatures, watchWindow } from './popout.js';
 import { offerKept, minutesSince } from './kept-take.js';
-import { MachineCopy, PasteGate, classifyPaste } from './pc-paste.js';
+import { PasteGate, classifyPaste } from './pc-paste.js';
 import { PcKeys } from './pc-keys.js';
 import { followVisibleArea } from './phone-area.js';
 import { followFullScreen } from './full-picture.js';
@@ -87,7 +88,7 @@ function RemoteSession(rootEl) {
   const sid = newSid();
   const resume = new Resume();
   const keys = new PcKeys({ named: NAMED, send: (down, sym) => { if (client) client.sendKeyEvent(down, sym); } });          // the keyboard of a computer
-  const machineCopy = new MachineCopy(), pasteGate = new PasteGate();          // what the machine copied last; whether it took what this device sent
+  const order = new ClipOrder(), early = new EarlyWrite(), pasteGate = new PasteGate();          // which side holds the newest copy; a copy begun by its key; whether the machine took what this device sent
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
   let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
@@ -101,14 +102,16 @@ function RemoteSession(rootEl) {
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => shown.schedule() });
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
-  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file) });
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
+    goes: async (what) => order.sent(what.picture ? await signatureOf(what.picture) : itemSig(what.files)) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
     getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clipboard.sheet.refresh(),
     keep: (item) => (item.kind === 'image' ? clipboard.wire.machineImage(item.blob) : clipboard.wire.machineFiles(item.list, item.batch)),
     progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)),
-    convert: pngFromBytes, startDownload, saveBlob, writeImage: async (blob) => { await writeImage(blob); machineCopy.written('image'); },
-    writeText: async (text) => { const r = await copyToDevice(text); if (r.ok) machineCopy.written('text'); return r; },
+    convert: pngFromBytes, startDownload, saveBlob, writeImage: async (blob) => { await writeImage(blob); order.delivered(await signatureOf(blob)); },
+    fresh: async (blob) => order.machineCopied(await signatureOf(blob)) === 'new', moved: async () => { const d = await deviceNow(textSig); return d ? order.look(d.sig) : 'unknown'; },
+    writeText: async (text) => { const r = await copyToDevice(text); if (r.ok) order.delivered(textSig(text)); return r; },
     objectUrl: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url), focused: () => document.hasFocus(),
   });
   let cursor = { ibeam: false }, stopWatch = null;
@@ -180,7 +183,7 @@ function RemoteSession(rootEl) {
       keyboard: () => toggleKeyboard(),
       // the one paste: the device's clipboard, else the newest of the history; never both
       pastetext: () => clipboard.wire.paste({
-        read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => pasteText(text), problem: (key) => { if (key) note(t(key), 4000); },
+        read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => pasteOwn(textSig(text), () => pasteText(text)), problem: (key) => { if (key) note(t(key), 4000); },
         refused: (key) => { panel.open('clip'); if (key) note(t(key), 6500); },
       }),
       clip: () => panel.toggle('clip'),
@@ -309,7 +312,7 @@ function RemoteSession(rootEl) {
   function toMachine(text) {
     const r = client ? client.sendClipboardText(text) : 'offline';
     clipDiag.sentText(text.length, r);
-    if (r === 'sent') machineCopy.replaced(); else note(t('rs.js.clip_' + r));
+    if (r === 'sent') order.sent(textSig(text)); else note(t('rs.js.clip_' + r));
     return r;
   }
   /** The paste key, once the machine has taken the new list (else it pastes what it had before). byKey: the person holds the keys (pc-keys.js), else a whole Ctrl+V. */
@@ -317,6 +320,8 @@ function RemoteSession(rootEl) {
     if ((await pasteGate.wait(since)) === 'refused') return note(t('rs.js.clip_refused'), 4000);
     if (byKey) keys.pressPaste(); else chord('ctrl+v');
   }
+  /** This device's clipboard is pasted into the machine: it goes there first when it is the newest of both, else only the key is pressed. */
+  function pasteOwn(sig, send, press = () => pasteWhenTaken()) { if (order.paste(sig) === 'send') send(); else press(); }
   function pasteText(text, byKey) { if (toMachine(text) === 'sent') pasteWhenTaken(byKey); }
   /** The volume of the sound output (percent of the list, kept on this device): the gain of the audio output. */
   function setVolume(pct) {
@@ -465,18 +470,23 @@ function RemoteSession(rootEl) {
   frame.stage.addEventListener('keydown', (e) => { if (inPicture(e) && client && client.connected && keys.down(e) === 'stop') e.preventDefault(); });
   frame.stage.addEventListener('keyup', (e) => { if (inPicture(e) && client && keys.up(e)) e.preventDefault(); });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
-  const gesture = () => { incoming.retry(); };
+  const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };
   addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
-  addEventListener('blur', () => { incoming.away(); machineCopy.away(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { incoming.away(); machineCopy.away(); } });
-  for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { incoming.copied(); machineCopy.away(); }, true);
-  frame.stage.addEventListener('paste', (e) => {
+  addEventListener('blur', () => { incoming.away(); early.left(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { incoming.away(); early.left(); } });
+  for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { incoming.copied(); order.copiedHere(); }, true);
+  frame.stage.addEventListener('paste', async (e) => {
     if (!inPicture(e) || !client) return;
     e.preventDefault();
     const dt = e.clipboardData, files = dt && dt.files ? [...dt.files] : [], plain = (dt && dt.getData('text/plain')) || '';
-    const kind = classifyPaste({ types: dt ? [...dt.types] : [], files, plain });
-    if (machineCopy.holds({ kind, plain })) { keys.pressPaste(); return; }          // the machine has it already, with its formatting: nothing is written over it
-    if (kind === 'files') { sender.sendFiles(files, { pasteAfter: true }); return; }
-    clipboard.wire.paste({ read: async () => ({ text: kind === 'text' ? plain : '' }), send: (text) => pasteText(text, true), problem: () => note(t('clipdiag.noText'), 2600) });
+    const kind = classifyPaste({ types: dt ? [...dt.types] : [], files, plain }), press = () => keys.pressPaste();
+    if (kind === 'files') {
+      const { items, skipped } = await filesFromTransfer(dt);          // a folder comes with all that is in it
+      if (skipped.length) note(t('rs.js.send.unreadable', { list: skipped.slice(0, 2).join(', ') }));
+      const one = items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) ? items[0].file : null;
+      if (items.length) pasteOwn(one ? await signatureOf(one) : itemSig(items), () => sender.send(items, { pasteAfter: true }), press);
+    } else if (kind === 'text') pasteOwn(textSig(plain), () => { clipboard.wire.deviceText(plain); pasteText(plain, true); }, press);
+    else if (order.machine) press();
+    else clipboard.wire.paste({ read: async () => ({ text: '' }), send: () => {}, problem: () => note(t('clipdiag.noText'), 2600) });
   });
   frame.stage.addEventListener('focusout', (e) => { if (e.relatedTarget === pcField || e.relatedTarget === frame.stage) return; if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -615,14 +625,21 @@ function RemoteSession(rootEl) {
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onpicture = () => { if (client === c) resume.confirm(); };          // the machine is really there: from now on a broken line takes this session back (resume.js)
     c.onresumefailed = () => { if (client !== c) return; clipboard.wire.sessionEnded(); resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipboard.wire.machineText(text); incoming.textArrived(); machineCopy.text(text, { focused: document.hasFocus() }); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (r.ok) machineCopy.written('text'); else incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
+    c.onclipboard = async (text) => {
+      clipboard.wire.machineText(text);
+      const sig = textSig(text);
+      if (client !== c || order.machineCopied(sig) === 'known') { early.drop(); return; }          // our own on its way back, or what lay there before
+      incoming.textArrived();
+      if (await early.finish(text)) { order.delivered(sig); clipDiag.vmText(text.length, { ok: true, how: 'api' }); return; }
+      try { const r = await copyToDevice(text); clipDiag.vmText(text.length, r); if (r.ok) order.delivered(sig); else incoming.waitText(text); } catch { incoming.waitText(text); }
+    };
     c.onclipnote = (n) => { if (client === c) { clipDiag.serverNote(n); pasteGate.note(n); } };
-    c.onclipimage = (format, bytes) => { if (client === c) { machineCopy.image({ focused: document.hasFocus() }); incoming.onImage(format, bytes); } };
-    c.onclipfiles = (batch, files) => { if (client === c) { machineCopy.files(files.length, { focused: document.hasFocus() }); incoming.onFiles(batch, files); } };
+    c.onclipimage = (format, bytes) => { if (client === c) { early.drop(); incoming.onImage(format, bytes); } };
+    c.onclipfiles = (batch, files) => { if (client !== c) return; early.drop(); const own = !!incoming.files; if (order.machineCopied(fileSig(files)) === 'new' || own || !files.length) incoming.onFiles(batch, files); };
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); order.connected(how === 'resumed'); if (inBack) { c.setPaused(true); if (c.audio) c.audio.setActive(false); } startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: SETTLE_MS }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());

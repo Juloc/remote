@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyPaste, MachineCopy, PasteGate } from '../../../src/Remote/Pages/Sessions/pc-paste.js';
+import { classifyPaste, PasteGate } from '../../../src/Remote/Pages/Sessions/pc-paste.js';
 import { NOTE } from '../../../src/Remote/Pages/Sessions/clipdiag.js';
 
 const png = { name: 'image.png' };
@@ -11,26 +11,6 @@ test('cells with a picture of them are text, a screenshot and copied files are f
   assert.equal(classifyPaste({ types: ['text/plain', 'Files'], files: [{ name: 'a.pdf' }], plain: '/tmp/x/a.pdf\n' }), 'files');
   assert.equal(classifyPaste({ types: ['text/plain'], plain: 'x' }), 'text');
   assert.equal(classifyPaste({}), 'none');
-});
-
-test('what was copied on the machine is not written over, until the person was elsewhere', () => {
-  const m = new MachineCopy();
-  assert.equal(m.holds({ kind: 'text', plain: 'x' }), false);
-  m.files(2);
-  assert.equal(m.holds({ kind: 'text', plain: 'old text of the PC' }), true);
-  m.away();
-  assert.equal(m.holds({ kind: 'text', plain: 'new text of the PC' }), false);
-  m.text('hello\r\nyou'); m.written('text');
-  assert.equal(m.holds({ kind: 'text', plain: 'hello\nyou' }), true);
-  assert.equal(m.holds({ kind: 'text', plain: 'other' }), false);
-  m.text('not written here');
-  assert.equal(m.holds({ kind: 'text', plain: 'older' }), true);
-  m.image(); m.written('image');
-  assert.equal(m.holds({ kind: 'files' }), true);
-  m.replaced();
-  assert.equal(m.holds({ kind: 'files' }), false);
-  m.files(1); m.files(0);
-  assert.equal(m.holds({ kind: 'none' }), false);
 });
 
 test('the key waits for the machine, and never for ever', async () => {

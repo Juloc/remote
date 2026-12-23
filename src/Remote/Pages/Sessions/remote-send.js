@@ -10,6 +10,7 @@ import { afterImage, canReadImage, imageFromClipboardItems } from './photo-paste
 
 /** @param {{getClient: () => any, say: (text:string)=>void, autoPaste?: () => boolean, pasteKey?: () => Promise<void> | void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void, sent?: (file: File) => void}} o  sent: a picture of this device went to the machine */
 export function createSender(o) {
+  // goes: what is about to go to the machine's clipboard ({ files } or { picture }); lost: it did not arrive (clip-order.js)
   let abort = null;
   // the progress is shown in the message line of the top band (nothing lies over the picture): o.progress(text, cancel) while it lasts, o.progress(null) when it is over
   const show = (text) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } });
@@ -29,8 +30,9 @@ export function createSender(o) {
     const ctl = abort = new AbortController();
     const many = plan.list.length > 1, folder = plan.list.some((i) => i.path.includes('/') || i.kind === 3);
     const began = Date.now();
-    let before = 0;
+    let before = 0, there = false;
     try {
+      await o.goes?.({ files: plan.list });
       for (let i = 0; i < plan.list.length; i++) {
         const it = plan.list[i], size = it.file ? it.file.size : 0, tag = many ? ` (${i + 1}/${plan.list.length})` : '';
         show(`${it.path}${tag}`);
@@ -39,8 +41,9 @@ export function createSender(o) {
         if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
         before += size;
       }
+      there = true;
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
-    finally { hide(); }
+    finally { hide(); if (!there) o.lost?.(); }
     if (pasteAfter && o.pasteKey) { await o.pasteKey(began, true); return true; }
     o.say(folder ? t('rs.js.send.sent_folder') : many ? t('rs.js.send.sent_files') : t('rs.js.send.sent_file'));
     return true;
@@ -49,14 +52,17 @@ export function createSender(o) {
   async function sendImage(client, file, quiet, pasteAfter) {
     if (file.size > LIMITS.imageBytes) { o.say(t('rs.js.send.image_too_big', { mb: LIMITS.imageBytes / 1048576 })); return false; }
     const ctl = abort = new AbortController(), began = Date.now();
+    let there = false;
     try {
       show(t('rs.js.send.image_converting'));
+      await o.goes?.({ picture: file });
       const { blob } = await bmpFromImage(file);
       const r = await client.sendTransfer(1, blob, '', 0, 1, (d, tot) => show(t('rs.js.send.image_sending', { p: Math.round(100 * d / tot) })), ctl.signal);
       if (ctl.signal.aborted) return false;
       if (r.code !== 0) { o.say(r.text || t('rs.js.send.failed')); return false; }
+      there = true;
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
-    finally { hide(); }
+    finally { hide(); if (!there) o.lost?.(); }
     if (!quiet) o.sent?.(file);
     // the picture is in the machine's clipboard: pasted there at once (the switch, as in 0.37), or left for the person
     if (o.pasteKey && (pasteAfter || afterImage(o.autoPaste ? o.autoPaste() : true) === 'paste')) { await o.pasteKey(began, pasteAfter); o.say(t('rs.js.send.image_pasted')); }

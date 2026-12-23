@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Remote clipboard helper
+Comment=Pictures in the clipboard, both ways, over RDP
+Exec=python3 /opt/remote/remote-clip.py
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
