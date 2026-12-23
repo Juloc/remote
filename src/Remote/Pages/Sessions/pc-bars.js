@@ -6,8 +6,8 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { icon } from './sicons.js';
-import { appChoices, windowsSignature } from './remote-apps.js';
-import { programButton } from './program-button.js';
+import { appChoices } from './remote-apps.js';
+import { createProgramBar } from './bar-programs.js';
 import { bandMenus, connectionMenuKeys, keysMenuKeys, zoomState } from './session-parts.js';
 import { actionItems, actionMenuItems } from './action-list.js';
 import { viewItems, soundItems, comboMenuItems, windowsItems } from './pc-menus.js';
@@ -45,7 +45,7 @@ const menuItem = (it, close) => {
  * @param {object} frame  buildSessionFrame()
  * @param {object} a      { t, kind ('rdp'|'vnc'|'ssh'), machine, info, name, vault, reconnect, fullscreen, back, end, openUrl? (terminal), rows (KeyRows: the hold keys, the combinations, the editor),
  *                          view: { zoom: {percent(), fixed(), step, set, fit}, rows(): setting rows, perf: {on, toggle}, font: {smaller, larger, reset, search} }, sound: { rows() }, windows: { state(), refresh(), setMode, loadApps, launch, activate },
- *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: {click(g, anchor), launch(app), loadApps, list(g)} }
+ *                          panel (side-panel.js: the buttons of the clipboard, the files (terminal) and the vault bind to it), taskbar: of agent-bar.js (click, activate, close, minimise, closeAll, minimiseAll, launch, loadApps, togglePin, movePin; drawn by bar-programs.js) }
  */
 export function buildComputerBars(frame, a) {
   const t = a.t, pop = createPopups(frame.bandSignal);
@@ -253,53 +253,38 @@ export function buildComputerBars(frame, a) {
   // the taskbar
   const bar = el('div', 'taskbar'); frame.bot.append(bar);
   frame.bot.hidden = true;          // empty until a machine's agent tells its windows: a connection without one has no row here
-  let sig = '';
-  const tbtn = (g) => {
-    const w = el('span', 'tb-wrap'), b = programButton(g, 'tbtn', 80);
-    if (g.windows.length) b.append(el('i', 'run'));
-    const tip = el('div', 'tip menu'); tip.append(el('b', '', String(g.name).slice(0, 80)));
-    if (g.windows.length) for (const x of g.windows.slice(0, 8)) tip.append(el('span', '', String(x.title || g.name).slice(0, 80)));
-    b.addEventListener('pointerdown', (e) => e.preventDefault());
-    b.addEventListener('click', () => { pop.close(); a.taskbar.click(g, w); });
-    w.append(b, tip); return w;
-  };
-  /** Draws the groups ([{ key, name, icon, windows, active }]) or nothing (no agent: no bar). */
+  const addW = el('span', 'tb-wrap'), add = el('button', 'tbtn'); add.type = 'button'; add.title = t('rs.js.wb_add'); add.setAttribute('aria-label', t('rs.js.wb_add')); add.append(icon('plus'));
+  add.addEventListener('pointerdown', (e) => e.preventDefault());
+  add.addEventListener('click', async () => {
+    const apps = await a.taskbar.loadApps();
+    const list = appChoices(apps);
+    showList(addW, add, list.length ? list.map((p) => ({ label: p.label, run: () => a.taskbar.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
+  });
+  addW.append(add);
+  const programs = createProgramBar({ t, host: bar, tail: [sep(), addW], pop, menuItem, taskbar: a.taskbar });
+  /** Draws the groups (remote-apps.js groupWindows) or nothing (no agent: no bar). */
   let deskFed = false;       // the desk's taskbar shows the programs (desk-link.js): no taskbar of our own under the picture
   function renderWindows(groups, st) {
     const available = !!(st && st.available);
     paintWindows(st);
     frame.bot.hidden = !available || deskFed;
-    const s = available ? windowsSignature(groups) : '';
-    if (s === sig) return;
-    sig = s; pop.close();
-    bar.replaceChildren();
-    if (!available) return;
-    for (const g of groups) bar.append(tbtn(g));
-    bar.append(sep());
-    const addW = el('span', 'tb-wrap'), add = el('button', 'tbtn'); add.type = 'button'; add.title = t('rs.js.wb_add'); add.setAttribute('aria-label', t('rs.js.wb_add')); add.append(icon('plus'));
-    add.addEventListener('pointerdown', (e) => e.preventDefault());
-    add.addEventListener('click', async () => {
-      const apps = await a.taskbar.loadApps();
-      const list = appChoices(apps);
-      showList(addW, add, list.length ? list.map((p) => ({ label: p.label, run: () => a.taskbar.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
-    });
-    addW.append(add); bar.append(addW);
+    programs.render(available ? groups : []);
   }
-  /** A list over a taskbar icon (the windows of a program, the programs of the machine). */
-  function showList(anchorWrap, anchorBtn, items, head) {
+  /** The list of the machine's programs over the "+". */
+  function showList(anchorWrap, anchorBtn, items) {
+    programs.close();
     anchorWrap.querySelector('.tbpop')?.remove();
     const m = el('div', 'menu tbpop'); m.setAttribute('role', 'menu');
-    if (head) m.append(el('div', 'menu-label', head));
     for (const it of items) m.append(menuItem(it, pop.close));
     anchorWrap.append(m); pop.show(m, anchorBtn);
   }
   return {
-    pop, renderWindows, showList,
+    pop, renderWindows,
     /** Nothing to refresh by the second: the menus read their values when they open. */
     refresh() {},
     tools,
     /** The desk shows the machine's programs in its taskbar: our own taskbar goes (and comes back when the desk no longer does). */
-    setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; else sig = '\u0000'; },
+    setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; },
     /**
      * The bar stands in the desk's title bar (on) or here (off). While it is there, the row here keeps only its menus: a press of the desk's tool <id> at <x> px (from the frame's left) opens that menu at the top of the frame, under the tool.
      */
