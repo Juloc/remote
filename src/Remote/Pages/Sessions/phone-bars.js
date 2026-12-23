@@ -123,7 +123,7 @@ export function buildPhoneBars(frame, a) {
   const fillSessions = () => {
     const sg = el('div', 'sg'); sg.style.margin = '0';
     for (const x of a.sessions ? a.sessions.list() : [{ name: a.name, self: true }]) {
-      const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon('monitor'), el('span', 'rn', String(x.name).slice(0, 60)));
+      const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon((x.href || '').includes('/terminal') || (x.self && a.kind === 'ssh') ? 'terminal' : 'monitor'), el('span', 'rn', String(x.name).slice(0, 60)));
       if (x.self) { b.setAttribute('aria-current', 'true'); b.append(icon('check')); }
       b.addEventListener('click', () => { sesSheet.close(); if (!x.self && a.sessions) a.sessions.open(x); });
       sg.append(b);
