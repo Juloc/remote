@@ -531,6 +531,7 @@ export class TerminalView {
   async copy() { return this._copyText(this.getSelection()); }
   async _copyText(text) {
     if (!text) return false;
+    this.opts.onCopied?.(text);
     try { await navigator.clipboard.writeText(text); }
     catch {
       // Ohne Zwischenablage-Zugriff (kein HTTPS, Berechtigung): der alte Weg ueber ein verstecktes Textfeld
@@ -568,6 +569,7 @@ export class TerminalView {
       const text = cd.getData('text/plain');
       if (chooseClipboard({ files, text }) !== 'files') {
         // Mehrere Zeilen: erst fragen (jede Zeile liefe sofort als Befehl). Eine Zeile geht wie bisher durch xterm (Klammer-Modus bleibt).
+        if (text && !files.length) this.opts.onPasted?.(text);
         if (text && !files.length && pasteNeedsConfirm(text)) { e.preventDefault(); e.stopPropagation(); this._confirmPaste(text); }
         return;
       }
@@ -594,10 +596,13 @@ export class TerminalView {
     input.addEventListener('cancel', () => input.remove());
     input.click();
   }
+  /** The one paste: the device's clipboard; where it cannot be read or is empty the page may give its own (opts.onNoClipboard resolves true then). */
   async pasteFromClipboard() {
-    try { const text = await navigator.clipboard.readText(); if (pasteNeedsConfirm(text)) this._confirmPaste(text); else this.paste(text); }
-    catch { this._banner(t('term.pasteDenied'), 6000); }
-    this.focus();
+    let text = '', denied = false;
+    try { text = await navigator.clipboard.readText(); } catch { denied = true; }
+    if (text) { this.opts.onPasted?.(text); if (pasteNeedsConfirm(text)) this._confirmPaste(text); else this.paste(text); }
+    else if (!(await this.opts.onNoClipboard?.()) && denied) this._banner(t('term.pasteDenied'), 6000);
+    if (!this._panelHeld()) this.focus();
   }
 
   /** Tasten wie im Windows Terminal (term-keys.js entscheidet, hier steht, was sie tun). Was Tabs und Bereiche betrifft, geht an das Fenster (opts.onCommand). */

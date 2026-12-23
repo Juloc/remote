@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: the clipboard, the files of a terminal and the vault open in one place: a panel beside the picture on a computer (it stays open while you work), a sheet from below on a phone with five buttons under the keys (paste, clips, files, vault, keyboard).
-- Added (not on screen yet): the engine of a clipboard history that lives until Remote is closed, one for all open computers, without vault passwords; pinned texts and commands kept on the server, encrypted, the same on all your devices.
+- Added: the clipboard keeps the last texts, pictures and files you copied, from all computers, with a preview; one press pastes them. It lives until Remote is closed, and passwords from your vault never enter it. Texts and commands you pin are kept, encrypted, and are on all your devices.
 - Added: VNC to a Mac (its built-in Screen Sharing) signs in with the name and password of the Mac user. The line is not encrypted: use it at home or over a VPN.
 - Fixed: the fields and buttons of the sign-in, the certificate question and "Reconnect" answer to a tap and a click; the picture below took them.
 - Fixed: when the line breaks (another app in front on the phone, a change from Wi-Fi to mobile), the session comes back by itself, without signing in again.

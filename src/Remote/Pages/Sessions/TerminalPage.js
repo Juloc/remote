@@ -10,14 +10,14 @@ import { sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el } from './session-core.js';
 import { buildSessionFrame } from './session-frame.js';
 import { TerminalView } from './terminal.js';
-import { readDeviceText, copyToDevice } from './clipperm.js';
+import { readDeviceText } from './clipperm.js';
 import { createUploader } from './term-upload.js';
 import { coverPage } from './cover.js';
 import { createInfo } from './info-bar.js';
 import { connLevel, connText } from './info.js';
 import { buildComputerBars } from './pc-bars.js';
 import { buildPhoneBars } from './phone-bars.js';
-import { buildClipSheet } from './clip-sheet.js';
+import { createClipboard } from './clip-page.js';
 import { createSidePanel } from './side-panel.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
@@ -63,7 +63,8 @@ function TerminalSession(rootEl) {
     down: (sym) => { if (view) view.sendKeyEvent(true, sym); }, up: (sym) => { if (view) view.sendKeyEvent(false, sym); },
     actions: {
       keyboard: () => { if (view) view.focusInput(); },
-      pastetext: async () => { if (!view || !view.ready) return; const text = await readDeviceText({ onHint: note }); if (text) view.paste(text); view.focus(); },
+      // the one paste: the device's clipboard, else the newest of the history; never both
+      pastetext: async () => { if (!view || !view.ready) return; await clipboard.wire.paste({ read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => view.paste(text), problem: (key) => { if (key) note(t(key), 4000); } }); if (!panel.hasFocus()) view.focus(); },
       clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu && ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
@@ -86,7 +87,7 @@ function TerminalSession(rootEl) {
   const edit = {
     has: () => !!view && !!view.getSelection(),
     copy: async () => { if (!view) return; if (!view.getSelection()) return note(t('rs.js.clip_selected_none')); await view.copy(); view.focus(); },
-    paste: async () => { if (view && view.ready) { await view.pasteFromClipboard(); view.focus(); } },
+    paste: async () => { if (view && view.ready) await view.pasteFromClipboard(); },
   };
   const font = { smaller: () => zoom(-1), larger: () => zoom(1), reset: () => { if (view) view.resetFont(); }, search: () => { if (view) view.openSearch(); } };
   /** Opens the last https address on the screen (the sign-in of Claude Code or Codex) in the browser; none: a notice in the message line. */
@@ -107,18 +108,22 @@ function TerminalSession(rootEl) {
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
 
-  /* the clipboard: the selection of the terminal, text to the terminal, a file */
-  const clip = buildClipSheet({
-    t, sheet: clipPane, say: note,
-    labels: { last: 'rs.js.clip_selected', none: 'rs.js.clip_selected_none' },
-    machineText: () => (view ? view.getSelection() : ''), copyToDevice,
-    sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; view.paste(text); return 'sent'; },
-    typeText: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; },
-    pickPhoto: null, pickFiles: () => { if (view) view.pickFiles(); },
+  /* the clipboard (clip-page.js): the history of all servers, the pins and the panel */
+  const clipboard = createClipboard({
+    root: rootEl, spec, panel, pane: clipPane, say: note,
+    actions: {
+      target: () => (view && view.connected ? { kind: 'terminal', conn: spec.id, bracketed: !!view.term?.modes?.bracketedPasteMode } : null),
+      type: (text) => view.paste(text),
+      // the uploader is made further down and used only after a press
+      upload: (blob, name) => uploader.upload([new File([blob], name, { type: blob.type })], { dir: view.cwd || '' }),
+    },
+    tools: {
+      sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; view.paste(text); clipboard.wire.deviceText(text); return 'sent'; },
+      typeText: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; },
+      pickFiles: () => { if (view) view.pickFiles(); },
+      selection: () => (view ? view.getSelection() : ''),
+    },
   });
-  clipPane.hooks({ onOpen: () => clip.build() });
-  // the panel stays open while text is selected: what it shows as selected follows
-  for (const type of ['pointerup', 'keyup']) frame.stage.addEventListener(type, () => { if (clipPane.isOpen()) setTimeout(clip.refresh, 0); });
 
   /** The vault (Vaultwarden): it shows in the side panel; a password is typed as the UTF-8 bytes of the text, which the shell takes as it is. */
   async function mountTheVault() {
@@ -131,6 +136,7 @@ function TerminalSession(rootEl) {
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
       target: { connected: () => !!view && view.connected, type: async (text) => { if (!view || !view.connected) return false; const typed = typedText(text); if (typed === null) throw Object.assign(new Error('type_invalid'), { code: 'vault.type_invalid' }); view.sendText(typed); return true; }, focus: () => { if (view) view.focus(); } },
       remember: async (id) => (await door('POST', '/api/remote/vault-item', { connection: spec.id, item: id || '' })).ok,
+      onSecret: (text) => clipboard.history.skip(text),
     });
   }
   if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
@@ -306,11 +312,13 @@ function TerminalSession(rootEl) {
     if (!quiet) paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3); a reattach is quiet: tmux draws the screen again
     p.view = new TerminalView({
       conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: false,
-      onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => uploader.upload(files, o), onFileResult: (i) => uploader.results(i),
+      onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => { for (const f of files) if (/^image\//.test(f.type)) clipboard.wire.deviceImage(f); return uploader.upload(files, o); }, onFileResult: (i) => uploader.results(i),
+      onCopied: (text) => clipboard.wire.machineText(text), onPasted: (text) => clipboard.wire.deviceText(text),
+      onNoClipboard: async () => { const newest = clipboard.history.list()[0]; if (newest) await clipboard.wire.insert(newest); return !!newest; },
       onNote: (text, ms) => note(text, ms), onKeyUsed: () => rows.sticky.consume(), onCommand: (cmd) => command(p, cmd),
       onState: (state, i) => onPaneState(p, state, i),
       onTitle: (text) => { p.title = text || ''; if (p === focusPane() && text) { document.title = text + ' · ' + spec.name; deskTitle(spec.name + ' · ' + text); } renderTabs(); },
-      onAuthExpired: () => frame.message(t('rs.js.session_ended'), [back()]),
+      onAuthExpired: () => { clipboard.share.signOut(); frame.message(t('rs.js.session_ended'), [back()]); },
     });
     if (p === focusPane()) view = p.view;
     p.login.password = undefined;       // the view holds it for this one try; a retry asks again
