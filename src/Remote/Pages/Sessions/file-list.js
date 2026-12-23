@@ -73,7 +73,7 @@ export function createFileList(o) {
   }
 
   function paintHead() {
-    name.textContent = server.name;
+    if (o.onName) { const words = el('span', 'fl-server-name', server.name); name.replaceChildren(words, icon('down')); } else name.textContent = server.name;
     up.disabled = parentOf(path) === null;
     crumbs.replaceChildren();
     if (!path) return;
@@ -156,7 +156,8 @@ export function createFileList(o) {
   paintHead();
   return {
     node,
-    load: () => load(path),
+    /** Reads the folder again, or goes to another one. */
+    load: (to) => load(typeof to === 'string' ? to : path),
     server: () => server,
     path: () => path,
     setServer(next, folder = '') { server = next; remembered = true; path = folder; entries = []; byName = new Map(); clearMarks(); paintHead(); return load(folder); },

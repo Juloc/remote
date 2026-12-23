@@ -11,6 +11,8 @@ import { serverMsg, bodyMsg } from './i18n-errors.js';
 import { noticeTexts } from './terminal-programs.js';
 import { LinkHealth, PROBE_MS } from './link-health.js';
 import { parseOsc7, sameHost, quotePaths, chooseClipboard } from './term-paste.js';
+import { createUnder } from './term-under.js';
+import { asksPassword } from './vault-phone-logic.js';
 import { termKey, wheelZoom, findInLines, parseOsc52, pasteNeedsConfirm } from './term-keys.js';
 
 let libPromise = null;
@@ -301,6 +303,7 @@ export class TerminalView {
     clearTimeout(this.resizeTimer); clearTimeout(this.fitFrame); cancelAnimationFrame(this.flingFrame);
     this.resizeObserver?.disconnect(); this.themeObserver?.disconnect();
     this.mql?.removeEventListener('change', this.onScheme);
+    this.under?.dispose();
     if (this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);
     try { this.term?.dispose(); } catch { /* egal */ }
     this.host.remove();
@@ -331,6 +334,7 @@ export class TerminalView {
   /** Text an die Shell (UTF-8), in Stuecken; bei sehr langem Text nicht den ganzen WebSocket-Puffer fuellen. */
   _sendText(text) {
     if (!this.connected || !text) return;
+    if (/[\r\n]/.test(text)) this.opts.onEnter?.();
     const bytes = enc.encode(text);
     for (let i = 0; i < bytes.length; i += MAX_FRAME) {
       let end = Math.min(bytes.length, i + MAX_FRAME);
@@ -423,7 +427,7 @@ export class TerminalView {
       return true;
     });
     // OSC 52: ein Programm (tmux mit set-clipboard, vim, ...) setzt die Zwischenablage. Nur Schreiben, nie Lesen (die Abfrage "?" bleibt unbeantwortet), hoechstens 100 KB.
-    term.parser.registerOscHandler(52, (data) => { const r = parseOsc52(data); if (r) this._copyText(r.text); return true; });
+    term.parser.registerOscHandler(52, (data) => { const r = parseOsc52(data); if (r) this.copyText(r.text); return true; });
     this.resizeObserver = new ResizeObserver(() => this._scheduleFit());
     this.resizeObserver.observe(this.host);
     // Design: folgt App-Farben (Stil der Wurzel aendert sich) und dem System (hell/dunkel)
@@ -528,8 +532,18 @@ export class TerminalView {
     return line ? line.translateToString(true, 0, b.cursorX) : '';
   }
 
-  async copy() { return this._copyText(this.getSelection()); }
-  async _copyText(text) {
+  /** Whether the line the cursor is on asks for a password (vault-phone-logic.js); only yes or no leaves this. */
+  asksPassword() {
+    const t = this.term;
+    if (!t) return false;
+    const b = t.buffer.active;
+    let textBelow = false;
+    for (let y = b.baseY + b.cursorY + 1; y < b.baseY + t.rows - 1 && !textBelow; y++) textBelow = !!b.getLine(y)?.translateToString(true).trim();
+    return asksPassword({ line: this.cursorLine(), alternate: b.type === 'alternate', textBelow });
+  }
+
+  async copy() { return this.copyText(this.getSelection()); }
+  async copyText(text) {
     if (!text) return false;
     this.opts.onCopied?.(text);
     try { await navigator.clipboard.writeText(text); }
@@ -658,6 +672,8 @@ export class TerminalView {
   closeSearch() { this.searchEl?.remove(); this.searchEl = null; this.term?.clearSelection(); this.focus(); }
 
   _keyHandler(e) {
+    // the menu key and Shift+F10 open the menu (docs/DECISIONS.md 43); the browser's own menu for that press stays away
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); if (e.type === 'keydown') this.under.atCursor(); return false; }
     if (e.type !== 'keydown') return true;
     const cmd = termKey(e, { hasSelection: !!this.term && this.term.hasSelection() });
     if (!cmd) return true;
@@ -739,36 +755,10 @@ export class TerminalView {
     if (this.opts.onTap) this.opts.onTap(); else this.focusInput({ force: true });
   }
 
-  _menu(x, y, { all = true } = {}) {
-    this._closeMenu();
-    const menu = el('div', 'term-menu');
-    menu.setAttribute('role', 'menu');
-    const add = (label, fn) => {
-      const b = el('button', '', label); b.type = 'button';
-      b.addEventListener('pointerdown', (e) => e.preventDefault());           // der Fokus bleibt im Terminal (die Tastatur bleibt offen)
-      b.addEventListener('click', (e) => { e.stopPropagation(); this._closeMenu(); fn(); });
-      menu.appendChild(b);
-    };
-    if (this.term.hasSelection()) add(t('common.copy'), () => { this.copy(); this.focus(); });
-    add(t('term.paste'), () => this.pasteFromClipboard());
-    if (this.opts.onFiles) add(t('clip2.pasteFile'), () => this.pickFiles());
-    if (all) add(t('term.selectAll'), () => { this.term.selectAll(); this._menu(x, y, { all: false }); });
-    this.host.appendChild(menu);
-    const hr = this.host.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
-    menu.style.left = clamp(x - hr.left - mw / 2, 4, Math.max(4, hr.width - mw - 4)) + 'px';
-    menu.style.top = clamp(y - hr.top - mh - 14, 4, Math.max(4, hr.height - mh - 4)) + 'px';
-    this.menuEl = menu;
-  }
-  _closeMenu() { this.menuEl?.remove(); this.menuEl = null; }
-
   _setupSelection() {
     const host = this.host;
-    // Rechtsklick wie im Windows Terminal: mit Auswahl kopieren (und die Auswahl aufheben), sonst einfuegen. Am Handy (kein feiner Zeiger) bleibt das kleine Menue.
-    host.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (!matchMedia('(pointer: fine)').matches) { this._menu(e.clientX, e.clientY); return; }
-      if (this.term.hasSelection()) this.copy().then(() => this.term.clearSelection()); else this.pasteFromClipboard();
-    });
+    // Right click, long press, menu key: the menu that fits what is under the pointer (term-under.js, docs/DECISIONS.md 43)
+    this.under = createUnder(this);
     // Strg + Mausrad: Schriftgroesse (nicht passiv, sonst zoomt der Browser die Seite)
     host.addEventListener('wheel', (e) => { const d = wheelZoom(e); if (d) { e.preventDefault(); e.stopPropagation(); this.zoom(d); } }, { passive: false, capture: true });
     // Meldet ein Programm die Maus (tmux, htop): ein Ziehen geht an das Programm. Einmal je Sitzung des Browsers der Hinweis, dass Umschalt + Ziehen markiert.
@@ -778,14 +768,13 @@ export class TerminalView {
       try { if (sessionStorage.getItem('pd.termShiftTip')) return; sessionStorage.setItem('pd.termShiftTip', '1'); } catch { /* egal */ }
       this._banner(t('term.shiftTip'), 6000);
     }, true);
-    host.addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('.term-menu')) this._closeMenu(); }, true);
     // Finger: ziehen = scrollen (als Mausrad, dann funktionieren auch Programme mit Mausunterstuetzung), lange tippen = Wort waehlen und
     // dann ziehen = Auswahl erweitern, zwei Finger = Schriftgroesse. Ein kurzes Tippen bleibt ein Klick (Fokus, Tastatur).
     let g = null;
     const touchPoint = (t) => ({ x: t.clientX, y: t.clientY });
     host.addEventListener('touchstart', (e) => {
       if (e.target.closest('.term-menu, .term-dialog')) return;
-      this._closeMenu();
+      this.under.close();
       if (e.touches.length === 2) {
         clearTimeout(g?.timer);
         const [a, b] = e.touches;
@@ -798,7 +787,9 @@ export class TerminalView {
         if (!g || g.mode !== 'wait') return;
         const c = this._cellAt(g.sx, g.sy), w = this._wordAt(c.col, c.row);
         g.mode = 'select'; g.anchor = { col: w.start, row: c.row }; g.anchorEnd = { col: w.start + w.length - 1, row: c.row };
-        this.term.select(w.start, c.row, w.length);
+        // on an empty place nothing is marked: the menu is the general one
+        g.empty = !(this.term.buffer.active.getLine(c.row)?.translateToString(false)[w.start] || ' ').trim();
+        if (g.empty) this.term.clearSelection(); else this.term.select(w.start, c.row, w.length);
         try { navigator.vibrate?.(12); } catch { /* egal */ }
       }, 450) };
     }, { passive: true, capture: true });
@@ -822,6 +813,7 @@ export class TerminalView {
         this._scrollBy(-dy, p.x, p.y);
         e.preventDefault(); e.stopPropagation();
       } else if (g.mode === 'select') {
+        g.dragged = true;
         const c = this._cellAt(p.x, p.y);
         const before = c.row < g.anchor.row || (c.row === g.anchor.row && c.col < g.anchor.col);
         this._selectRange(before ? g.anchorEnd : g.anchor, { col: c.col, row: c.row });
@@ -839,7 +831,7 @@ export class TerminalView {
       }
       if (g.mode === 'select') {
         const p = { x: g.lx || g.sx, y: g.ly || g.sy };
-        this._menu(e.changedTouches?.[0]?.clientX ?? p.x, e.changedTouches?.[0]?.clientY ?? p.y);
+        this.under.press(g.dragged ? e.changedTouches?.[0]?.clientX ?? p.x : g.sx, g.dragged ? e.changedTouches?.[0]?.clientY ?? p.y : g.sy, { dragged: !!g.dragged });
         e.preventDefault();
       }
       if (!e.touches.length) g = null;

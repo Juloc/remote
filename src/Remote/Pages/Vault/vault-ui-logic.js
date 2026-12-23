@@ -39,19 +39,22 @@ export const unlockMode = ({ pin, biometric }) => (pin || biometric ? 'quick' : 
 
 /**
  * The suggestion over the picture. It comes when something asks for a password (`prompt`), and goes when the line no longer asks (`over`), when the password was typed (`answered`) or by its cross (`dismiss`);
- * after the last two the same question does not bring it back.
+ * after the last two the same question does not bring it back; a second question of the same command (`again`) brings it back after a password, not after the cross.
  */
 export function createSuggestion() {
-  let asking = false, gone = false;
+  let asking = false, done = false, closed = false;
+  const gone = () => done || closed;
   return {
-    prompt() { if (asking) return; asking = true; gone = false; },
-    over() { asking = false; gone = false; },
-    answered() { if (asking) gone = true; },
-    dismiss() { gone = true; },
-    asking: () => asking && !gone,
+    prompt() { if (asking) return; asking = true; done = false; closed = false; },
+    /** The same command asks again (a wrong password): the suggestion comes back, unless its cross was pressed. */
+    again() { if (!asking) this.prompt(); else done = false; },
+    over() { asking = false; done = false; closed = false; },
+    answered() { if (asking) done = true; },
+    dismiss() { closed = true; },
+    asking: () => asking && !gone(),
     /** What shows: null nothing, {locked: true} "unlock the vault", else the fitting entries (never an empty list). `ready`: the vault has looked for its stored session. */
     view({ ready, unlocked, hits }) {
-      if (!asking || gone || !ready) return null;
+      if (!asking || gone() || !ready) return null;
       if (!unlocked) return { locked: true };
       return hits.length ? { locked: false, hits } : null;
     },

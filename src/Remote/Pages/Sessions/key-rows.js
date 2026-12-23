@@ -12,6 +12,7 @@ import { icon } from './sicons.js';
 import { StickyMods } from './keys-sticky.js';
 import { actionChoices } from './key-actions.js';
 import { DEFAULT_COMBO_ITEMS, comboItems } from './combos.js';
+import { barModel } from './key-sets.js';
 import { charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 
 const STORE = 'rs.keyrows.v2', OLD_STORE = 'rs.keyrows.v1', OPEN_STORE = 'rs.rows.expanded';
@@ -82,7 +83,7 @@ const GROUP_TITLE = { keys: 'rs.js.keyrows.g_keys', bar: 'rs.js.keyrows.g_bar' }
 const LABEL_KEYS = { Ctrl: 'rs.js.keyrows.l_ctrl', 'Ctrl+C': 'rs.js.keyrows.l_ctrl_c', 'Ctrl+V': 'rs.js.keyrows.l_ctrl_v', 'Ctrl+Z': 'rs.js.keyrows.l_ctrl_z', 'Ctrl+X': 'rs.js.keyrows.l_ctrl_x', 'Ctrl+A': 'rs.js.keyrows.l_ctrl_a', 'Ctrl+F': 'rs.js.keyrows.l_ctrl_f', 'Ctrl+D': 'rs.js.keyrows.l_ctrl_d',
   'Ctrl+L': 'rs.js.keyrows.l_ctrl_l', 'Ctrl+R': 'rs.js.keyrows.l_ctrl_r', 'Ctrl+Shift+T': 'rs.js.keyrows.l_ctrl_shift_t', Del: 'rs.js.keyrows.l_del', Home: 'rs.js.keyrows.l_home', End: 'rs.js.keyrows.l_end',
   'Paste text': 'rs.js.keyrows.l_paste', Clipboard: 'rs.js.keyrows.l_clip', 'Send file': 'rs.js.keyrows.l_file', Photo: 'rs.js.keyrows.l_photo' };
-const labelOf = (def) => (Object.hasOwn(LABEL_KEYS, def.label) ? t(LABEL_KEYS[def.label]) : def.label);
+const labelOf = (def) => (def.key ? t(def.key) : Object.hasOwn(LABEL_KEYS, def.label) ? t(LABEL_KEYS[def.label]) : def.label);
 /** The actions of the bottom row that are drawn as an icon (the label is the name for a screen reader). */
 const ACTION_ICON = { zoomout: ['zoom-out', 'rs.js.zoom_out'], zoomin: ['zoom-in', 'rs.js.zoom_in'], clip: ['clip', 'rs.js.clipboard'], menu: ['more', 'rs.js.menu'], rows: ['up', 'rs.js.more_keys'], keyboard: ['keyboard', 'rs.js.device_keyboard'] };
 const rowTitle = (r) => (r.title !== undefined ? r.title : GROUP_TITLE[r.id] ? t(GROUP_TITLE[r.id]) : r.id);
@@ -116,11 +117,32 @@ export class KeyRows {
     this.sticky = new StickyMods({ down: (s) => this.alive() && o.down(s), up: (s) => this.alive() && o.up(s), changed: () => this.paint() });
     this.chain = Promise.resolve();
     this.expanded = loadExpanded(this.storage); this.editing = false; this.live = true;
+    this.fit = null; this.fitOn = true; this.page = 0;          // the set that fits the program in front (key-sets.js)
+    this.fitLabel = el('p', 'keysfor'); this.fitLabel.hidden = true;
+    let swipe = null;
+    this.barRoot.addEventListener('touchstart', (e) => { swipe = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+    this.barRoot.addEventListener('touchend', (e) => {
+      const dx = swipe === null ? 0 : (e.changedTouches?.[0]?.clientX ?? swipe) - swipe, b = this.barRoot;
+      swipe = null;
+      // a row that still scrolls that way scrolls; at its end the swipe turns the page
+      if ((dx < -60 && b.scrollLeft + b.clientWidth >= b.scrollWidth - 1) || (dx > 60 && b.scrollLeft <= 0)) this.turnPage();
+    }, { passive: true });
     this.onToggle = () => {}; this.onPaint = () => {}; this.onChange = () => {};
     this.editorOpen = false;
     this.paint();
   }
 
+  /** The set that fits now (null: none) and whether the person wants it. */
+  setFit(fit, on = this.fitOn) {
+    const same = on === this.fitOn && (fit?.id ?? '') === (this.fit?.id ?? '') && (fit?.name ?? '') === (this.fit?.name ?? '');
+    if (same) return;
+    if ((fit?.id ?? '') !== (this.fit?.id ?? '')) this.page = 0;
+    this.fit = fit; this.fitOn = on; this.paint(); this.onToggle(this.expanded);
+  }
+  turnPage() {
+    if (!this.pages || this.pages < 2) return;
+    this.page = this.page ? 0 : 1; this.paint(); this.barRoot.scrollLeft = 0; this.onToggle(this.expanded);
+  }
   alive() { return this.live; }
   destroy() { this.live = false; this.sticky.releaseAll(); }
   /** After a reconnect or when the session goes: nothing may stay held on the remote machine. */
@@ -194,7 +216,20 @@ export class KeyRows {
     const view = (r) => r.items.map((def, i) => ({ def, i })).filter((x) => this.editing || keyApplies(x.def, { kind, connId }));
     const bar = this.rows.findIndex((r) => r.fixed), keys = this.rows.findIndex((r) => r.id === 'keys');
     // the bottom row: always there
-    const barNodes = view(this.rows[bar]).map(({ def, i }) => this.keyButton(def, this.editing ? bar : undefined, i));
+    const own = view(this.rows[bar]);
+    const shown = barModel({ own: own.map((x) => x.def), defaults: DEFAULT_ROWS.find((r) => r.fixed).items, fit: this.editing ? null : this.fit, on: this.fitOn, page: this.page });
+    this.pages = shown.pages;
+    const barNodes = shown.fitted ? shown.items.map((def) => this.keyButton(def)) : own.map(({ def, i }) => this.keyButton(def, this.editing ? bar : undefined, i));
+    if (shown.pages > 1) {
+      const turn = el('button', 'btn keyspage'); turn.type = 'button';
+      turn.append(icon(shown.page ? 'left' : 'right'));
+      turn.setAttribute('aria-label', shown.page ? t('rs.js.fit.own') : t('rs.js.fit.for', { name: this.fit.name }));
+      turn.addEventListener('pointerdown', (e) => e.preventDefault());
+      turn.addEventListener('click', () => this.turnPage());
+      barNodes.unshift(turn);
+    }
+    this.fitLabel.hidden = !shown.name;
+    this.fitLabel.textContent = shown.name ? t('rs.js.fit.for', { name: shown.name }) : '';
     this.barRoot.replaceChildren(...barNodes);
     // the grid: only while unfolded
     this.gridRoot.hidden = !this.expanded;

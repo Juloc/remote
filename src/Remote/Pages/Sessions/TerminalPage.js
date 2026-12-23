@@ -4,7 +4,7 @@
  * the same top band, bottom band, key rows and menu (session-frame.js, pc-bars.js, phone-bars.js, key-rows.js, clip-sheet.js, agent-bar.js); only the picture area differs (the terminal).
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
-import { t, fmtNumber } from './i18n.js';
+import { t, fmtNumber, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el } from './session-core.js';
@@ -23,6 +23,9 @@ import { KeyRows, syncKeys } from './key-rows.js';
 import { createAgentBar } from './agent-bar.js';
 import { followLayout } from './layout-follow.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
+import { createPromptWatch } from './prompt-watch.js';
+import { createTermActions } from './term-actions.js';
+import { setById, loadFitOn, saveFitOn } from './key-sets.js';
 import { Reattach } from './reattach.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
@@ -45,7 +48,11 @@ function TerminalSession(rootEl) {
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
-  let vault = null, looksLikePrompt = null, promptTimer = 0, promptOn = false, openVault = null;
+  let vault = null, promptTimer = 0, openVault = null;
+  // the password questions of the shell in front: the vault's suggestion comes and goes with them (prompt-watch.js)
+  const prompts = createPromptWatch({ prompt: () => vault.prompt(), again: () => vault.promptAgain(), answered: () => vault.promptAnswered(), over: () => vault.promptOver() });
+  /** Before anything is sent to the shell: a text that answers a password question never enters the clipboard history. */
+  const guard = (text) => { if (view && view.asksPassword()) clipboard.history.skip(text); };
   let view = null;       // the shell in front (the focused pane); every pane keeps its own state in `panes` below
   let layout = newTabs('p0'), seq = 1;
   const panes = new Map();
@@ -74,6 +81,9 @@ function TerminalSession(rootEl) {
     },
   });
   rows.onToggle = () => frame.syncBand();
+  // the keys that fit: in a terminal session always those of a terminal (key-sets.js); the menu has the switch
+  rows.setFit(setById('terminal', t('rs.js.fit.terminal'), getLang()), loadFitOn(localStorage));
+  const fitKeys = { on: () => loadFitOn(localStorage), toggle: () => { saveFitOn(localStorage, !loadFitOn(localStorage)); rows.setFit(rows.fit, loadFitOn(localStorage)); } };
   syncKeys(rows);
 
   /* the side panel: the clipboard, the files and the vault (side-panel.js) */
@@ -104,7 +114,7 @@ function TerminalSession(rootEl) {
   const inDesk = inDeskWindow(readDeskPage());
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => { location.href = '/connections'; } };      // what the bar at the top shows on both layouts
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows })
+    ? buildPhoneBars(frame, { ...common, ...top, panel, quick, rows, fitKeys })
     : buildComputerBars(frame, { ...common, ...top, panel, inDesk, rows, view: { font, edit, layout: layoutApi }, sound: { rows: () => [] } }));
   let ui = buildBands();
   ui.renderWindows([], { available: false });          // no agent known yet: no taskbar
@@ -114,13 +124,14 @@ function TerminalSession(rootEl) {
     root: rootEl, spec, panel, pane: clipPane, say: note,
     actions: {
       target: () => (view && view.connected ? { kind: 'terminal', conn: spec.id, bracketed: !!view.term?.modes?.bracketedPasteMode } : null),
+      secret: () => !!view && view.asksPassword(),
       type: (text) => view.paste(text),
       // the uploader is made further down and used only after a press
       upload: (blob, name) => uploader.upload([new File([blob], name, { type: blob.type })], { dir: view.cwd || '' }),
     },
     tools: {
-      sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; view.paste(text); clipboard.wire.deviceText(text); return 'sent'; },
-      typeText: async (text) => { if (!view || !view.connected) return false; view.sendText(text); return true; },
+      sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; clipboard.wire.deviceText(text); view.paste(text); return 'sent'; },
+      typeText: async (text) => { if (!view || !view.connected) return false; guard(text); view.sendText(text); return true; },
       pickFiles: () => { if (view) view.pickFiles(); },
       selection: () => (view ? view.getSelection() : ''),
     },
@@ -131,7 +142,6 @@ function TerminalSession(rootEl) {
     const d = rootEl.dataset;
     const { mountVault } = await import('./vault-ui.js');
     const { typedText } = await import('./vault-type.js');      // the shell takes bytes as they come: only text that is typed whole and without control characters goes in
-    ({ looksLikePasswordPrompt: looksLikePrompt } = await import('./vault-phone-logic.js'));
     vault = mountVault({
       root: rootEl, host: vaultPane, stage: frame.stage,
       config: { origin: d.vault, host: d.host || '', port: Number(d.port) || 0, kind: 'ssh', user: spec.user, itemId: d.vaultItem || '', name: spec.name },
@@ -142,15 +152,11 @@ function TerminalSession(rootEl) {
   }
   if (hasVault) { openVault = () => panel.open('vault'); mountTheVault(); }
 
-  /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's suggestion comes over the terminal, and goes when the line no longer asks. Only the answer yes or no is kept; the text is never stored or logged. */
+  /** After the output of the host settles: does the cursor's line ask for a password? Then the vault's suggestion comes over the terminal, and goes when the line no longer asks. The text is never stored or logged. */
   function watchPrompt() {
-    if (!vault || !looksLikePrompt) return;
+    if (!vault) return;
     clearTimeout(promptTimer);
-    promptTimer = setTimeout(() => {
-      const on = !!view && looksLikePrompt(view.cursorLine());
-      if (on && !promptOn) vault.prompt(); else if (!on && promptOn) vault.promptOver();
-      promptOn = on;
-    }, 150);
+    promptTimer = setTimeout(() => { if (view) prompts.check({ asks: view.asksPassword(), line: view.cursorLine() }); }, 150);
   }
 
   /* the info: the dot and the latency every second (no frame rate: there is no picture; the machine's load comes from the agent poll) */
@@ -191,6 +197,13 @@ function TerminalSession(rootEl) {
   layoutApi.files = () => panel.toggle('files');
   panel.restore();
 
+  /* what the menu of the terminal asks of this page (term-actions.js) */
+  const actions = createTermActions({
+    conn: spec.id, person: rootEl.dataset.person || '', view: () => view, say: note, pins: clipboard.pins, peers: top.sessions, secret: guard,
+    showFolder: (folder) => { panel.open('files'); filesPanel.show(folder); },
+  });
+  top.sessions.onPut((message) => actions.receive(message));
+
   /* ---------- tabs and panes (docs/PARITY-0.37.md, term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
   const cur = () => layout.tabs[layout.current];
@@ -221,7 +234,7 @@ function TerminalSession(rootEl) {
     cur().focus = id;
     const p = panes.get(id);
     const next = p ? p.view : null;
-    if (next !== view && promptOn) { promptOn = false; vault.promptOver(); }          // the suggestion belongs to the shell in front
+    if (next !== view) prompts.reset();          // the suggestion belongs to the shell in front
     view = next;
     watchPrompt();
     for (const q of panes.values()) q.box.classList.toggle('focus', q === p && !phone && leaves(cur().tree).length > 1);
@@ -322,6 +335,7 @@ function TerminalSession(rootEl) {
     if (!quiet) paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3); a reattach is quiet: tmux draws the screen again
     p.view = new TerminalView({
       conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: false,
+      context: actions, onEnter: () => { if (p === focusPane()) prompts.entered(); },
       onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => { for (const f of files) if (/^image\//.test(f.type)) clipboard.wire.deviceImage(f); return uploader.upload(files, o); }, onFileResult: (i) => uploader.results(i),
       onCopied: (text) => clipboard.wire.machineText(text), onPasted: (text) => clipboard.wire.deviceText(text),
       onNoClipboard: async () => { const newest = clipboard.history.list()[0]; if (newest) await clipboard.wire.insert(newest); return !!newest; },

@@ -35,7 +35,7 @@ export function readKept(storage) {
 
 /**
  * @param {{sheet: object, connId: string, name: string, phone: () => boolean, setWide: (on: boolean) => void, say: (text: string) => void, onFiles?: () => void}} o  sheet: a handle of side-panel.js.
- * Returns { show(), hidden(), relayout(), terminalTarget(view) }.
+ * Returns { show(folder?), hidden(), relayout(), terminalTarget(view) }.
  */
 export function createFilesPanel(o) {
   const kept = readKept(localStorage);
@@ -140,7 +140,7 @@ export function createFilesPanel(o) {
     b.hidden = !writes; b.append(icon('upload')); b.addEventListener('click', () => chooseUpload(get()));
     return b;
   };
-  const mouse = () => !o.phone() && matchMedia('(pointer: fine)').matches;
+  const mouse = () => !o.phone() && !matchMedia('(pointer: coarse)').matches;          // not a finger: a browser that names no pointer still drags
   const two = el('button', 'btn sm fp-two'); two.type = 'button'; two.addEventListener('click', () => { kept.two = !kept.two; remember(); layout(); });
   let right = null, chosen = false;
 
@@ -154,7 +154,8 @@ export function createFilesPanel(o) {
     });
     return list;
   }
-  const left = makeList(here, folderOf(here.id), { actions: [two] });
+  o.sheet.setActions(two);          // in the head of the panel: the lists keep their room for the server's name
+  const left = makeList(here, folderOf(here.id));
 
   function paintRight() {
     if (!right) return;
@@ -182,7 +183,8 @@ export function createFilesPanel(o) {
   transfers.resume();
 
   return {
-    show() { layout(); left.load(); if (right && chosen) right.load(); loadServers(); },
+    /** folder: go there in this session's list (the menu of the terminal); without one the list stays where it is. */
+    show(folder) { layout(); left.load(folder); if (right && chosen) right.load(); loadServers(); },
     hidden() { if (transfers.running()) o.say(t('rs.js.f.goes_on')); },
     /** The page changed between a phone's and a computer's layout. */
     relayout() { if (o.sheet.isOpen()) layout(); },

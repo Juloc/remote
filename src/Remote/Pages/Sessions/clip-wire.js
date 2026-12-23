@@ -12,7 +12,8 @@ const DEVICE = Object.freeze({ conn: '', name: '', kind: 'device' });
 /**
  * @param {{history: object, conn: string, name: string, kind: 'rdp'|'vnc'|'ssh', say: (why:string)=>void, ask: (text:string, run:()=>void)=>void, thumbnail?: (blob:Blob)=>Promise<Blob|null>, now?: () => number,
  *   actions: {target: () => ({kind:'terminal'|'picture', conn:string, bracketed?:boolean}|null), type?: (text:string)=>void, clipboard?: (text:string)=>string, image?: (blob:Blob, name:string)=>void,
- *     offered?: (ref:string)=>boolean, pasteKey?: ()=>void, upload?: (blob:Blob, name:string)=>Promise<string[]|null>}}} o
+ *     offered?: (ref:string)=>boolean, pasteKey?: ()=>void, upload?: (blob:Blob, name:string)=>Promise<string[]|null>, secret?: ()=>boolean}}} o
+ * secret(): the line of the terminal asks for a password now: what is sent then never enters the history (docs/DECISIONS.md 43).
  * say(why): why is the word of a `none` of the plan, or 'offline' | 'toolong' of the machine's clipboard. offered(ref): the machine's clipboard still holds these files.
  */
 export function createClipWire(o) {
@@ -41,6 +42,7 @@ export function createClipWire(o) {
   async function insert(entry) {
     const p = plan(entry, a.target());
     if (p.do === 'none') { o.say(p.why); return p; }
+    if (entry.kind === 'text' && a.secret?.()) history.skip(entry.text);
     if (p.do === 'type') a.type(p.text);
     else if (p.do === 'ask') o.ask(p.text, () => (a.target() ? a.type(p.text) : o.say('no_session')));
     else if (p.do === 'clipboard+paste') {
@@ -66,7 +68,11 @@ export function createClipWire(o) {
     machineText: (text) => (echo(text) ? Promise.resolve(null) : addText(text, here)),
     machineImage: (blob) => addImage(blob, here),
     machineFiles,
-    deviceText(text) { sending(text); return addText(text, DEVICE); },
+    deviceText(text) {
+      sending(text);
+      if (a.secret?.()) { history.skip(text); return Promise.resolve(null); }          // a password, perhaps from another password manager
+      return addText(text, DEVICE);
+    },
     deviceImage: (blob, name) => addImage(blob, DEVICE, name),
     /**
      * The one paste: the device's clipboard when the page may read it and it holds text, else the newest entry of the history. Never both.

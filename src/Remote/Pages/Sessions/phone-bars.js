@@ -53,12 +53,12 @@ export function buildPhoneBars(frame, a) {
     if (run) b.addEventListener('click', run);
     quick.append(b); return b;
   };
-  qbtn('down', t('rs.js.paste'), () => { a.panel.close(); a.quick.paste(); });
-  a.panel.bind('clip', qbtn('clip', t('rs.js.q_clip')));
+  qbtn('clipboard', t('rs.js.paste'), () => { a.panel.close(); a.quick.paste(); });
+  a.panel.bind('clip', qbtn('copy', t('rs.js.q_clip')));
   if (a.kind === 'ssh') a.panel.bind('files', qbtn('folder', t('rs.js.files')));
   if (a.vault) a.panel.bind('vault', qbtn('key', t('rs.js.vault')));
   qbtn('keyboard', t('rs.js.q_keyboard'), () => { a.panel.close(); a.quick.keyboard(); });
-  frame.bot.append(a.rows.gridRoot, a.rows.barRoot, quick);
+  frame.bot.append(a.rows.gridRoot, a.rows.fitLabel, a.rows.barRoot, quick);
 
   // ⋮ sheet: five lines
   const menu = mk({ title: t('rs.js.menu') });
@@ -77,6 +77,8 @@ export function buildPhoneBars(frame, a) {
       vault: () => mrow('key', t('rs.js.vault_pw'), a.vault), disconnect: () => mrow('logout', t('rs.js.disconnect'), a.end, 'dgo'),
     };
     for (const key of phoneSheetKeys({ kind: a.kind, vault: !!a.vault })) {
+      // the switch of the keys that fit stands above the last row (only where a set can come: a terminal, or a machine with an agent)
+      if (key === 'disconnect' && a.fitKeys && (a.kind === 'ssh' || a.machine)) sg.append(settingRow({ kind: 'switch', label: t('rs.js.fit.switch'), ...a.fitKeys }));
       if ((key === 'copy' || key === 'paste') && !a.edit) continue;
       if (key === 'files' && !(a.layout && a.layout.files)) continue;
       if ((key === 'newTab' || key === 'closeTab') && (!a.layout || (key === 'closeTab' && a.layout.count() < 2))) continue;

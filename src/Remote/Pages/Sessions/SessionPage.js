@@ -3,7 +3,7 @@
  * everything else comes from the doors of the app: POST /api/remote/ticket gives the one-time ticket (the login stays on the server), the WebSocket /api/remote/screen carries the picture. The engine and the
  * protocol are moved from JulOS (stream.js and its modules); this file is the page's own, written new: the frame, the toolbar, the keyboard and the ways a session ends.
  * ===================================================================== */
-import { t, tk } from './i18n.js';
+import { t, tk, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
 import { sessionList } from './session-peers.js';
@@ -17,6 +17,7 @@ import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './s
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
 import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
 import { createAgentBar } from './agent-bar.js';
+import { fitFor, loadFitOn, saveFitOn } from './key-sets.js';
 import { panelFromWorkarea } from './remote-apps.js';
 import { normalizeTb, vmSize } from './taskbar-geom.js';
 import { StreamClient } from './stream.js';
@@ -167,6 +168,9 @@ function RemoteSession(rootEl) {
   });
 
   syncKeys(rows);
+  // the keys that fit the program in front, where the agent of the machine tells which that is (key-sets.js); without one nothing changes
+  const fitRows = (st) => rows.setFit(st.available ? fitFor(st.windows, st.apps, getLang()) : null, loadFitOn(localStorage));
+  const fitKeys = { on: () => loadFitOn(localStorage), toggle: () => { saveFitOn(localStorage, !loadFitOn(localStorage)); rows.setFit(rows.fit, loadFitOn(localStorage)); } };
 
   /* the side panel: the clipboard and the vault (side-panel.js) */
   const panel = createSidePanel({ root: rootEl, frame, phone: () => phone, onLeave: () => frame.stage.focus() });
@@ -175,14 +179,14 @@ function RemoteSession(rootEl) {
   const quick = { paste: () => rows.o.actions.pastetext(), keyboard: () => rows.o.actions.keyboard() };
 
   /* the windows and the load of the machine (agent-bar.js: the same for a terminal) */
-  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); } });
+  const agentBar = createAgentBar({ spec, phone: () => phone, info, connected: () => !!client && client.connected, ui: () => ui, onState: (st) => { syncPanelCut(st); desk.windows(st); fitRows(st); } });
   const taskbar = agentBar.taskbar;
   /* the open sessions of this browser for the session pill */
   const inDesk = inDeskWindow(readDeskPage());
   const sessions = sessionList({ name: spec.name, inDesk });
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
-    ? buildPhoneBars(frame, { ...common, panel, quick, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, taskbar })
+    ? buildPhoneBars(frame, { ...common, panel, quick, name: spec.name, back: toConnections, sessions, perf: { on: () => perfOn }, rows, fitKeys, taskbar })
     : buildComputerBars(frame, {
       ...common, panel, name: spec.name, inDesk, sessions, rows, back: toConnections, taskbar,
       view: { zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)), fit: zoom.fit }, rows: () => settingRows(), perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) } },
@@ -219,7 +223,7 @@ function RemoteSession(rootEl) {
     if (!next && !cutTb) return;
     cutTb = next; fit(); scheduleSize(); shown.schedule();
   }
-  const stopWindowBar = () => { agentBar.stop(); desk.lost(); };
+  const stopWindowBar = () => { agentBar.stop(); desk.lost(); rows.setFit(null); };
 
   /* the clipboard (clip-page.js): the history of all servers, the pins and the panel; lives longer than one connection */
   const clipboard = createClipboard({

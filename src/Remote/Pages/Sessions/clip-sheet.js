@@ -129,7 +129,7 @@ export function buildClipSheet(a) {
     if (entries.length) { const ul = el('ul', 'clip-list'); ul.append(...entries.map(historyRow)); nodes.push(ul); }
     else nodes.push(el('p', 'clip-hint', t('rs.js.clip_history_empty')));
     nodes.push(el('p', 'clip-hint', t('rs.js.clip_hint')));
-    if (entries.length) nodes.push(btn('x', t('rs.js.clip_clear'), 'clip-clear', () => { menu = ''; a.history.clear(); }));
+    if (entries.length) nodes.push(btn('x', t('rs.js.clip_clear'), 'ghost sm clip-clear', () => { menu = ''; a.history.clear(); }));
     list.replaceChildren(...nodes);
   }
 
