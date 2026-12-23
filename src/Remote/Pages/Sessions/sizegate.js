@@ -53,9 +53,10 @@ export function loadK(storage, id, fallback) {
 }
 export function saveK(storage, id, k) { try { storage.setItem(KEY + id, String(clampK(k))); } catch { /* kept for this page only */ } }
 
-/** The size to ask the machine for: the stage (CSS pixels) x devicePixelRatio x k, in multiples of 4 wide and 2 high, never under 400 x 300. */
+/** The size to ask the machine for: the stage (CSS pixels) x devicePixelRatio x k, in multiples of 4 wide and 2 high, never under 400 x 300. A smaller window asks for more in its own shape, so the whole picture is seen, only smaller (else its lower part was cut off). */
 export function remoteSize({ stage, dpr = 1, k = 1 }) {
-  return { w: Math.max(400, Math.floor((stage.w * dpr * k) / 4) * 4), h: Math.max(300, Math.floor((stage.h * dpr * k) / 2) * 2) };
+  const w = stage.w * dpr * k, h = stage.h * dpr * k, more = w > 0 && h > 0 ? Math.min(4, Math.max(1, 400 / w, 300 / h)) : 1;
+  return { w: Math.max(400, Math.floor((w * more) / 4 + 1e-6) * 4), h: Math.max(300, Math.floor((h * more) / 2 + 1e-6) * 2) };
 }
 
 /**

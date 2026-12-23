@@ -72,7 +72,7 @@ test('k: kept per connection, clamped on the way in and out, default when none',
 test('remote size: stage x dpr x k, multiples of 4 and 2, floor 400 x 300', () => {
   assert.deepEqual(remoteSize({ stage: { w: 1437, h: 801 }, dpr: 1, k: 1 }), { w: 1436, h: 800 });
   assert.deepEqual(remoteSize({ stage: { w: 400, h: 800 }, dpr: 3, k: 0.8 }), { w: 960, h: 1920 });
-  assert.deepEqual(remoteSize({ stage: { w: 100, h: 100 }, dpr: 1, k: 1 }), { w: 400, h: 300 });
+  assert.deepEqual(remoteSize({ stage: { w: 100, h: 100 }, dpr: 1, k: 1 }), { w: 400, h: 400 });
 });
 
 import { zoomPercent, kForPercent, pinchK, ZOOM_PERCENTS, loadQuality, saveQuality } from '../../../src/Remote/Pages/Sessions/sizegate.js';
@@ -110,4 +110,13 @@ test('a window that is moved asks for nothing, one that is pulled only after it 
   assert.equal(sent, 0);          // still being pulled
   assert.equal(gate.decide(1000 + SETTLE_MS - 60, { w: 1400, h: 700 }, last).action, 'wait');
   assert.equal(gate.decide(1000 + SETTLE_MS, { w: 1400, h: 700 }, last).action, 'send');
+});
+
+test('a very small window asks for a picture of its own shape, so nothing of it is cut off', () => {
+  for (const stage of [{ w: 600, h: 200 }, { w: 220, h: 500 }, { w: 300, h: 200 }]) {
+    const r = remoteSize({ stage });
+    assert.ok(r.w >= 400 && r.h >= 300 && Math.abs(r.w / r.h - stage.w / stage.h) < 0.02, JSON.stringify(r));
+  }
+  assert.deepEqual(remoteSize({ stage: { w: 1200, h: 700 } }), { w: 1200, h: 700 });
+  assert.deepEqual(remoteSize({ stage: { w: 0, h: 0 } }), { w: 400, h: 300 });
 });
