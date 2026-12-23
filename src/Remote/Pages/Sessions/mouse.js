@@ -25,6 +25,12 @@ export class MouseInput {
     };
     element.addEventListener('mousedown', (e) => { e.preventDefault(); place(e); button(e, true); if (this.onmousedown) this.onmousedown({ ...this.state }); });
     element.addEventListener('mouseup', (e) => { e.preventDefault(); place(e); button(e, false); if (this.onmouseup) this.onmouseup({ ...this.state }); });
+    // losgelassen neben dem Bild (auf der Leiste, ausserhalb des Fensters): die Taste bleibt am fernen Rechner nicht gedrueckt
+    const view = element.ownerDocument && element.ownerDocument.defaultView;
+    if (view) view.addEventListener('mouseup', (e) => {
+      if (!this.state[['left', 'middle', 'right', 'back', 'forward'][e.button]]) return;
+      place(e); button(e, false); if (this.onmouseup) this.onmouseup({ ...this.state });
+    }, true);
     element.addEventListener('mousemove', (e) => { place(e); if (this.onmousemove) this.onmousemove({ ...this.state }); });
     // Feine Raeder (Touchpad, glatte Maeuse) liefern viele kleine Schritte: der Rest unter einer Einheit bleibt fuer das naechste Ereignis liegen
     const rest = { x: 0, y: 0 };

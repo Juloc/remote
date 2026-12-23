@@ -58,6 +58,7 @@ const SPECIAL = new Map([
   [0xffeb, [0x5b, 1]], [0xffec, [0x5c, 1]], [0xff67, [0x5d, 1]], [0xffe5, [0x3a, 0]], [0xff61, [0x37, 1]],
 ]);
 for (let i = 0; i < 10; i++) SPECIAL.set(0xffbe + i, [0x3b + i, 0]);             // F1 bis F10
+SPECIAL.set(0x1008ff26, [0x6a, 1]); SPECIAL.set(0x1008ff27, [0x69, 1]); SPECIAL.set(0x1008ff29, [0x67, 1]); SPECIAL.set(0x1008ff18, [0x32, 1]);          // Browser zurueck, vor, neu laden, Startseite
 SPECIAL.set(0xffc8, [0x57, 0]); SPECIAL.set(0xffc9, [0x58, 0]);                    // F11, F12
 const MODIFIERS = { 0xffe3: 'ctrl', 0xffe4: 'ctrl', 0xffe9: 'alt', 0xffea: 'alt', 0xffeb: 'super', 0xffec: 'super' };
 
@@ -217,6 +218,7 @@ export class StreamClient {
     this.moves = new MoveCoalescer(); this.moveTimer = 0;
     this.last = { x: -1, y: -1, left: false, middle: false, right: false, back: false, forward: false, up: false, down: false };
     this.focusLost = (e) => { if (e.type === 'blur' || document.hidden) this.releaseAll(); };
+    this.shortcutKeys = new Map();      // Zeichen, die als Taste gedrueckt sind (Strg+R): Zeichen -> Scancode
     this.held = new Set();      // gedrueckte Tasten (Scancode und Erweiterung), damit sie beim Fokusverlust losgelassen werden koennen
     this.mods = { ctrl: false, alt: false, super: false };
     this.layout = layout;
@@ -636,7 +638,7 @@ export class StreamClient {
   // Dialog), weil das Loslassen dann nie bei uns ankommt. Der ferne Rechner bekommt die Freigabe, die Tasten- und Umschaltzustaende hier werden geloescht.
   releaseAll() {
     for (const code of this.held) this.send(Uint8Array.of(OUT.key, code >> 1, (code & 1)));
-    this.held.clear();
+    this.held.clear(); this.shortcutKeys.clear();
     for (const keysym of this.heldKeysyms) this.sendKeysym(false, keysym);
     this.heldKeysyms.clear();
     this.mods.ctrl = this.mods.alt = this.mods.super = false;
@@ -657,12 +659,15 @@ export class StreamClient {
     const cp = keysym >= 0x01000000 ? keysym - 0x01000000 : keysym;
     if (cp < 0x20 || cp > 0x10ffff) return;
     const char = String.fromCodePoint(cp);
+    // als Taste gedrueckt (Strg+R), also auch als Taste losgelassen, selbst wenn Strg vorher oben war: sonst bliebe das R am fernen Rechner gedrueckt
+    const pressedAs = this.shortcutKeys.get(cp);
+    if (!pressed && pressedAs !== undefined) { this.shortcutKeys.delete(cp); this.key(pressedAs, 0, false); return; }
     if (this.mods.ctrl || this.mods.alt || this.mods.super) {
       let low = char.toLowerCase();
       let code = LETTER_SCANCODES[low];
       const over = LETTER_OVERRIDES[this.layout];
       if (code !== undefined && over && over[low] !== undefined) code = over[low];
-      if (code !== undefined) { this.key(code, 0, pressed); return; }
+      if (code !== undefined) { if (pressed) this.shortcutKeys.set(cp, code); this.key(code, 0, pressed); return; }
     }
     const german = this.layout === 'de' ? GERMAN_KEYS[char] : undefined;
     if (german) { if (pressed) this.tapLayoutKey(german); return; }
