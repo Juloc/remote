@@ -157,9 +157,9 @@ export function buildPhoneBars(frame, a) {
       case 'sound': case 'volume': case 'diagSound': return !!ph.sound;
       case 'mic': return !!ph.sound?.mic.can();
       case 'files': return !!ph.files;
-      case 'sendFile': return !!ph.sender?.files;
-      case 'sendFolder': return !!ph.sender?.folder;
-      case 'photo': return !!ph.sender?.photo;
+      case 'sendFile': return !ph.files && !!ph.sender?.files;
+      case 'sendFolder': return !ph.files && !!ph.sender?.folder;
+      case 'photo': return !ph.files && !!ph.sender?.photo;
       case 'clips': return true;
       case 'autoPaste': return !!ph.sender?.autoPaste;
       default: return false;

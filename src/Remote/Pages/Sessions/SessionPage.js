@@ -41,6 +41,7 @@ import { createIncoming } from './clip-incoming.js';
 import { deviceNow, pngFromBytes, saveBlob, signatureOf, startDownload, writeImage } from './clip-device.js';
 import { ClipOrder, EarlyWrite, copies, fileSig, itemSig, sameClip, textSig } from './clip-order.js';
 import { createFilePeer, newerElsewhere } from './clip-files.js';
+import { createFilesPanel } from './files-panel.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError, asksUser } from './login.js';
@@ -107,13 +108,14 @@ function RemoteSession(rootEl) {
   let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
   const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; if (firstTap()) return; textFieldTapped(); }, onPointer: (y) => { focusY = y; applyPan(); }, say: (text) => note(text), onView: () => { shown.schedule(); pictureMap?.draw(); } });
+  let filesPanel = null;     // the menu "Files" (files-panel.js)
   let transfer = null;       // what is on the way to the machine: { text, share, cancel }
   let grabbed = false;       // the session has the keys (keys-grab.js)
   let pictureMap = null, tapped = false, last = null;          // the small map of a zoomed picture; the first tap opens the keyboard; the last reading of the line
   /** "The keyboard is open from the start" (the plan): a browser lets a page open it only inside a touch, so the first tap on the picture does. */
   function firstTap() { if (tapped || !phone) return false; tapped = true; if (!autoKb || kbShown()) return false; openKeyboard(); return true; }
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
-  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel, share) => { transfer = text === null ? null : { text, cancel: cancel && cancel.run, share }; if (text === null) frame.msg.release('xfer'); else frame.msg.hold('xfer', text, cancel); ui.refresh?.(); }, sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel, share) => { transfer = text === null ? null : { text, cancel: cancel && cancel.run, share }; if (text === null) frame.msg.release('xfer'); else frame.msg.hold('xfer', text, cancel); ui.refresh?.(); filesPanel?.clipping(transfer); }, sent: (file) => clipboard.wire.deviceImage(file), lost: () => order.failed(),
     goes: async (what) => order.sent(what.picture ? await signatureOf(what.picture) : itemSig(what.files)) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
@@ -217,9 +219,9 @@ function RemoteSession(rootEl) {
   const fitRows = (st) => rows.setFit(st.available ? fitFor(st.windows, st.apps, getLang()) : null, loadFitOn(localStorage));
   const fitKeys = { on: () => loadFitOn(localStorage), toggle: () => { saveFitOn(localStorage, !loadFitOn(localStorage)); rows.setFit(rows.fit, loadFitOn(localStorage)); } };
 
-  /* the side panel: the clipboard and the vault (side-panel.js) */
+  /* the side panel: the clipboard, the files and the vault (side-panel.js) */
   const panel = createSidePanel({ root: rootEl, frame, phone: () => phone, onLeave: () => frame.stage.focus() });
-  const clipPane = panel.add('clip', { title: t('rs.js.clipboard') });
+  const clipPane = panel.add('clip', { title: t('rs.js.clipboard') }), filesPane = panel.add('files', { title: t('rs.js.files') });
   const vaultPane = hasVault ? panel.add('vault', { title: t('rs.js.vault') }) : null;
   const quick = { paste: () => rows.o.actions.pastetext(), keyboard: () => rows.o.actions.keyboard() };
 
@@ -303,6 +305,12 @@ function RemoteSession(rootEl) {
       pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
     },
   });
+  /* the files: this device beside the computer, whose list comes over an SSH connection to the same machine when there is one (files-panel.js, docs/DECISIONS.md 50); else what is sent goes into its clipboard */
+  filesPanel = createFilesPanel({
+    sheet: filesPane, connId: spec.id, desktop: true, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, photo: () => sender.pickPhoto(),
+    clip: async (items) => { if (await sender.send(items)) filesPanel.arrived(items.length === 1 ? items[0].path : t('rs.js.f.n_items', { n: items.length }), spec.name, items.reduce((n, i) => n + (i.file ? i.file.size : 0), 0)); },
+  });
+  filesPane.hooks({ onOpen: () => filesPanel.show(), onClose: () => filesPanel.hidden() });
   /** The key "paste image": the picture of the device's clipboard goes to the machine; where the page may not read it, the sheet opens with its field, and a picture pasted there goes. */
   async function pasteImageKey() {
     if ((await sender.pasteImage()) !== 'fallback') return;
@@ -504,6 +512,7 @@ function RemoteSession(rootEl) {
         on: () => soundOn(), toggle: () => toggleSound(), volume: () => loadVolume(localStorage), setVolume,
         mic: { can: () => !!(client && client.audio && client.audio.micSupported), on: () => !!(client && client.audio && client.audio.micOn), toggle: () => toggleMic() },
       } : null,
+      files: true,
       sender: { files: () => sender.pickFiles(), folder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } } },
       fullscreen: () => fullscreen(),
     };

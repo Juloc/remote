@@ -321,6 +321,20 @@ public sealed class FileCopyTests
     }
 
     [Fact]
+    public void A_desktop_finds_the_ssh_connection_to_the_same_machine_and_one_that_signs_in_by_itself_first()
+    {
+        static Remote.Connections.ConnectionRow Row(int n, string kind, string address, Guid? host = null, bool ask = false) => new(new Connection(new Guid(n, 0, 0, new byte[8]), "c" + n, kind, host, address, 22, "u", "", "", "de", "", false, false, true, false, "shell", "", true, "", ask, !ask, false, null, null), 1, default, null, null, n == 7 ? "alone.example.com" : null);
+        var host = Guid.NewGuid();
+        Remote.Connections.ConnectionRow[] all = [Row(1, "rdp", "pc.example.com"), Row(2, "ssh", "other.example.com"), Row(3, "ssh", "PC.example.com", ask: true), Row(4, "ssh", "pc.example.com"), Row(5, "vnc", "", host), Row(6, "ssh", "", host), Row(7, "rdp", "alone.example.com")];
+        Guid Id(int n) => new(n, 0, 0, new byte[8]);
+        Assert.Equal(Id(4), ListFileServers.HereOf(all, Id(1)));
+        Assert.Equal(Id(6), ListFileServers.HereOf(all, Id(5)));
+        Assert.Equal(Id(2), ListFileServers.HereOf(all, Id(2)));
+        Assert.Null(ListFileServers.HereOf(all, Id(7)));
+        Assert.Null(ListFileServers.HereOf(all, Guid.Empty));
+    }
+
+    [Fact]
     public async Task A_folder_is_made_asked_about_numbered_or_used()
     {
         await using var w = await Start();

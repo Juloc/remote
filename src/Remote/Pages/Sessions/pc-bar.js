@@ -69,7 +69,7 @@ export function buildComputerBars(frame, a) {
   frame.top.classList.add(cat); root.classList.add(cat, 'cat-line');
 
   // ---- the menus
-  const panelOf = (id) => (id === 'clip' ? 'clip' : id === 'files' && terminal ? 'files' : '');
+  const panelOf = (id) => (id === 'clip' ? 'clip' : id === 'files' ? 'files' : '');
   const anythingOpen = () => pop.isOpen() || !!a.panel.current();
   function mark(id) {
     openId = id;

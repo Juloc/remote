@@ -9,6 +9,8 @@ import { bodyMsg } from './i18n-errors.js';
 import { icon } from './sicons.js';
 import { askPatiently, CHUNK_ROWS, filesUrl, fmtSize, joinPath, mark, noMarks, parentOf, pathParts } from './files-logic.js';
 import { dragRows, dropZone } from './file-drag.js';
+import { chip } from './file-device.js';
+import { sign } from './session-signs.js';
 
 const LONG_PRESS_MS = 500, MOVE_PX = 10;
 
@@ -36,8 +38,11 @@ export function createFileList(o) {
     const r = el('div', 'fl-row' + (e.isDirectory ? ' dir' : e.isLink ? ' link' : '') + (marks.marked.has(e.name) ? ' on' : ''));
     r.setAttribute('role', 'listitem'); r.dataset.name = e.name;
     const main = el('button', 'fl-main'); main.type = 'button';
-    main.append(icon(e.isDirectory ? 'folder' : 'file'), el('span', 'fl-name', e.name), el('span', 'fl-size', e.isDirectory || e.isLink ? '' : fmtSize(e.size)), el('span', 'fl-date', e.isLink ? t('rs.js.f.link') : fmtDate(e.modified, { dateStyle: 'short' })));
+    main.append(chip(e), el('span', 'fl-name', e.name), el('span', 'fl-size', e.isDirectory || e.isLink ? '' : fmtSize(e.size)), el('span', 'fl-date', e.isLink ? t('rs.js.f.link') : fmtDate(e.modified, { dateStyle: 'short' })));
     r.append(main);
+    if (o.onFetch && !e.isLink) {
+      const get = el('button', 'xib mv fl-get'); get.type = 'button'; get.title = t('rs.js.fm.here'); get.setAttribute('aria-label', t('rs.js.fm.here')); get.append(sign(e.isDirectory ? 'archive' : 'left')); r.append(get);
+    }
     if (!o.pick) {
       const more = el('button', 'btn ghost icon-only fl-more'); more.type = 'button'; more.setAttribute('aria-label', t('rs.js.f.more', { name: e.name })); more.append(icon('more'));
       r.append(more);
@@ -91,7 +96,7 @@ export function createFileList(o) {
     const ok = r.status >= 200 && r.status < 300, data = ok ? r.data : null, err = ok ? '' : (r.status && bodyMsg(r.data, r.status)) || t('rs.js.files_failed');
     if (!data) {
       if (to && remembered) return load('');          // a remembered folder that is gone: the home folder
-      entries = []; note(err); return;
+      entries = []; remembered = true; note(err); return;
     }
     path = data.path; remembered = false;
     entries = o.pick ? data.entries.filter((e) => e.isDirectory) : data.entries;
@@ -120,6 +125,7 @@ export function createFileList(o) {
     if (swallow) { swallow = false; return; }
     const e = byName.get(r.dataset.name); if (!e) return;
     const moreBtn = ev.target.closest('.fl-more');
+    if (ev.target.closest('.fl-get')) return o.onFetch(items([e.name])[0]);
     if (moreBtn) return o.onMenu?.(items(marks.marked.has(e.name) ? [...marks.marked] : [e.name]), moreBtn);
     const mods = { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey };
     if (!o.pick && (mods.ctrl || mods.shift)) return setMark(e.name, mods);
@@ -154,6 +160,8 @@ export function createFileList(o) {
   paintHead();
   return {
     node,
+    /** The folder that stands here was really read. */
+    ready: () => !!path && !remembered,
     /** Reads the folder again, or goes to another one. */
     load: (to) => load(typeof to === 'string' ? to : path),
     server: () => server,

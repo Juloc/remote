@@ -10,24 +10,39 @@ namespace Remote.Sessions;
 /// <summary>One SSH connection as the file lists offer it: its id, its name and the folder of the connection list it stands in. Never an address or a user name.</summary>
 public sealed record FileServer(Guid Id, string Name, string Folder);
 
-/// <summary>What the file lists begin with: the person's SSH connections and whether the administrator allows writing to a computer (so a drop target can say why not).</summary>
-public sealed record FileServers(IReadOnlyList<FileServer> Servers, bool Writes);
+/// <summary>What the file lists begin with: the person's SSH connections, whether the administrator allows writing to a computer (so a drop target can say why not), and which of them reaches the computer that was asked for:
+/// a desktop has no files of its own to list, an SSH connection to the same machine has. Null: there is none.</summary>
+public sealed record FileServers(IReadOnlyList<FileServer> Servers, bool Writes, Guid? Here);
+
+/// <param name="Connection">The connection of the session that asks; empty: only the list.</param>
+public sealed record FileServersQuery(Guid Connection = default);
 
 /// <summary>The SSH connections a file can be copied between (decision 42). Execute: the connections may live in JulOS (see <see cref="ListConnections"/>).</summary>
 [ServiceEndpoint("GET", "/api/remote/file-servers")]
 [NoTool("the connections of the person (TOOL-04)")]
-public sealed class ListFileServers(IJulOsLink link, ConnectionBook book, SessionSettings settings, SshRelay terminals) : Service<None, FileServers>
+public sealed class ListFileServers(IJulOsLink link, ConnectionBook book, SessionSettings settings, SshRelay terminals) : Service<FileServersQuery, FileServers>
 {
     public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
 
-    protected override async ValueTask<Result<FileServers>> Run(Call<None> c)
+    protected override async ValueTask<Result<FileServers>> Run(Call<FileServersQuery> c)
     {
         var access = await link.OpenAsync(c.UserId, c.Ct);
         if (!access.Ok) return access.Error!;
         var list = await book.ListAsync(access.Value, c.Ct);
         if (!list.Ok) return list.Error!;
         await settings.CurrentAsync(c.Ct);
-        return new FileServers([.. list.Value.Connections.Where(r => r.Connection.Kind == ConnectionKinds.Ssh).Select(r => new FileServer(r.Connection.Id, r.Connection.Name, r.Connection.Folder))], terminals.UploadEnabled);
+        return new FileServers([.. list.Value.Connections.Where(r => r.Connection.Kind == ConnectionKinds.Ssh).Select(r => new FileServer(r.Connection.Id, r.Connection.Name, r.Connection.Folder))], terminals.UploadEnabled, HereOf(list.Value.Connections, c.In.Connection));
+    }
+
+    /// <summary>The SSH connection of the person to the machine of this one: itself, else one of the same JulOS machine, else one of the same address; one that signs in by itself comes first, as a list cannot ask for a password.</summary>
+    internal static Guid? HereOf(IReadOnlyList<ConnectionRow> all, Guid id)
+    {
+        if (all.FirstOrDefault(r => r.Connection.Id == id) is not { Connection: { } me } row) return null;
+        var address = me.Address.Length > 0 ? me.Address : row.MachineHost ?? "";
+        if (me.Kind == ConnectionKinds.Ssh) return me.Id;
+        return all.Select(r => r.Connection)
+            .Where(c => c.Kind == ConnectionKinds.Ssh && ((me.HostId is not null && c.HostId == me.HostId) || (address.Length > 0 && string.Equals(c.Address, address, StringComparison.OrdinalIgnoreCase))))
+            .OrderBy(c => c.AskEachTime || !(c.HasPassword || c.HasKey) ? 1 : 0).Select(c => (Guid?)c.Id).FirstOrDefault();
     }
 }
 
