@@ -11,7 +11,7 @@ import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from 
 import { buildSessionFrame } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
-import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
+import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
 import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
@@ -465,7 +465,11 @@ function RemoteSession(rootEl) {
     if (d.action === 'skip') return;
     if (d.action === 'wait') return scheduleSize(d.delay);
     gate.sent(now); lastSent = want; client.sendSize(want.w & 0xffff, want.h & 0xffff);
+    refitLater();
   }
+  // a machine that does not take the size tells nothing: when its time is over the picture is fitted again, whole and in the middle
+  let keepTimer = 0;
+  function refitLater() { clearTimeout(keepTimer); keepTimer = setTimeout(fit, KEEPS_AFTER_MS + 100); }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
   document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); if (!document.hidden) { scheduleSize(); shown.schedule(); } });
   addEventListener('pagehide', () => { rows.releaseMods(); incoming.dispose(); if (client) client.disconnect(true); });
@@ -533,7 +537,7 @@ function RemoteSession(rootEl) {
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
