@@ -114,7 +114,7 @@ export function buildComputerBars(frame, a) {
       const b = button(m.id === a.id ? 'on' : '', '', () => { pop.close(); if (m.id !== a.id) a.go(m); });
       const pic = el('span', 'xth');
       if (m.picture) { const img = el('img'); img.alt = ''; img.src = `/api/remote/picture/${encodeURIComponent(m.id)}?v=${Number(m.picture)}`; pic.append(img); } else pic.append(markOf(m.colour, m.label, m.kind, 44));
-      const line = el('span', 'n'); line.append(markOf(m.colour, m.label, m.kind, 24), el('span', 'cut', m.name));
+      const line = el('span', 'n'); if (m.picture) line.append(markOf(m.colour, m.label, m.kind, 24)); line.append(el('span', 'cut', m.name));
       b.append(pic, line); return b;
     };
     const all = button('all', '', () => { pop.close(); a.back(); }); all.append(sign('grid'), document.createTextNode(t('rs.js.sm.all')));

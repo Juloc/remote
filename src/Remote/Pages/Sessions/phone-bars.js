@@ -332,7 +332,7 @@ export function buildPhoneBars(frame, a) {
       // the last picture the server keeps of it (still.js, term-still.js), or its mark large
       const pic = el('span', 'xth');
       if (m.picture) { const img = el('img'); img.alt = ''; img.src = `/api/remote/picture/${encodeURIComponent(m.id)}?v=${Number(m.picture)}`; pic.append(img); } else pic.append(serverMark({ key: m.id, name: m.name, sign: m.kind === 'ssh' ? 'terminal' : 'monitor', colour: m.colour, label: m.label }, root));
-      const line = el('span', 'who'); line.append(icon, name);
+      const line = el('span', 'who'); if (m.picture) line.append(icon); line.append(name);          // without a picture the mark stands there already, large
       const b = button(here ? 'on' : '', () => { shut(); if (!here) a.sessions.open({ href, name: m.name }); }, pic, line); b.title = m.name;
       box.append(b);
     }
