@@ -86,6 +86,9 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
         return quick.Add(access.Sub, stored with { Connection = stored.Connection with { Id = Ids.New(), HasPassword = stored.Secret.Password.Length > 0, HasKey = stored.Secret.PrivateKey.Length > 0 } });
     }
 
+    /// <summary>Whether the id is a quick connection of the person (kept in memory only, never in a list).</summary>
+    public bool IsQuick(JulOsAccess access, Guid id) => quick?.Get(access.Sub, id) is not null;
+
     /// <summary>One connection of the person: a quick one from the server's memory (version <see cref="QuickVersion"/>) or else the vault entry. <paramref name="vaultOnly"/>: the vault entry only (a change or a delete never touches a quick connection).</summary>
     private async ValueTask<Result<(StoredConnection Stored, long Version, DateTimeOffset Updated)>> GetAsync(JulOsAccess access, Guid id, CancellationToken ct, bool vaultOnly = false)
     {

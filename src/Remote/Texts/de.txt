@@ -20,6 +20,7 @@ rs.delete_title = „{name}“ löschen?
 rs.delete_text = Das gespeicherte Login wird mit gelöscht, endgültig. Es gibt keinen Papierkorb.
 rs.search = Verbindungen suchen
 rs.own_address = Mit eigener Adresse
+rs.recent = Zuletzt benutzt
 rs.col.name = Name
 rs.col.kind = Art
 rs.col.target = Ziel

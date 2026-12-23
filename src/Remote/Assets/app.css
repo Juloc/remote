@@ -440,6 +440,8 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .rs-perf .sv-perfc b { font-weight: 600; color: var(--text); }
 .rs2 .rs-perf .rs-linkpill { display: none; }
 
+/* without script there is no row menu: on a phone the list of connections then keeps the edit button (a row's click opens the session) */
+@media (scripting: none) { .table.rich:has(a[href^="/session/"]) .t-acts a.btn.quiet { display: inline-flex; } }
 /* the own icon of a connection stands before its name in the list */
 .conn-icon { width: 1.1em; height: 1.1em; margin-inline-end: var(--s2, .5em); vertical-align: -0.2em; }
 /* the one bar (DECISIONS 32, the owner's reference of 18 Dec): remote icon, session pill (dot, name, arrow), "Fenster N", "Tasten", "Ansicht", clipboard, sound, more. Sizes only, colours from the kit. */

@@ -20,6 +20,7 @@ rs.delete_title = Delete “{name}”?
 rs.delete_text = The stored login is deleted with it, for good. There is no bin.
 rs.search = Search connections
 rs.own_address = With an address of their own
+rs.recent = Last used
 rs.col.name = Name
 rs.col.kind = Kind
 rs.col.target = Target
