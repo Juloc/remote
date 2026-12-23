@@ -59,7 +59,7 @@ internal sealed class StartView(IReadOnlyList<ConnectionRow> rows, IReadOnlyDict
             h.Open(Tag.Strong); h.Text(c.Name); h.Close(Tag.Strong);
             h.Open(Tag.Small);
             if (big && opened.TryGetValue(c.Id, out var at)) h.Stamp(at);
-            else h.T("rs.kind." + c.Kind);
+            else h.T("rs.tile." + c.Kind);
             h.Close(Tag.Small);
             h.Close(Tag.Span);
             if (big) { h.Open(Tag.Span); h.Class("btn primary st-go"u8); Icon.Write(ref h, "play"); h.T("rs.continue"); h.Close(Tag.Span); }
