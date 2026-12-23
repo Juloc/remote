@@ -27,7 +27,7 @@ public sealed record Connection(
     string Layout, string Resolution, bool DriveShare, bool DriveWrite, bool Sound, bool Performance,
     string Program, string WorkDir, bool KeepAlive, string Command,
     bool AskEachTime, bool HasPassword, bool HasKey, string? HostKey, string? CertFingerprint, string? VaultItem = null,
-    string Folder = "", string Icon = "", int? Position = null)
+    string Folder = "", string Icon = "", int? Position = null, string Colour = "", string Label = "")
 {
     /// <summary>Whether a secret is stored (a person who typed one is never asked for it again).</summary>
     public bool HasSecret => HasPassword || HasKey;

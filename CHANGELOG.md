@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Added: the start page switches between a list and tiles (kept on each device). Every machine has a mark with its own colour, a label of two characters and a sign for terminal or desktop; colour and label can be chosen in the form of the connection, under "Look and place".
 - Added: open computers stand side by side in tabs, at the top or the left. Switching takes no time, every computer stays connected; one in the back pauses its picture and is silent, a terminal goes on. On a phone the name in the bar leads to the others.
 - Fixed: sound is on after connecting and after a broken line, unless you switched it off; the microphone can be switched on again.
 - Fixed: Ctrl+V keeps what you copied on the remote computer (formatting, files, pictures), waits until the computer has the new text, pastes cells of Excel and Word as text and files at once. A held Ctrl stays held. Accents and AltGr characters arrive whole.

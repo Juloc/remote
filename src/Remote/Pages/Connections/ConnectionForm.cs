@@ -73,7 +73,7 @@ internal static class ConnectionForm
             Opt("layout"), ssh ? null : Opt("resolution"), form.Get("driveShare") == "1", form.Get("driveWrite") == "1", rdp ? form.Get("sound") == "1" : null, rdp && form.Get("performance") == "1",
             Opt("program"), Opt("workDir"), form.Get("keepAlive") == "1", Opt("command"),
             form.Get("askEachTime") == "1", Opt("password"), Opt("privateKey"), Opt("passphrase"), form.Get("forgetSecret") == "1",
-            Folder: FolderOf(form), Icon: Opt("icon"), Position: PositionOf(form));
+            Folder: FolderOf(form), Icon: Opt("icon"), Position: PositionOf(form), Colour: Opt("color"), Label: Opt("label"));
     }
 
     /// <summary>
@@ -153,8 +153,12 @@ internal static class ConnectionForm
                 new FormControl("privateKey", "rs.f.key", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxKey).NoEcho().Hint(c?.HasKey == true ? "rs.f.secret_kept" : "rs.f.key_hint"),
                 new FormControl("passphrase", "rs.f.passphrase", state, ControlKind.Password, maxLength: ConnectionRules.MaxPassword).NoEcho().Hints("new-password"))));
         }
-        fields.Add(new Card("rs.g.icon", new MarkChoice(state, ConnectionRules.Icons, icon: c?.Icon ?? "").SymbolsOnly("icon", "rs.f.icon").NoneShows(ConnectionKinds.IconOf(isNew ? kind : c?.Kind ?? kind)),
-            new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint")));
+        // what is rarely used stands under a fold: the mark of the machine (colour, label, the sign in its corner) and the place in the list; open when something of it is set or was just typed
+        fields.Add(new FoldCard("rs.g.more",
+            new MarkChoice(state, ConnectionRules.Icons, color: c?.Colour ?? "", icon: c?.Icon ?? "").NoneShows(ConnectionMark.SignOf(isNew ? kind : c?.Kind ?? kind, "")),
+            new FormControl("label", "rs.f.label", state, maxLength: ServerMark.MaxLabelUnits, start: c?.Label ?? "").Hint("rs.f.label_hint").Raw().Hints("off"),
+            new FormControl("position", "rs.f.position", state, ControlKind.Number, start: c?.Position?.ToString(CultureInfo.InvariantCulture) ?? "").Range("1", ConnectionRules.MaxPosition.ToString(CultureInfo.InvariantCulture)).Hint("rs.f.position_hint"))
+        { Open = state.Entered || c is { Colour.Length: > 0 } or { Label.Length: > 0 } or { Icon.Length: > 0 } or { Position: not null } });
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
         fields.Add(new El(Tag.Div, new LinkButton("/connections", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions"));
         return new Form(action, [.. fields]) { Id = isNew ? "conn-new" : null };

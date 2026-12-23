@@ -36,6 +36,8 @@ public static class ConnectionJson
         if (c.Folder.Length > 0) doc["folder"] = c.Folder;
         if (c.Icon.Length > 0) doc["icon"] = c.Icon;
         if (c.Position is { } position) doc["position"] = position;
+        if (c.Colour.Length > 0) doc["colour"] = c.Colour;
+        if (c.Label.Length > 0) doc["label"] = c.Label;
         return doc;
     }
 
@@ -56,7 +58,7 @@ public static class ConnectionJson
                 Text(o["domain"]), Text(o["notes"]), Text(o["layout"], ConnectionRules.DefaultLayout), Text(o["resolution"]),
                 Bool(o["driveShare"]), Bool(o["driveWrite"]), Bool(o["sound"], true), Bool(o["performance"]),
                 Text(ssh?["program"], "shell"), Text(ssh?["workDir"]), Bool(ssh?["keepAlive"]), Text(ssh?["command"]),
-                Bool(o["askEachTime"]), password.Length > 0, key.Length > 0, Null(trust?["hostKey"]), Null(trust?["cert"]), ConnectionRules.VaultItemId(Null(o["vaultItem"])), Text(o["folder"]), ConnectionRules.IconOf(Text(o["icon"])), PositionOf(o["position"]));
+                Bool(o["askEachTime"]), password.Length > 0, key.Length > 0, Null(trust?["hostKey"]), Null(trust?["cert"]), ConnectionRules.VaultItemId(Null(o["vaultItem"])), Text(o["folder"]), ConnectionRules.IconOf(Text(o["icon"])), PositionOf(o["position"]), ConnectionRules.ColourOf(Text(o["colour"])), ConnectionRules.LabelOf(Text(o["label"])));
             return new StoredConnection(connection, new ConnectionSecret(password, key, Text(secret?["passphrase"])));
         }
         catch (InvalidOperationException) { return null; }
