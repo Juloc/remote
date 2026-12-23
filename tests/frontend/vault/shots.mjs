@@ -38,7 +38,7 @@ async function unlock(page) {
   await page.fill('.vt-pop input[name=email]', EMAIL);
   await page.fill('.vt-pop input[name=vt-master]', PASSWORD);
   await page.click('.vt-pop .vt-primary');
-  await page.waitForSelector('.vt-row', { timeout: 15000 });
+  await page.waitForSelector('.vt-entry', { timeout: 15000 });
 }
 
 const page = await open(1440, 900);
@@ -52,24 +52,22 @@ await page.locator('.rs-bar button', { hasText: 'Tresor' }).click();
 await unlock(page);
 await page.waitForTimeout(400);
 await page.screenshot({ path: OUT + '2-passend.png' });
-await page.locator('.vt-row').first().click({ button: 'right' });
+await page.locator('.vt-entry.open .vt-act', { hasText: 'Mehr' }).click();
 await page.waitForTimeout(300);
-await page.screenshot({ path: OUT + '3-kontextmenue.png' });
-await page.keyboard.press('Escape');
-await page.click('text=Alle 36 Einträge');
-await page.waitForTimeout(400);
-await page.screenshot({ path: OUT + '4-alle-eintraege.png' });
+await page.screenshot({ path: OUT + '3-mehr.png' });
+await page.fill('.vt-pop input[type=search]', 'archiv');
+await page.waitForTimeout(300);
+await page.screenshot({ path: OUT + '4-suche.png' });
 await page.fill('.vt-pop input[type=search]', 'büro-pc');
-await page.waitForTimeout(300);
-await page.locator('.vt-row').first().click();
+await page.locator('.vt-entry-head').first().click();
+await page.locator('.vt-entry.open .vt-act', { hasText: 'Mehr' }).click();
+await page.locator('.vt-entry.open .vt-act', { hasText: 'Anzeigen' }).click();
 await page.waitForTimeout(600);
-await page.screenshot({ path: OUT + '5-detail.png' });
-await page.keyboard.press('Escape');
-await page.locator('.rs-bar button', { hasText: 'Tresor' }).click();
-await page.waitForTimeout(300);
-await page.locator('.vt-row').first().click();
+await page.screenshot({ path: OUT + '5-anzeigen.png' });
+await page.locator('.vt-head .vt-ib').first().click();
+await page.locator('.vt-entry.open .vt-act', { hasText: 'Passwort einsetzen' }).click();
 await page.waitForTimeout(600);
-await page.screenshot({ path: OUT + '6-eingetippt-toast.png' });
+await page.screenshot({ path: OUT + '6-eingesetzt-toast.png' });
 console.log('typed:', await page.evaluate(() => window.__typed));
 
 const phone = await open(375, 780);
