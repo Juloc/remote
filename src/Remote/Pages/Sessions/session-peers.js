@@ -23,13 +23,15 @@ export function createPeers(self, Channel = globalThis.BroadcastChannel) {
   const key = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10);
   const peers = new Map();
   const me = () => ({ key, name: self.name, href: self.href });
-  if (typeof Channel !== 'function') return { key, list: () => [{ ...me(), self: true }], ask: async () => {}, close() {} };
+  if (typeof Channel !== 'function') return { key, list: () => [{ ...me(), self: true }], ask: async () => {}, put() {}, onPut() {}, close() {} };
+  let take = null;
   const ch = new Channel('rs.sessions');
   const say = (t) => { try { ch.postMessage({ t, ...me() }); } catch { /* closed */ } };
   ch.onmessage = (e) => {
     const m = e.data;
     if (m && m.t === 'bye' && typeof m.key === 'string') { peers.delete(m.key); return; }
     if (m && m.t === 'who') { say('here'); return; }
+    if (m && m.t === 'put') { if (m.to === key && typeof m.person === 'string' && typeof m.text === 'string' && m.text.length <= 65536) take?.({ person: m.person, text: m.text }); return; }
     const p = peerEntry(m);
     if (!p || p.key === key) return;
     peers.set(p.key, p);
@@ -43,6 +45,9 @@ export function createPeers(self, Channel = globalThis.BroadcastChannel) {
     list: () => [{ ...me(), self: true }, ...[...peers.values()].map((p) => ({ ...p, self: false }))],
     /** Asks the others again (a page may have gone without a word): the list is fresh after a short moment. */
     ask() { peers.clear(); try { ch.postMessage({ t: 'who' }); } catch { /* closed */ } return new Promise((r) => setTimeout(r, 150)); },
+    /** A text for one other page (the menu of the terminal, term-actions.js): only the page named takes it. */
+    put(to, { person, text }) { try { ch.postMessage({ t: 'put', to, person, text }); } catch { /* closed */ } },
+    onPut(fn) { take = fn; },
     close() { bye(); removeEventListener('pagehide', bye); ch.close(); },
   };
 }
@@ -54,6 +59,7 @@ export function createPeers(self, Channel = globalThis.BroadcastChannel) {
 export function sessionList({ name, inDesk }, win = window, peers = createPeers({ name, href: win.location.pathname + win.location.search })) {
   return {
     list: () => peers.list(), ask: () => peers.ask(),
+    put: (to, message) => peers.put(to, message), onPut: (fn) => peers.onPut(fn),
     open(s) { if (inDesk) win.baseDesk.open(s.href, s.name); else win.location.href = s.href; },
   };
 }

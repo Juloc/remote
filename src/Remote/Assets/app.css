@@ -520,3 +520,8 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
   :root:not([data-scheme="light"]) .rs2 .quick .qbtn { background: transparent !important; box-shadow: none !important; }
   :root:not([data-scheme="light"]) .rs2 .quick .qbtn[aria-pressed="true"] { background: var(--accent-soft) !important; }
 }
+
+/* The keys that fit the program in front (key-sets.js, docs/DECISIONS.md 43): the small line above the row and the arrow to the other page. */
+.rs2 .keysfor { margin: 0; padding: 4px 12px 0; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs2 .keysfor[hidden] { display: none; }
+.rs2 .keysrow .btn.keyspage { flex: 0 0 auto; min-width: 44px; }

@@ -299,10 +299,21 @@
 .term-banner { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); max-width: min(92%, 560px); z-index: 20; padding: 8px 14px; border-radius: 999px;
   background: var(--text); color: var(--bg); font: 500 .8125rem/1.25 system-ui, sans-serif; text-align: center; pointer-events: none; }
 
-.term-menu { position: absolute; z-index: 25; display: flex; gap: 2px; padding: 4px; border-radius: 14px; box-shadow: 0 2px 10px rgb(0 0 0 / .35);
-  background: var(--text); color: var(--bg); touch-action: manipulation; }
-.term-menu button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 500 .875rem system-ui, sans-serif; cursor: pointer; }
-.term-menu button:hover, .term-menu button:active { background: rgb(255 255 255 / .16); }
+.term-menu { position: absolute; z-index: 35; display: flex; flex-direction: column; min-width: 13rem; max-width: min(20rem, calc(100% - 8px)); max-height: calc(100% - 8px); overflow-y: auto; box-sizing: border-box; padding: 4px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-m, 14px); box-shadow: var(--shadow, none); background: var(--surface-2); color: var(--text); touch-action: pan-y; }
+.term-menu-head { flex: 0 0 auto; max-height: 5.5em; overflow: auto; margin: 0 0 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); color: var(--text-2);
+  font: .75rem/1.35 ui-monospace, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: bidi-override; direction: ltr; }
+.term-menu button { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-s, 10px); background: transparent; color: inherit; font: 500 .875rem system-ui, sans-serif; text-align: start; cursor: pointer; }
+.term-menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-menu button .icon { flex: 0 0 auto; width: 18px; height: 18px; }
+.term-menu button:hover, .term-menu button:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
+.term-menu button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.rs-phone .term-menu button { min-height: 44px; }
+@media (pointer: coarse) { .term-menu button { min-height: 44px; } }
+
+/* the dotted line under an address or a path while the pointer is over it (term-under.js) */
+.term-under span { position: absolute; z-index: 9; height: 0; border-bottom: 1px dotted var(--screen-ink, var(--text)); pointer-events: none; }
+.term-host .xterm.under-link, .term-host .xterm.under-link .xterm-screen { cursor: context-menu; }
 
 .term-dialog { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgb(8 10 14 / .78); }
 .term-dialog .box { width: min(92vw, 460px); max-height: 92%; overflow: auto; padding: 20px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px;

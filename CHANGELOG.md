@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: Remote offers what fits. A right click (a long press on a phone) in a terminal shows a menu for what is there: download or copy a file to another server, open a web address, paste a marked text into another terminal; on a phone the key row follows the program in front (terminal, writing, browser, files); a password question is noticed again after a wrong password, and what you paste there never enters the clipboard history.
 - Changed: the vault has one simpler view on phone and computer: the entries for this computer first, one unfolded with large buttons (password, user, 2FA code, copy, more), a PIN pad when locked and a lock button on top; when a password is asked for, one suggestion floats over the picture instead of the row of pills.
 - Changed: the clipboard, the files of a terminal and the vault open in one place: a panel beside the picture on a computer (it stays open while you work), a sheet from below on a phone with five buttons under the keys (paste, clips, files, vault, keyboard).
 - Added: the clipboard keeps the last texts, pictures and files you copied, from all computers, with a preview; one press pastes them. It lives until Remote is closed, and passwords from your vault never enter it. Texts and commands you pin are kept, encrypted, and are on all your devices.
