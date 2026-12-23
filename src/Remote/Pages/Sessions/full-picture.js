@@ -27,9 +27,10 @@ export function followFullScreen({ root, frame, active, onChange = () => {}, onT
   const peek = new EdgePeek();
   let timer = 0, top = false, at = null;
   const open = (b) => !!b.querySelector('[aria-expanded="true"]');
-  const tellTop = (target) => { const now = peek.bar === 'top' && (frame.top.contains(target) || open(frame.top)); if (now !== top) { top = now; onTop(now); } };
+  const setTop = (now) => { if (now !== top) { top = now; onTop(now); } };
+  const tellTop = (target) => setTop(peek.bar === 'top' && (frame.top.contains(target) || open(frame.top)));
   const under = () => { if (at) tellTop(doc.elementFromPoint(at.x, at.y)); };
-  const show = (bar) => { peek.set(bar); root.classList.toggle('peek-top', bar === 'top'); root.classList.toggle('peek-bottom', bar === 'bottom'); if (bar === 'top') under(); else tellTop(null); };
+  const show = (bar) => { peek.set(bar); root.classList.toggle('peek-top', bar === 'top'); root.classList.toggle('peek-bottom', bar === 'bottom'); setTop(bar === 'top'); };          // it comes in where the mouse rests
   const on = () => root.classList.contains('only-picture');
   doc.addEventListener('fullscreenchange', () => {
     clearTimeout(timer); show('');

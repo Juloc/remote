@@ -37,8 +37,9 @@ test('brushing the top edge says nothing; the bar has the mouse until it is back
   const s = screen(t);
   s.move(0, s.picture); s.tick(DWELL_MS - 50); s.move(200, s.picture); s.tick(2000);
   assert.deepEqual(s.told, []);
-  s.move(0, s.picture); s.move(1, s.inBar); s.tick(DWELL_MS); s.move(1, s.inBar);
-  assert.deepEqual(s.told, [true]);
+  s.move(0, s.picture); s.tick(DWELL_MS);
+  assert.deepEqual(s.told, [true], 'the bar comes in under a mouse that rests at the edge');
+  s.move(1, s.inBar); assert.deepEqual(s.told, [true]);
   s.move(60, s.picture);
   assert.deepEqual(s.told, [true, false], 'at once, not only when the bar has gone');
 });

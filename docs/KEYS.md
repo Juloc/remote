@@ -27,11 +27,9 @@ What a session page gets of the keyboard and the mouse, and what is done with it
 - **Ways out:** Ctrl+Alt+Shift pressed and let go alone; the right Ctrl alone (off at first; Keys menu, "Give the keys back to the browser"). Everything pressed on the machine is let go, and the keys are the browser's until a press into the session. In full screen the bar at the top edge is the third: the keys are the browser's only while the mouse is on it or a menu of it is open; back over the picture they are the machine's again without a press. The line that says so comes once per way out on a device.
 - **Ctrl+W of a tab, Alt+F4:** no page can stop these, so the browser asks before it closes the page: with Ctrl held only in a tab (an app window hands Ctrl+W out), with Alt held everywhere, never for a click on the cross. Ctrl+T, N and Tab of a tab cannot be stopped: use the app window.
 
-## What the JulOS desk has to do
+## In the JulOS desk
 
-The lock belongs to the page at the top, so the desk takes it for the window. Until it does, everything works except Esc, Alt+Tab, Alt+F4 and the Windows key in full screen.
+The lock belongs to the page at the top, so the desk takes it for the window: `base.desk.keys` in the base (its decision 967, `FrameKeys.js` and `baseDesk.keys`). Until the desk has it, everything works except Esc, Alt+Tab, Alt+F4 and the Windows key in full screen.
 
-1. The frame: `allow="fullscreen; clipboard-read; clipboard-write; microphone"`.
-2. Listen for `{ t: 'base.desk.keys', all: true | false }`, only from the frame's own `contentWindow` and at the app's exact origin. `all: true`: this session wants all keys. Forget it when the frame loads again or closes.
-3. When `all` is true, this window is the front one and `document.fullscreenElement` is set (the frame, or the desk itself): `navigator.keyboard.lock()` without a list. Else `navigator.keyboard.unlock()`. Check again on every message, on `fullscreenchange` and when another window comes to the front.
-4. Optional: answer `{ t: 'base.desk.keys', locked: true | false }` to the frame, at the app's origin; it shows its hint then.
+- Remote tells its frame's parent `{ t: 'base.desk.keys', all: true }` while a session has the keys and `all: false` when they are given back; it hears `{ t: 'base.desk.keys', locked: true | false }`.
+- The desk holds the keys while this window is in front, something is in full screen and the desk names the app for it: `DeskFrame.Asks` with `microphone clipboard-read autoplay keys` for Remote. It forgets the wish when the page loads again or the window closes.

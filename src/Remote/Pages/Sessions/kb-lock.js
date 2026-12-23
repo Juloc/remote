@@ -4,7 +4,8 @@
  * Who locks: this page when nothing frames it, the page of tabs around it (the same server), or the JulOS desk. The desk is another place, so it is told what is wanted and locks itself:
  *   to the desk    { t: 'base.desk.keys', all: true | false }     all keys are wanted (a session is open and has them), or not any more
  *   from the desk  { t: 'base.desk.keys', locked: true | false }  optional: whether it holds the lock now, for the hint
- * Posted to window.parent at the desk's origin only, and taken only from there. No DOM of its own (tests/frontend/session/kb-lock.test.mjs).
+ * Posted to window.parent at the desk's origin only, and taken only from there. The base's helper sends it (baseDesk.keys, base decision 967) once the copy of the base has it; until then this page does, and says it again after its
+ * load, for the desk forgets what a window wanted whose page loads. No DOM of its own (tests/frontend/session/kb-lock.test.mjs).
  * ===================================================================== */
 
 export const KEYS_MESSAGE = 'base.desk.keys';
@@ -21,10 +22,12 @@ export function createKeyLock({ doc, nav, say, texts, desk = null }) {
   let told = false, wanted = false, asked = false;
   const once = (text) => { if (told) return; told = true; say(text); };
   const unlock = () => { if (canLock(nav) && typeof nav.keyboard.unlock === 'function') nav.keyboard.unlock(); };
+  const helper = () => typeof desk.win.baseDesk?.keys === 'function';
+  const tellDesk = () => { if (helper()) desk.win.baseDesk.keys(asked); else desk.win.parent.postMessage({ t: KEYS_MESSAGE, all: asked }, desk.origin); };
+  const onLoad = () => { if (asked && !helper()) tellDesk(); };
   async function apply() {
     if (desk) {
-      if (asked === wanted) return;
-      asked = wanted; desk.win.parent.postMessage({ t: KEYS_MESSAGE, all: wanted }, desk.origin);
+      if (asked !== wanted) { asked = wanted; tellDesk(); }
       return;
     }
     if (!doc.fullscreenElement || !wanted) { unlock(); return; }
@@ -37,9 +40,9 @@ export function createKeyLock({ doc, nav, say, texts, desk = null }) {
     if (e.data.locked) once(texts.locked);
   };
   doc.addEventListener('fullscreenchange', apply);
-  if (desk) desk.win.addEventListener('message', onMessage);
+  if (desk) { desk.win.addEventListener('message', onMessage); desk.win.addEventListener('load', onLoad); }
   return {
     want(on) { wanted = !!on; return apply(); },
-    stop() { doc.removeEventListener('fullscreenchange', apply); if (desk) desk.win.removeEventListener('message', onMessage); },
+    stop() { doc.removeEventListener('fullscreenchange', apply); if (desk) { desk.win.removeEventListener('message', onMessage); desk.win.removeEventListener('load', onLoad); } },
   };
 }

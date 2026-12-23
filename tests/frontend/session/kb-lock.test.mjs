@@ -54,3 +54,12 @@ test('framed by the desk: it is told once per change, at its origin only, and th
   answer(); answer();
   assert.deepEqual(f.said, ['locked']);
 });
+test('framed: said again after the load of the page (the desk forgot it), and through the helper of the base when it has one', async () => {
+  const sent = [], on = {}, win = { parent: { postMessage: (m) => sent.push(m.all) }, addEventListener: (t, h) => { on[t] = h; }, removeEventListener: () => {} };
+  const f = fake(locks().nav, { win, origin: 'https://os.example.com' });
+  on.load(); assert.deepEqual(sent, []);
+  await f.lock.want(true); on.load(); assert.deepEqual(sent, [true, true]);
+  const said = []; win.baseDesk = { keys: (all) => said.push(all) };
+  await f.lock.want(false); await f.lock.want(true); on.load();
+  assert.deepEqual([sent.length, said], [2, [false, true]], 'the helper says it again by itself');
+});
