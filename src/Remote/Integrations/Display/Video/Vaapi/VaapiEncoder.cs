@@ -206,8 +206,9 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
     }
 
     // A key frame and a picture that follows it, to see that the whole path works, then back to the start. A driver that takes the config can
-    // still fail at the first picture, and one that codes key frames can still refuse every picture after them. The second picture differs, so
-    // that it has something to code.
+    // still fail at the first picture, and one that codes key frames can still refuse every picture after them. The second picture differs in
+    // one small patch, so that it has something to code. The driver's rate control remembers these pictures: at some sizes the first real key
+    // frame comes out coarser than from a fresh encoder and is sharp a few pictures later.
     private void TestPicture()
     {
         using var frame = new I420Frame(Width, Height);
@@ -218,9 +219,9 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
             throw new VaapiException("the test picture came out empty");
         }
 
-        for (var row = 0; row < Height; row++)
+        for (var row = 0; row < Math.Min(16, Height); row++)
         {
-            frame.Y.Slice(row * frame.StrideY, Width).Fill((byte)(16 + row / 8 % 2 * 200));
+            frame.Y.Slice(row * frame.StrideY, Math.Min(16, Width)).Fill(200);
         }
 
         frame.MarkChanged();
