@@ -1,5 +1,7 @@
 # Parity with JulOS 0.37
 
+**Superseded on 23 Dec 2026 by `GAPS-0.37.md`**, which compares how it feels to use; this list counts features.
+
 The owner's order of 13 Dec 2026 (through the coordinator): Remote gets every setting and function the remote part of JulOS 0.37 had, better file copy and paste, and what helps from an outside project. This list was read from JulOS tag `v0.37.0` and today's Remote (13 Dec). State: **same**, **partly**, **missing**, **left out (decision)**, **not Remote's** (it belongs to JulOS or base), and **built** once a wave delivers it. `w/` is `src/JulOS.Frontend/wwwroot` of JulOS 0.37.
 
 Waves (one builder each, disjoint files): **W1** small finds and the trust step (decision 29), **W2** connection list and form, **W3** files and clipboard, **W4** session extras (PC and phone), **W5** terminal (tabs, panes, reattach, SFTP files).

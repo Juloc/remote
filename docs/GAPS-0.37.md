@@ -1,0 +1,32 @@
+# What Remote still does worse than JulOS 0.37
+
+The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at least as good and usable as in the old one, on the PC and on the phone. Two reviewers compared the code of both by the steps of daily use (not by features, as `PARITY-0.37.md` does; that list was too kind on sound, microphone, paste and the kept session). Old paths: `src/JulOS.Frontend/wwwroot` of JulOS tag `v0.37.0`. State: **open**, **built** (in code, tested), **seen** (looked at beside the old one).
+
+| # | Where | What the old one does and Remote does not | State |
+|---|---|---|---|
+| 1 | both | Sound is on after connecting, also after a broken line, unless switched off (`app.js` startAudio) | open |
+| 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | open, base |
+| 3 | PC | Ctrl+V only presses the key when the machine holds the newer copy; formatting, files and pictures copied there survive (`paste-rules.js` vmHolds) | open |
+| 4 | PC | Ctrl+V waits until the machine took the new clipboard, else the text before is pasted (PasteGate) | open |
+| 5 | PC | Cells of Excel and Word are pasted as text, files are sent and then pasted (classifyPaste) | open |
+| 6 | PC | A held Ctrl goes on after a paste (Ctrl held, V, S saves) | open |
+| 7 | PC | Characters come from a text field: dead keys and AltGr work | open |
+| 8 | both | An own session comes back without a question after a reload or a switch (`kept.js` decide) | open |
+| 9 | phone | The page gets smaller when the keyboard opens (`interactive-widget=resizes-content`; the visible area on an iPhone) | open, base and Remote |
+| 10 | phone | A keyboard closed with the back gesture comes back with one tap; the key closes it too | open |
+| 11 | phone | A modifier is released after the next key or tap | open |
+| 12 | phone | With the keyboard open the picture can be moved by hand | open |
+| 13 | phone | Backspace and corrections of the keyboard do not remove wrong letters | open |
+| 14 | both | Paste says why the clipboard of the device could not be read instead of pasting something old | open |
+| 15 | both | Terminals try for ten minutes and at once when the page is visible again | open |
+| 16 | phone | Swiping, corrections and dictation in the terminal (own text field, `terminal-session.js` externalKeyboard) | open |
+| 17 | both | One click on a connection opens it (the name opens the form today); "Continue" and the last used ones come first | open |
+| 18 | both | All programs of the machine can be started (the list is cut at 80); search | open |
+| 19 | both | In the JulOS window: full screen, clipboard and microphone (`allow` of the frame) | open, base |
+| 20 | phone | More height for the picture: 56 px of bars instead of 160 | open |
+| 21 | both | Switching between machines without a page load; the one just left stays in the list | open, with the tabs |
+| 22 | PC | A tab number of a closed terminal is free again | open |
+| 23 | PC | Full screen can be only the picture | open |
+| 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | open |
+| 25 | both | A terminal can be shared with an AI | open, later |
+| 26 | both | The layout of the browser's keys follows the connection (today always German) | open |
