@@ -30,3 +30,4 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | built |
 | 25 | both | A terminal can be shared with an AI | open, later |
 | 26 | both | The layout of the browser's keys follows the connection (today always German) | built |
+| 27 | PC | The fast engine: the server's own H.264 passed on | seen with xrdp 0.10.7 of the Debian backports (`RDPGFX.md`); the xrdp of Debian 13 itself has none |

@@ -7,6 +7,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Fixed: on a phone the sign of the microphone no longer pushes the menu off the screen.
 - Improved: the sound of a computer no longer crackles every now and then and keeps its pitch; your voice reaches the computer without a hiss.
 - Fixed: the setting "Pass the picture through" works with a Linux desktop (xrdp with H.264, on Debian 13 from the backports): before, Remote gave up at the first picture of the sign-in window and used its own encoder without saying so. It stays on when a session is taken back after a break.
+- Improved: with a graphics card in the server a small change on the screen costs the browser half as many pictures.
 - Fixed: copy and paste between this device and the computer: the newest copy wins on both sides, what you copied elsewhere is never written over by an older copy of the computer, and text arrives although you change the window right after Ctrl+C.
 - Added: folders can be pasted with Ctrl+V, not only dropped.
 - Added: a small helper for Linux desktops (`tools/linux-desktop`), so pictures can be copied and pasted in both directions there.

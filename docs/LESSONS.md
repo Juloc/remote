@@ -51,3 +51,13 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** a test for this fix held a real container name and real network addresses; the push was stopped before anything left the machine.
 - **Why:** the values were copied from the log that showed the fault.
 - **What prevents it now:** examples only from 192.0.2.x, 198.51.100.x, 203.0.113.x and example.com, also in a hurry; the fault is described, not pasted.
+
+## 2026-12-23: two switches that did nothing, and nobody noticed
+- **What happened:** the microphone was "built" but refused in every session opened from the list, and "Pass the picture through" silently used the own encoder with every xrdp. Both had green tests.
+- **Why:** the microphone was looked at on the session page alone, not in the frame of the tabs, which people use; the fall-back of the picture is meant to be silent, and the test server sent something no real server sends first.
+- **What prevents it now:** a feature is looked at on the way a person takes (from the list), with the proof at the other end (the tone recorded on the machine, the name of the encoder in the performance line).
+
+## 2026-12-23: the measuring tool toggled twice
+- **What happened:** the window that changes its colour on a click counted every click twice, so the times to the changed picture had a tail of 300 ms that was not there.
+- **Why:** a GTK handler that does not return True is called again.
+- **What prevents it now:** before a measurement the tool itself is counted: four clicks, four changes.

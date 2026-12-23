@@ -78,6 +78,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // So long a desktop that can follow the window gets to take the asked size before the picture is scaled instead.
     private const int FollowGraceMs = 5000;
     private const int SharpenGapMs = 30;
+
+    // A GPU encoder takes up to eight repeats to make a still picture sharp. The first two follow at once, the others take their time: one after the other they
+    // kept the line and the browser's decoder busy for a quarter of a second after every small change (28 pictures a second for a click every 250 ms, now 14).
+    private const int SharpenQuick = 2;
+    private const int SharpenLaterMs = 150;
     private const int IdleWaitMs = 250;
 
     // Verlustfreie Nachbesserung ruhender Teile (REMOTE_STREAM_REFINE=off schaltet sie ab, zum Vergleichen): hoechstens dieser Teil der Bitrate,
@@ -1293,6 +1298,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         long lastEncodedAt = 0;
         var needKey = true;
         var encodedAny = false;
+        var repeats = 0;
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -1395,6 +1401,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                             ClearRefinements();
                             encodedAny |= Send(encoder, frame, needKey);
                             needKey = false;
+                            repeats = 0;
                             lastEncodedAt = Environment.TickCount64;
                         }
 
@@ -1418,11 +1425,12 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
                 }
                 else if (encodedAny && !encoder.IsSharp)
                 {
-                    var due = lastEncodedAt + SharpenGapMs;
+                    var due = lastEncodedAt + (encoder.IsHardware && repeats >= SharpenQuick ? SharpenLaterMs : SharpenGapMs);
                     if (now >= due)
                     {
                         Send(encoder, frame, needKey);
                         needKey = false;
+                        repeats++;
                         lastEncodedAt = Environment.TickCount64;
                         wait = 0;
                     }
