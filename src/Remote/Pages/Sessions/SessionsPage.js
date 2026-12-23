@@ -23,6 +23,7 @@ if (root) {
 function start(rootEl) {
   document.documentElement.classList.add('rs-live');
   const tabs = createFrameTabs(rootEl, {
+    open: asked ? '/session/' + asked : undefined,
     key: 'rs.tabs.open', title: 'Remote', start: { href: '/connections', name: t('rs.js.tabs_start'), icon: 'list' },
     allow: 'fullscreen; microphone; clipboard-read; clipboard-write; autoplay',
     isPage: isSessionHref, keyOf: machineOf,
@@ -43,5 +44,5 @@ function start(rootEl) {
   const query = matchMedia(MEDIA_QUERY), fit = () => tabs.bare(isPhone(query));
   query.addEventListener('change', fit); fit();
   followVisibleArea({ root: rootEl, onKeyboard: () => {} });
-  if (asked) { history.replaceState(null, '', '/sessions'); tabs.open('/session/' + asked); }
+  if (asked) history.replaceState(null, '', '/sessions');
 }
