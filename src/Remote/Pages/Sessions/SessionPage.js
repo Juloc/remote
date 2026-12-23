@@ -6,7 +6,7 @@
 import { t, tk, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
-import { sessionList } from './session-peers.js';
+import { otherSessions, sessionList } from './session-peers.js';
 import { el, sleep, allowButton, OWN_NETWORK, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame, keepPageSize } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
@@ -186,7 +186,7 @@ function RemoteSession(rootEl) {
   const diagClip = createDiagSheet(frame, { title: t('rs.js.diag_clip'), close: t('rs.js.diag_close'), lines: async () => clipDiag.lines({ perm: await queryState(), kind: browserKind() }) });
   const own = isOwn(location.search);                          // this page is the window of a session (popout.js)
   let popped = null, stopPopWatch = null, autoTake = own;
-  const common = { t, own, keyOuts: () => outRows(grab, t), popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
+  const common = { t, own, notes: spec.notes, elsewhere: () => elsewhere(), keyOuts: () => outRows(grab, t), popOut: () => popOut(), pinBack: () => { if (client) client.disconnect(true); window.close(); }, diag: { audio: () => { if (ui.pop) ui.pop.close(); diagAudio.toggle(); }, clip: () => { if (ui.pop) ui.pop.close(); diagClip.toggle(); } }, micStop: () => toggleMic(), kind: spec.kind, machine: !!spec.machine, info, extra: () => { if (openExtra({ win: window, pathname: location.pathname }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); }, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), settings: { rows: () => settingRows() } };
   const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   /* the performance line (statusbar.js: fps, response, rate, size, encoder, quality): on or off, kept on this device */
   const perfStore = 'rs.perfline';
@@ -231,6 +231,7 @@ function RemoteSession(rootEl) {
   /* the open sessions of this browser for the session pill */
   const inDesk = inDeskWindow(readDeskPage());
   const sessions = sessionList({ name: spec.name, inDesk });
+  sessions.onPut((m) => { if (m.person === rootEl.dataset.person && toMachine(m.text) === 'sent') note(t('rs.js.tm.received'), 3000); });          // a text given from another open session (the menu "Clipboard")
   /** Builds the two bands for the layout now (a phone's or a computer's) and returns what they offer to the page. */
   const buildBands = () => (phone
     ? buildPhoneBars(frame, { ...common, panel, name: spec.name, back: toConnections, sessions, rows, fitKeys, taskbar, ph: phoneThings() })
@@ -244,7 +245,7 @@ function RemoteSession(rootEl) {
         zoom: { percent: () => zoomPercent(k), fixed: ownSize, step: (dir) => setK(stepK(k, dir)), set: (p) => setK(kForPercent(p)) },
         resolution: () => stored.resolution, setResolution: (v) => setResolution(v),
         performance: settingsOf(spec.kind).performance ? () => !!stored.performance : null, setPerformance: (v) => keepSetting('performance', v),
-        quality: () => quality, setQuality, perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) }, popOut, pinBack: common.pinBack,
+        redraw: () => { if (client && client.connected) client.requestPicture(); fit(); }, quality: () => quality, setQuality, perf: { on: () => perfOn, toggle: () => setPerfLine(!perfOn) }, popOut, pinBack: common.pinBack,
       },
       sound: settingsOf(spec.kind).sound ? {
         on: soundOn, toggle: () => toggleSound(), volume: () => loadVolume(localStorage), setVolume,
@@ -288,7 +289,11 @@ function RemoteSession(rootEl) {
   const stopWindowBar = () => { agentBar.stop(); desk.lost(); rows.setFit(null); };
 
   /* the clipboard (clip-page.js): the history of all servers, the pins and the panel; lives longer than one connection */
+  /* which way the clipboard goes (the menu "Clipboard"), kept per connection on this device: 'both', 'to' the machine, 'from' it */
+  const dirKey = 'rs.clipdir.' + spec.id;
+  let clipDir = (() => { try { const v = localStorage.getItem(dirKey); return v === 'to' || v === 'from' ? v : 'both'; } catch { return 'both'; } })();
   const clipboard = createClipboard({
+    phone: () => phone, others: () => otherSessions(sessions),
     root: rootEl, spec, panel, pane: clipPane, say: (text, ms) => note(text, ms),
     actions: {
       target: () => (client && client.connected ? { kind: 'picture', conn: spec.id } : null),
@@ -303,6 +308,7 @@ function RemoteSession(rootEl) {
       sendText: (text) => { const r = toMachine(text); if (r === 'sent') clipboard.wire.deviceText(text); return r; },
       typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
       pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
+      direction: { get: () => clipDir, set: (v) => { clipDir = v; try { if (v === 'both') localStorage.removeItem(dirKey); else localStorage.setItem(dirKey, v); } catch { /* this page only */ } } },
     },
   });
   /* the files: this device beside the computer, whose list comes over an SSH connection to the same machine when there is one (files-panel.js, docs/DECISIONS.md 50); else what is sent goes into its clipboard */
@@ -395,6 +401,7 @@ function RemoteSession(rootEl) {
   }
   /** Pastes what this device holds, unless files of another computer are newer. When that is not certain this device wins, and the files are one press away. */
   function pasteHere(sig, send, press) {
+    if (clipDir === 'from') { press(); return; }          // nothing of this device goes there: the key pastes what the machine holds
     const e = newerElsewhere({ list: clipboard.history.list(), conn: spec.id, sig, known: { sig: order.device, at: order.seenAt }, at: filePeer.deviceAt, same: sameClip, textSig });
     if (e.entry && e.sure) { order.look(sig); pullFiles(e.entry); return; }
     pasteOwn(sig, send, press);
@@ -512,7 +519,9 @@ function RemoteSession(rootEl) {
         on: () => soundOn(), toggle: () => toggleSound(), volume: () => loadVolume(localStorage), setVolume,
         mic: { can: () => !!(client && client.audio && client.audio.micSupported), on: () => !!(client && client.audio && client.audio.micOn), toggle: () => toggleMic() },
       } : null,
-      files: true,
+      files: true, leave: () => leave(),
+      redraw: () => { if (client && client.connected) client.requestPicture(); fit(); },
+      rotate: async () => { try { if (!document.fullscreenElement) await rootEl.requestFullscreen(); await screen.orientation.lock(screen.orientation.type.startsWith('portrait') ? 'landscape' : 'portrait'); } catch { note(t('rs.js.sm.rotate_no'), 4000); } },
       sender: { files: () => sender.pickFiles(), folder: () => sender.pickFolder(), photo: () => sender.pickPhoto(), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } } },
       fullscreen: () => fullscreen(),
     };
@@ -749,14 +758,14 @@ function RemoteSession(rootEl) {
     c.onclipboard = async (text) => {
       clipboard.wire.machineText(text);
       const sig = textSig(text);
-      if (client !== c || order.machineCopied(sig) === 'known') { early.drop(); return; }          // our own on its way back, or what lay there before
+      if (client !== c || order.machineCopied(sig) === 'known' || clipDir === 'to') { early.drop(); return; }          // our own on its way back, or what lay there before
       incoming.textArrived();
       if (await early.finish(text)) { order.delivered(sig); clipDiag.vmText(text.length, { ok: true, how: 'api' }); return; }
       try { const r = await copyToDevice(text); clipDiag.vmText(text.length, r); if (r.ok) order.delivered(sig); else incoming.waitText(text); } catch { incoming.waitText(text); }
     };
     c.onunknownsign = (sign) => { if (client === c) note(t('rs.js.sign_unknown', { sign }), 6000); };
     c.onclipnote = (n) => { if (client === c) { clipDiag.serverNote(n); pasteGate.note(n); } };
-    c.onclipimage = (format, bytes) => { if (client === c) { early.drop(); incoming.onImage(format, bytes); } };
+    c.onclipimage = (format, bytes) => { if (client === c) { early.drop(); if (clipDir !== 'to') incoming.onImage(format, bytes); } };
     c.onclipfiles = (batch, files) => { if (client !== c) return; early.drop(); const own = !!incoming.files; if (order.machineCopied(fileSig(files)) === 'new' || own || !files.length) incoming.onFiles(batch, files); };
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
@@ -828,6 +837,13 @@ function RemoteSession(rootEl) {
     stopPopWatch = watchWindow({ win: w, onClosed: () => { popped = null; autoTake = true; keptAsked = false; everConnected = false; start(); } });
   }
   const back = () => ({ label: t('rs.js.back'), run: toConnections });
+  /** "Am Handy weiter": this page lets go and says where it goes on; the server keeps the session, so the other device takes it where it stands (kept-take.js). */
+  function elsewhere() {
+    intentional = true; clearTimeout(retryTimer); generation++; still.stop();
+    if (client) { client.onstatechange = client.onerror = null; client.disconnect(true); }
+    stopWindowBar(); rows.releaseMods(); resume.reset(); frame.msg.release('reconnect');
+    frame.message(t(phone ? 'rs.js.sm.on_pc_text' : 'rs.js.sm.on_phone_text'), [{ label: t('rs.js.sm.on_here'), primary: true, run: () => { keptAsked = false; autoTake = true; everConnected = false; start(); } }, back()]);
+  }
   /** "Trennen": the connection is let go and the server keeps the session for a while; the page goes back to the start (a window of its own closes). */
   function leave() {
     intentional = true; clearTimeout(retryTimer); generation++; still.stop();

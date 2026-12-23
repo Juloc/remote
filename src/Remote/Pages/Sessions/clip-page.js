@@ -17,7 +17,7 @@ import { t } from './i18n.js';
  * @param {{root: HTMLElement, spec: object, panel: object, pane: object, say: (text:string, ms?:number)=>void, actions: object, tools: object, files?: {rows: (ref:string)=>object[]|null}}} o
  * actions: see createClipWire; tools: what the folded part of the panel offers (clip-sheet.js); files: the rows of the files the machine offers now.
  */
-export function createClipboard({ root, spec, panel, pane, say, actions, tools, files }) {
+export function createClipboard({ root, spec, panel, pane, say, actions, tools, files, others, phone }) {
   const person = root.dataset.person || '';
   const history = createClipHistory();
   const keep = createClipKeep({ history, person });
@@ -35,7 +35,7 @@ export function createClipboard({ root, spec, panel, pane, say, actions, tools, 
     catch (e) { say((e && e.message) || t('rs.js.clip_image_copy_failed'), 3600); }
   };
   sheet = buildClipSheet({
-    t, sheet: pane, say, history, pins, insert: (entry) => wire.insert(entry), tools, files, copyText, copyImage, saveBlob,
+    t, sheet: pane, say, history, pins, insert: (entry) => wire.insert(entry), tools, files, others, phone, copyText, copyImage, saveBlob,
   });
   history.onChange(() => sheet.refresh());
   pins.onChange(() => sheet.refresh());

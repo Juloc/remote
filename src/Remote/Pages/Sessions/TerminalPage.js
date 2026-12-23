@@ -6,7 +6,7 @@
  * ===================================================================== */
 import { t, fmtNumber, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
-import { sessionList } from './session-peers.js';
+import { otherSessions, sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el, allowButton, OWN_NETWORK } from './session-core.js';
 import { buildSessionFrame, keepPageSize } from './session-frame.js';
 import { TerminalView } from './terminal.js';
@@ -140,7 +140,7 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, kind: 'ssh', keyOuts: () => outRows(grab, t), machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
+  const common = { t, kind: 'ssh', notes: spec.notes, keyOuts: () => outRows(grab, t), machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const inDesk = inDeskWindow(readDeskPage());
   const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
@@ -198,6 +198,7 @@ function TerminalSession(rootEl) {
       // the uploader is made further down and used only after a press
       upload: (blob, name) => uploader.upload([new File([blob], name, { type: blob.type })], { dir: view.cwd || '' }),
     },
+    phone: () => phone, others: () => otherSessions(top.sessions),
     tools: {
       sendText: (text) => { if (!text) return 'empty'; if (!view || !view.connected) return 'offline'; clipboard.wire.deviceText(text); view.paste(text); return 'sent'; },
       typeText: async (text) => { if (!view || !view.connected) return false; guard(text); view.sendText(text); return true; },
