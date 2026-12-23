@@ -10,7 +10,6 @@ import { menusOf, linkNumbers } from './session-actions.js';
 import { createPop, createPopups, menuItem, place } from './pc-pop.js';
 import { createMenu, button, iconButton, row } from './pc-menu.js';
 import { barHandlers } from './bar-handlers.js';
-import { createProgramBar } from './bar-programs.js';
 import { appChoices } from './remote-apps.js';
 import { markOf } from './session-mark.js';
 import { fmtNumber } from './i18n.js';
@@ -166,41 +165,19 @@ export function buildComputerBars(frame, a) {
   a.rows.onPaint = () => { paint(); menu?.refresh(); };
   paint(); fit();
 
-  // ---- the programs of the machine below the picture
-  const bar = el('div', 'taskbar'); frame.bot.append(bar);
+  // the programs of the machine stand in the menu "Connection" and, in JulOS, in the taskbar; there is no row below the picture (the approved drawing)
   frame.bot.hidden = true;
-  const addW = el('span', 'tb-wrap'), add = button('tbtn', '', null); add.title = t('rs.js.wb_add'); add.setAttribute('aria-label', t('rs.js.wb_add')); add.append(sign('plus'));
-  const lists = createPopups(signal);
-  const showList = (anchorWrap, anchorBtn, items) => {
-    programs.close();
-    anchorWrap.querySelector('.tbpop')?.remove();
-    const m = el('div', 'menu tbpop'); m.setAttribute('role', 'menu');
-    for (const it of items) m.append(menuItem(it, lists.close));
-    anchorWrap.append(m); lists.show(m, anchorBtn);
-  };
-  add.addEventListener('click', async () => {
-    const list = appChoices(await a.taskbar.loadApps());
-    showList(addW, add, list.length ? list.map((p) => ({ label: p.label, run: () => a.taskbar.launch(p.id) })) : [{ label: t('rs.js.wb_none'), disabled: true, run: () => {} }]);
-  });
-  addW.append(add);
-  const programs = createProgramBar({ t, host: bar, tail: [el('span', 'vsep'), addW], pop: lists, menuItem, taskbar: a.taskbar });
-  let deskFed = false;
-  function renderWindows(groups, st) {
-    const available = !!(st && st.available);
-    frame.bot.hidden = !available || deskFed;
-    programs.render(available ? groups : []);
-    if (openId === 'net' || openId === 'screen') menu?.refresh();
-  }
+  function renderWindows() { if (openId === 'net' || openId === 'screen') menu?.refresh(); }
 
   return {
     /** A menu or a panel of the bar is open (Escape belongs to it, not to the machine). */
-    pop: { isOpen: () => anythingOpen() || lists.isOpen(), close: () => { pop.close(); programs.close(); lists.close(); } },
+    pop: { isOpen: () => anythingOpen(), close: () => pop.close() },
     renderWindows, showMenu: show,
     /** The parts changed (a setting, a new connection): the marks and the open menu follow. */
     refresh() { paint(); menu?.refresh(); },
     /** The microphone went on or off: its red dot at once, not with the next second. */
     setMicLive() { paint(); },
-    setDeskFed(on) { deskFed = !!on; if (deskFed) frame.bot.hidden = true; },
+    setDeskFed() {},
     /** The bar stands in the desk's title bar (on) or here (off). While it is there the row is gone; a press of the desk's tool <id> at <x> px opens that menu at the top of the frame, under the tool. */
     setInTitle(on) {
       inTitle = !!on;

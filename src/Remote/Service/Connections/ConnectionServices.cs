@@ -27,30 +27,6 @@ public sealed class ListConnections(IJulOsLink link, ConnectionBook book) : Serv
     }
 }
 
-/// <summary>One machine of the person for the switcher of a session page: what its mark is made of (id, name, the chosen colour, label and sign) and its kind. No address, no login.</summary>
-public sealed record MachineEntry(Guid Id, string Name, string Kind, string Colour, string Label, string Icon);
-
-public sealed record MachineMarks(IReadOnlyList<MachineEntry> Machines);
-
-/// <summary>
-/// The connections of the person as the switcher of a session page shows them: the mark and the name, nothing to connect with (the page of the chosen one asks for that itself). Execute for the same reason as <see cref="ListConnections"/>.
-/// </summary>
-[NoTool("it tells which machines the person connects to (TOOL-04)")]
-[ServiceEndpoint("GET", "/api/remote/machines")]
-public sealed class ListMachines(IJulOsLink link, ConnectionBook book) : Service<None, MachineMarks>
-{
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
-
-    protected override async ValueTask<Result<MachineMarks>> Run(Call<None> c)
-    {
-        var access = await link.OpenAsync(c.UserId, c.Ct);
-        if (!access.Ok) return access.Error!;
-        var list = await book.ListAsync(access.Value, c.Ct);
-        if (!list.Ok) return list.Error!;
-        return new MachineMarks([.. list.Value.Connections.Select(r => new MachineEntry(r.Connection.Id, r.Connection.Name, r.Connection.Kind, r.Connection.Colour, r.Connection.Label, r.Connection.Icon))]);
-    }
-}
-
 /// <summary>Connection ids, the latest opened first.</summary>
 public sealed record RecentList(IReadOnlyList<Guid> Ids);
 

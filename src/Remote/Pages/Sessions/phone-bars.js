@@ -322,7 +322,11 @@ export function buildPhoneBars(frame, a) {
       const href = `/session/${m.id}` + (m.kind === 'ssh' ? '/terminal' : ''), here = m.id === ph.mark.key;
       const icon = serverMark({ key: m.id, name: m.name, sign: m.icon || (m.kind === 'ssh' ? 'terminal' : 'monitor'), colour: m.colour, label: m.label }, root);
       const name = el('span', 'n'); name.append(el('span', 'cut', m.name), here || open.has(href) ? el('small', '', t('rs.js.ph.open')) : '');
-      const b = button(here ? 'on' : '', () => { shut(); if (!here) a.sessions.open({ href, name: m.name }); }, icon, name); b.title = m.name;
+      // the last picture the server keeps of it (still.js), or its mark large: a terminal is never pictured
+      const pic = el('span', 'xth');
+      if (m.picture) { const img = el('img'); img.alt = ''; img.src = `/api/remote/picture/${encodeURIComponent(m.id)}?v=${Number(m.picture)}`; pic.append(img); } else pic.append(serverMark({ key: m.id, name: m.name, sign: m.kind === 'ssh' ? 'terminal' : 'monitor', colour: m.colour, label: m.label }, root));
+      const line = el('span', 'who'); line.append(icon, name);
+      const b = button(here ? 'on' : '', () => { shut(); if (!here) a.sessions.open({ href, name: m.name }); }, pic, line); b.title = m.name;
       box.append(b);
     }
     return box;

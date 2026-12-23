@@ -40,6 +40,7 @@ public static class RemoteHost
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         HubScopes = JulOsLink.HubScopes,         // JulOS is the hub: one connection carries the sign-in, the AI and these rights (decision 416)
         RawDoors = SessionDoors.Raw,
+        Frame = Base.Ui.AppFrame.TopBar,         // one row at the top and no side menu (the approved drawing, 23 Dec); the settings and the administration are its two gears
         // the menu: the connections (and the sessions they open), the settings at the foot (and in the person menu)
         Places =
         [

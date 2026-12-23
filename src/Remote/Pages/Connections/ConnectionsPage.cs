@@ -109,7 +109,9 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         var all = rows.Count;
         if (all > StartShown) rows.RemoveRange(StartShown, all - StartShown);
         page.Add(new StartView(rows, at, _facts.Pictures, _list.Machines, all));
-        page.Add(new ActionBar(null, null, new LinkButton("/connections?view=list", "rs.view.list", ButtonKind.Quiet) { IconName = "list" }, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true });
+        page.WithoutHead();
+        page.HeadMenu(MenuItem.Link("rs.view.list", "/connections?view=list", "list"), MenuItem.Link("rs.view.tiles", "/connections?view=tiles", "grid"));
+        page.TopBarSlot(new El(Tag.Div, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }).Class("st-add"));
     }
 
     private bool Matches(ConnectionRow r) =>
