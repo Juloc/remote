@@ -23,12 +23,13 @@ public sealed class CopyJob(Guid userId, string name)
     private long _bytes;
     private int? _totalFiles;
     private long? _totalBytes;
-    private string? _error, _errorName, _partLeft;
+    private string? _error, _errorName, _partLeft, _placed;
 
-    public CopyState State { get { lock (_gate) return new(Id, _state, name, _files, _totalFiles, _bytes, _totalBytes, _links, _skipped, _error, _errorName, _partLeft); } }
+    public CopyState State { get { lock (_gate) return new(Id, _state, name, _files, _totalFiles, _bytes, _totalBytes, _links, _skipped, _error, _errorName, _partLeft, _placed); } }
 
     public void AddBytes(int n) { lock (_gate) _bytes += n; }
     public void AddFile() { lock (_gate) _files++; }
+    public void Placed(string as_) { lock (_gate) _placed = as_; }
     public void AddSkipped() { lock (_gate) _skipped++; }
     public void Totals(int files, long bytes, int links, int skipped) { lock (_gate) { _totalFiles = files; _totalBytes = bytes; _links = links; _skipped += skipped; } }
     public void End(string state, string? error, string? errorName, string? partLeft) { lock (_gate) { _state = state; _error = error; _errorName = errorName; _partLeft = partLeft; } }
@@ -141,7 +142,7 @@ public sealed class CopyJobs
         {
             if (order.Source.Size > order.MaxBytes) throw new CopyFailed(CopyCodes.TooBig);
             job.Totals(1, order.Source.Size, 0, 0);
-            await FileAsync(job, order, writer, order.SourcePath, order.Folder, order.Source.Name, order.Source.Size, order.Conflict, ct);
+            await FileAsync(job, order, writer, order.SourcePath, order.Folder, order.Source.Name, order.Source.Size, order.Conflict, ct, placed: job.Placed);
             return;
         }
 
@@ -151,6 +152,7 @@ public sealed class CopyJobs
         var merge = order.Conflict == CopyConflicts.Replace && top.ContainsKey(order.Source.Name);
         if (merge && top[order.Source.Name] is not { IsDirectory: true, IsLink: false }) throw new CopyFailed(CopyCodes.ExistsKind, order.Source.Name);
         var root = CopyNames.Join(order.Folder, merge ? order.Source.Name : SftpWriter.FreeName(order.Source.Name, order.Conflict, top, folder: true));
+        job.Placed(SftpPaths.NameOf(root)!);
         var folders = new Dictionary<string, Dictionary<string, SftpEntry>>(StringComparer.Ordinal);
         if (!merge) { await writer.MakeDirectoryAsync(root, ct); folders[root] = []; }
         var each = order.Conflict == CopyConflicts.Replace ? CopyConflicts.Replace : CopyConflicts.Ask;
@@ -208,7 +210,7 @@ public sealed class CopyJobs
         return items;
     }
 
-    private static async Task FileAsync(CopyJob job, CopyOrder order, SftpWriter writer, string from, string folder, string name, long size, string conflict, CancellationToken ct, bool tolerate = false)
+    private static async Task FileAsync(CopyJob job, CopyOrder order, SftpWriter writer, string from, string folder, string name, long size, string conflict, CancellationToken ct, bool tolerate = false, Action<string>? placed = null)
     {
         Stream data;
         try { data = await Task.Run(() => order.From.Source.OpenRead(from), ct); }
@@ -218,7 +220,11 @@ public sealed class CopyJobs
             job.AddSkipped();           // no permission, gone: the folder goes on, the state says it
             return;
         }
-        using (data) await writer.PlaceAsync(folder, name, data, size, conflict, job.AddBytes, ct);
+        using (data)
+        {
+            var got = await writer.PlaceAsync(folder, name, data, size, conflict, job.AddBytes, ct);
+            placed?.Invoke(got);
+        }
         job.AddFile();
     }
 }

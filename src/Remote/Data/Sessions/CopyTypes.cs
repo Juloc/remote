@@ -38,6 +38,6 @@ public sealed record CopyRef(Guid Id);
 
 /// <summary>
 /// Where a copy stands. <paramref name="State"/> is running, done, failed or cancelled; the totals are null while the source is still being looked through. <paramref name="Links"/> are links that were not followed, <paramref name="Skipped"/> what
-/// could not be read or has a name no file may have. <paramref name="Name"/> is what is copied, <paramref name="ErrorName"/> the name the error is about, <paramref name="PartLeft"/> a part file that could not be removed.
+/// could not be read or has a name no file may have. <paramref name="Placed"/> is the name it got in the target folder (a numbered one for keepBoth). <paramref name="Name"/> is what is copied, <paramref name="ErrorName"/> the name the error is about, <paramref name="PartLeft"/> a part file that could not be removed.
 /// </summary>
-public sealed record CopyState(Guid Id, string State, string Name, int Files, int? TotalFiles, long Bytes, long? TotalBytes, int Links, int Skipped, string? Error, string? ErrorName, string? PartLeft);
+public sealed record CopyState(Guid Id, string State, string Name, int Files, int? TotalFiles, long Bytes, long? TotalBytes, int Links, int Skipped, string? Error, string? ErrorName, string? PartLeft, string? Placed = null);

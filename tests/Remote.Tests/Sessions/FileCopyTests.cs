@@ -297,4 +297,56 @@ public sealed class FileCopyTests
         Assert.Equal(("remote.upload", $"conn={w.To:D} files=1 bytes=3 via=sftp result=ok"), lines[0]);
         Assert.All(lines, l => Assert.DoesNotContain("u.txt", l.Detail));
     }
+
+    [Fact]
+    public async Task The_state_names_what_the_copy_is_called_on_the_target()
+    {
+        await using var w = await Start();
+        w.DiskA.File("/home/t/n.txt", 1);
+        w.DiskB.File("/home/t/in/n.txt", 9);
+        Assert.Equal("n (2).txt", (await w.End(await w.Copy("n.txt", "in", "keepBoth"))).GetProperty("placed").GetString());
+    }
+
+    [Fact]
+    public async Task The_server_list_has_ssh_connections_with_id_name_and_folder_only()
+    {
+        await using var w = await Start();
+        var (status, body) = await w.Send(HttpMethod.Get, "/api/remote/file-servers");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(body.GetProperty("writes").GetBoolean());
+        var servers = body.GetProperty("servers").EnumerateArray().ToList();
+        Assert.Equal(2, servers.Count);
+        Assert.All(servers, s => Assert.Equal(["folder", "id", "name"], s.EnumerateObject().Select(p => p.Name).Order()));
+        Assert.DoesNotContain(A, body.ToString().Replace("Box " + A, "").Replace("Box " + B, ""));
+    }
+
+    [Fact]
+    public async Task A_folder_is_made_asked_about_numbered_or_used()
+    {
+        await using var w = await Start();
+        Task<(HttpStatusCode Status, JsonElement Body)> Make(string name, string? conflict = null, string path = "in") =>
+            w.Send(HttpMethod.Post, "/api/remote/folder", new { connection = w.To, path, name, conflict });
+
+        var made = await Make("d");
+        Assert.Equal((HttpStatusCode.OK, "d", "/home/t/in/d"), (made.Status, made.Body.GetProperty("name").GetString(), made.Body.GetProperty("path").GetString()));
+        Assert.Equal(CopyCodes.Exists, Code((await Make("d")).Body));
+        Assert.Equal("d (2)", (await Make("d", "keepBoth")).Body.GetProperty("name").GetString());
+        Assert.Equal("d", (await Make("d", "replace")).Body.GetProperty("name").GetString());
+        w.DiskB.File("/home/t/in/f", 1).LinkTo("/home/t/in/l", "/home/t");
+        Assert.Equal(CopyCodes.ExistsKind, Code((await Make("f", "replace")).Body));
+        Assert.Equal(CopyCodes.ExistsKind, Code((await Make("l", "replace")).Body));
+        Assert.NotEqual(HttpStatusCode.OK, (await Make("../x")).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await Make("x", path: "in/..")).Status);
+        Assert.Equal(["d", "d (2)", "f", "l"], w.DiskB.Under("/home/t/in"));
+    }
+
+    [Fact]
+    public async Task Writing_switched_off_makes_no_folder_and_the_list_says_it()
+    {
+        await using var w = await Start(on: false);
+        var made = await w.Send(HttpMethod.Post, "/api/remote/folder", new { connection = w.To, path = "in", name = "d" });
+        Assert.Equal(CopyCodes.Off, Code(made.Body));
+        Assert.False((await w.Send(HttpMethod.Get, "/api/remote/file-servers")).Body.GetProperty("writes").GetBoolean());
+        Assert.Empty(w.DiskB.Under("/home/t/in"));
+    }
 }
