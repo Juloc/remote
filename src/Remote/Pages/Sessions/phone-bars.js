@@ -10,6 +10,9 @@ import { createSheet } from './session-frame.js';
 import { phoneSheetKeys } from './session-parts.js';
 
 export const LONG_PRESS_MS = 480;
+const KEYS_SHOWN = 'rs.keysrow';
+const loadKeysShown = () => { try { return localStorage.getItem(KEYS_SHOWN) === '1'; } catch { return false; } };
+const saveKeysShown = (on) => { try { localStorage.setItem(KEYS_SHOWN, on ? '1' : '0'); } catch { /* this page only */ } };
 
 /**
  * @param {object} a  { t, kind, info, rows (KeyRows), settings: { rows() } (setting rows with an id: sound, volume, performance, resolution, frameRate, touchMode, touchSettings (kind 'action'), keyboardFollows), font?, openUrl?, vault, panel (side-panel.js), quick: {paste(), keyboard()}, reconnect, fullscreen, end, taskbar: {click(g), launch(app), loadApps, close(w), activate(w), mode(), setMode(m)} }
@@ -59,6 +62,11 @@ export function buildPhoneBars(frame, a) {
   if (a.vault) a.panel.bind('vault', qbtn('key', t('rs.js.vault')));
   qbtn('keyboard', t('rs.js.q_keyboard'), () => { a.panel.close(); a.quick.keyboard(); });
   frame.bot.append(a.rows.gridRoot, a.rows.fitLabel, a.rows.barRoot, quick);
+  // a picture gets the height: its key row is there while the person types, or for good when they want it ("Tasten", kept on this device); a terminal is worked with these keys all the time
+  let typing = false, wanted = a.kind === 'ssh' || loadKeysShown();
+  const showKeys = () => { const on = wanted || typing; a.rows.barRoot.hidden = !on; if (!on) a.rows.setExpanded(false); a.rows.fitLabel.classList.toggle('sr-only', !on); keysBtn?.setAttribute('aria-pressed', String(wanted)); frame.syncBand(); };
+  const keysBtn = a.kind === 'ssh' ? null : qbtn('grid', t('rs.js.keys'), () => { wanted = !wanted; saveKeysShown(wanted); showKeys(); });
+  showKeys();
 
   // ⋮ sheet: five lines
   const menu = mk({ title: t('rs.js.menu') });
@@ -215,6 +223,8 @@ export function buildPhoneBars(frame, a) {
   }
 
   return {
+    /** The keyboard of the phone opened or closed. */
+    typing(on) { typing = on; showKeys(); },
     menu,
     renderWindows, showWindows,
     setMicLive: (on) => { micLive.hidden = !on; frame.syncBand(); },

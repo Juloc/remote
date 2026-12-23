@@ -138,7 +138,7 @@ function RemoteSession(rootEl) {
     return r.rest / dy;
   }
   let kbTimer = 0;
-  const kbChanged = () => { clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
+  const kbChanged = () => { if (ui && ui.typing) ui.typing(kbOpen()); clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
   const parseSize = (s) => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: +m[1], h: +m[2] } : null; };
   // how much of the picture is wanted (window x zoom): the server makes a machine that keeps its size smaller for it (docs/DECISIONS.md, 34)
   const shown = new ViewReport(

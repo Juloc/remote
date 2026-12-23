@@ -257,9 +257,6 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2.rs-pc .rs-phonly { display: none !important; }
 .rs2.rs-phone .rs-pconly { display: none !important; }
 .rs2 .rinfo { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
-.rs2 i.sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); flex: none; }
-.rs2 i.sdot.warn { background: var(--warn); }
-.rs2 i.sdot.bad { background: var(--danger); }
 .rs2 .rbars { display: flex; gap: 6px; transition: opacity var(--dur, .2s); }
 .rs2 .rbars.stale { opacity: 0.45; }
 .rs2 .ld { position: relative; width: 58px; height: 16px; border-radius: 4px; overflow: hidden; background: var(--track); flex: none; }
@@ -285,7 +282,6 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .rs2 .pcrow .ibtn { width: 30px; padding: 0; justify-content: center; }
 .rs2 .pcrow .ibtn[aria-pressed="true"] { color: var(--accent-ink); }
 .rs2 .pcrow .zbtn { min-width: 52px; padding: 0 6px; font-variant-numeric: tabular-nums; justify-content: center; }
-.rs2 .pcrow .cbtn .sdot { margin-right: 2px; }
 .rs2 .pcrow .ibtn .icon { width: 18px; height: 18px; }
 .rs2 .kmenu { min-width: 300px; }
 .rs2 .kpanel { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 8px; }
@@ -455,7 +451,6 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .pcrow .rs-ricon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; }
 .rs2 .pcrow .rs-ricon img { width: 24px; height: 24px; border-radius: 7px; }
 .rs2 .pcrow .cbtn { border-radius: var(--r-full); padding: 0 10px 0 8px; gap: 6px; }
-.rs2 .pcrow .cbtn .sdot { width: 8px; height: 8px; margin: 0; }
 .rs2 .pcrow .mbtn > .icon:first-child { width: 16px; height: 16px; opacity: 1; color: var(--text-2); }
 .rs2 .pcrow .mbtn .mcount { font-weight: 650; font-variant-numeric: tabular-nums; }
 .rs2 .pcrow .ibtn .icon { width: 17px; height: 17px; color: var(--text-2); }
@@ -477,7 +472,6 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .rs2 .phbar .phpill { flex: 0 0 auto; max-width: 52%; padding: 0 8px; gap: 6px; border-radius: var(--r-full); min-width: 0; }      /* the name of the session keeps its place, a message beside it is cut */
 .rs2 .phbar .phpill .cname { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
 .rs2 .phbar .phpill .icon { width: 12px; height: 12px; opacity: .65; }
-.rs2 .phbar .sdot { width: 8px; height: 8px; }
 .rs2 .phbar .msgwrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
 .rs2 .rs-top.rs-intitle .msgwrap { visibility: visible; position: absolute; top: 6px; left: 0; right: 0; pointer-events: none; }      /* a message ("reconnecting") stays readable over the top of the picture */
 .rs2 .rs-top.rs-intitle .msgwrap .btn { pointer-events: auto; }

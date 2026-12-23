@@ -1154,3 +1154,5 @@ rs.js.fit.newfolder = New folder
 rs.js.fit.paste = Paste
 rs.tabs.title = Open computers
 rs.js.tabs_start = Overview
+rs.js.line_lost = lost
+rs.js.line_slow = slow

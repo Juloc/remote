@@ -1154,3 +1154,5 @@ rs.js.fit.newfolder = Neuer Ordner
 rs.js.fit.paste = Einfügen
 rs.tabs.title = Offene Rechner
 rs.js.tabs_start = Übersicht
+rs.js.line_lost = getrennt
+rs.js.line_slow = langsam
