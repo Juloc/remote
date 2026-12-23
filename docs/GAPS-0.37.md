@@ -20,8 +20,8 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | 14 | both | Paste says why the clipboard of the device could not be read instead of pasting something old | built |
 | 15 | both | Terminals try for ten minutes and at once when the page is visible again | built |
 | 16 | phone | Swiping, corrections and dictation in the terminal (own text field, `terminal-session.js` externalKeyboard) | built |
-| 17 | both | One click on a connection opens it (the name opens the form today); "Continue" and the last used ones come first | open |
-| 18 | both | All programs of the machine can be started (the list is cut at 80); search | open |
+| 17 | both | One click on a connection opens it (the name opens the form today); "Continue" and the last used ones come first | built |
+| 18 | both | All programs of the machine can be started (the list is cut at 80); search | built |
 | 19 | both | In the JulOS window: full screen, clipboard and microphone (`allow` of the frame) | open, base |
 | 20 | phone | More height for the picture: 56 px of bars instead of 160 | open |
 | 21 | both | Switching between machines without a page load; the one just left stays in the list | open, with the tabs |

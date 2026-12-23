@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Remote.Connections;
 using Remote.Integrations;
@@ -13,7 +14,7 @@ namespace Remote.Sessions;
 /// </summary>
 [ServiceEndpoint("POST", "/api/remote/ticket", MaxBody = 4096)]
 [NoTool("it opens a login of the person (TOOL-04)")]
-public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPlanner planner, SessionSettings settings, SessionRegistry registry) : Service<TicketBody, TicketReply>
+public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPlanner planner, SessionSettings settings, SessionRegistry registry, DataSources data) : Service<TicketBody, TicketReply>
 {
     public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { Secret = true };
 
@@ -32,7 +33,10 @@ public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPla
         var slot = SessionRegistry.SlotOf(c.UserId, stored.Value.Connection.Id, c.In.Sid);
         if (!registry.CanOpen(c.UserId, slot)) return new Error(ErrorKind.TooMany, SessionPlanner.TooManyOpen, "Too many sessions are open.", RetryAfter: 5);
         // The one path to a target, for a saved and a quick connection alike (both come out of book.OpenAsync): a guard of the target (decision 24, from the base) belongs here, before the plan, and covers both.
-        return planner.Plan(c.Caller, c.Client, stored.Value, host.Value, c.In, limits);
+        var planned = planner.Plan(c.Caller, c.Client, stored.Value, host.Value, c.In, limits);
+        // for "Last used" of the list; a quick connection is in no list
+        if (planned.Ok && !book.IsQuick(access.Value, c.In.Connection)) await LastUsed.TouchAsync(data, c.UserId, c.In.Connection, c.Ct);
+        return planned;
     }
 }
 

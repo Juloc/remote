@@ -69,7 +69,7 @@ export function loginForm(frame, { kind, user = '', domain = '', error = '', wit
 export function trustWarning(frame, { title, text, before, now, hint, trustLabel, onTrust, onCancel }) {
   const box = el('div', 'rs-trust'); box.setAttribute('role', 'alertdialog');
   box.append(el('h2', '', title), el('p', '', text));
-  for (const [label, value] of [[t('rs.js.fp_before'), before], [t('rs.js.fp_now'), now]]) { const r = el('p', 'fp'); r.append(el('span', '', label), el('code', '', value || '-')); box.append(r); }
+  for (const [label, value] of [[t('rs.js.fp_before'), before], [t('rs.js.fp_now'), now]]) { if (!value) continue;          /* nothing was known before: no empty line */ const r = el('p', 'fp'); r.append(el('span', '', label), el('code', '', value || '-')); box.append(r); }
   box.append(el('p', 'hint', hint));
   const row = el('div', 'rs-actions');
   const cancel = el('button', 'rs-btn primary', t('rs.js.cancel')); cancel.type = 'button'; cancel.addEventListener('click', onCancel);

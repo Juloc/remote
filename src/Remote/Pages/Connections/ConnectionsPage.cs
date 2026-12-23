@@ -7,20 +7,24 @@ namespace Remote.Connections;
 
 /// <summary>
 /// The connections of the person, grouped by the machine of the JulOS list they belong to (agent online or not), the connections with an address of their own, and the machines that have none yet (each with its "New" link). A search in the
-/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. Without JulOS the list is the person's own connections (docs/DECISIONS.md 33); when JulOS should add its own and cannot,
+/// name, the address and the machine; a dense table on a wide screen, two lines a row on a phone. A click on a row opens the session, editing is in the row's menu. From three connections on, the last used ones (at most 4) stand first. Without JulOS the list is the person's own connections (docs/DECISIONS.md 33); when JulOS should add its own and cannot,
 /// a notice says why (I18N-02). <see cref="ListConnections"/> is an Execute service that opens its own connection to the database and may call JulOS, so the page declares the budget and says why (PERF-02).
 /// </summary>
 [Page("/connections", RemotePermissions.Use)]
 [Budget(Calls = 3, Trips = 4, Ms = 400)]       // PERF-02: with JulOS the one service finds the person's key (two reads), reads the own connections and calls JulOS over the network, so the warm time is JulOS's; on its own it is two reads
-public sealed class ConnectionsPage(ListConnections read) : Page
+public sealed class ConnectionsPage(ListConnections read, RecentConnections opened) : Page
 {
+    /// <summary>How many "Last used" rows stand first, and from how many connections on the group is there.</summary>
+    private const int RecentShown = 4, RecentFrom = 3;
+
+    private List<ConnectionRow> _recent = [];
     private ConnectionList _list = new([], [], 0, true);
     private Error? _problem;
     private string _query = "";
 
     private static readonly Column<ConnectionRow>[] Columns =
     [
-        new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/connections/", r.Connection.Id) },
+        new("rs.col.name", static (ref Html h, ConnectionRow r) => { Icon.Write(ref h, r.Connection.Icon.Length > 0 ? r.Connection.Icon : ConnectionKinds.IconOf(r.Connection.Kind), "conn-icon"); h.Text(r.Connection.Name); }) { Link = static (ref Html h, ConnectionRow r) => h.SetUrl(Attr.Href, "/session/", r.Connection.Id) },
         new("rs.col.kind", static (ref Html h, ConnectionRow r) => { h.Open(Tag.Span); h.Set(Attr.Data("kind"), r.Connection.Kind); h.T("rs.kind." + r.Connection.Kind); h.Close(Tag.Span); if (r.Connection.Kind == ConnectionKinds.Ssh && r.Connection.Program is not ("shell" or "")) { h.Text(" · "); h.T("rs.prog." + r.Connection.Program); } }) { From = ColumnFrom.M },
         new("rs.col.target", static (ref Html h, ConnectionRow r) => h.Text(Target(r))) { From = ColumnFrom.M },
         new("rs.col.user", static (ref Html h, ConnectionRow r) => h.Text(r.Connection.User)) { From = ColumnFrom.L },
@@ -41,6 +45,15 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         var result = await c.Run(read, default);
         if (!result.Ok) { _problem = result.Error; return; }          // JulOS does not answer and the person has no connection of their own: a state of the page, not a failure of it
         _list = result.Value;
+        if (_query.Length > 0 || _list.Connections.Count < RecentFrom) return;
+        var ids = await c.Run(opened, default);
+        if (!ids.Ok) return;
+        var byId = _list.Connections.ToDictionary(r => r.Connection.Id);
+        foreach (var id in ids.Value.Ids)
+        {
+            if (_recent.Count == RecentShown) break;
+            if (byId.TryGetValue(id, out var row)) _recent.Add(row);
+        }
     }
 
     private bool Matches(ConnectionRow r) =>
@@ -62,6 +75,7 @@ public sealed class ConnectionsPage(ListConnections read) : Page
 
     private static readonly MenuItem[] OtherItems =
     [
+        MenuItem.Link("rs.edit", "/connections/" + TableMenu<ConnectionRow>.IdMark, Ic.Edit),
         MenuItem.Link("rs.new_claude", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=claude", "bot"),
         MenuItem.Link("rs.new_codex", "/connections/new?from=" + TableMenu<ConnectionRow>.IdMark + "&as=codex", "bot"),
         MenuItem.Link("rs.delete", "/connections/" + TableMenu<ConnectionRow>.IdMark + "/delete", Ic.Trash, danger: true, dialog: true),
@@ -89,6 +103,10 @@ public sealed class ConnectionsPage(ListConnections read) : Page
         page.Add(new El(Tag.Div, search).Class("toolbar"));
         if (!_list.HostsKnown) page.Add(new Notice("", new T("rs.hosts_unknown")));
         if (_list.Unreadable > 0) page.Add(new Notice("warn", new Say("rs.unreadable", ("count", _list.Unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+
+        // the last used ones come first; no "Move up/down" there, the order is by time
+        if (_recent.Count > 0)
+            page.Add(new Table<ConnectionRow>(new TableGroups<ConnectionRow>([new TableGroup<ConnectionRow>("recent", _recent) { Head = new T("rs.recent"), Count = _recent.Count }]), FolderColumns, "rs.empty.title") { LabelKey = "rs.recent", Actions = Actions, RowMenu = FilteredMenu });
 
         var shown = _list.Connections.Where(Matches).ToList();
         // a person who files connections in folders gets the list by folder (the machine stands in the second line); without any folder it is by machine as before
