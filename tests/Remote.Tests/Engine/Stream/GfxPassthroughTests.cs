@@ -174,6 +174,26 @@ public sealed class GfxPassthroughTests
     }
 
     [Fact]
+    public async Task In_the_background_the_server_waits_for_its_answers_and_gets_them_when_the_view_is_in_front_again()
+    {
+        var (stream, gfx, toServer, session) = Attached();
+        await using var _ = stream;
+        gfx.Receive(GfxServer.AvcFrame(1, GfxServer.KeyBitstream));
+        stream.Acknowledge(1);
+        Assert.Single(toServer);
+
+        stream.SetPaused(true);
+        gfx.Receive(GfxServer.AvcFrame(2, GfxServer.DeltaBitstream));
+        gfx.Receive(GfxServer.AvcFrame(3, GfxServer.DeltaBitstream));
+        stream.Acknowledge(3);
+        Assert.Single(toServer);
+
+        stream.SetPaused(false);
+        Assert.Equal([1u, 2u, 3u], toServer.Select(message => GfxServer.Read32(message, 12)));
+        Assert.False(session.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task A_browser_that_falls_far_behind_ends_the_pipeline_instead_of_letting_pictures_pile_up()
     {
         var (stream, gfx, _, session) = Attached();

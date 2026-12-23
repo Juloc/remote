@@ -3,6 +3,10 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: the microphone works in the tabs. The page around the session forbade it, so the browser refused it in every session opened from the list. While it is on, the bar says so with a button that ends it; after a short break of the line it goes on by itself, and it ends when nobody has seen the page for ten minutes. A refusal says in one line where to allow it.
+- Fixed: on a phone the sign of the microphone no longer pushes the menu off the screen.
+- Improved: the sound of a computer no longer crackles every now and then and keeps its pitch; your voice reaches the computer without a hiss.
+- Fixed: the setting "Pass the picture through" works with a Linux desktop (xrdp with H.264, on Debian 13 from the backports): before, Remote gave up at the first picture of the sign-in window and used its own encoder without saying so. It stays on when a session is taken back after a break.
 - Fixed: copy and paste between this device and the computer: the newest copy wins on both sides, what you copied elsewhere is never written over by an older copy of the computer, and text arrives although you change the window right after Ctrl+C.
 - Added: folders can be pasted with Ctrl+V, not only dropped.
 - Added: a small helper for Linux desktops (`tools/linux-desktop`), so pictures can be copied and pasted in both directions there.

@@ -186,6 +186,10 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     private GfxChannel? _gfx;
     private bool _passthrough;
     private bool _gfxNeedKey = true;
+
+    // Die Ansicht ist im Hintergrund: was der Browser bis dahin gezeichnet hat, wird dem Server erst beim Weitermachen bestaetigt. Er hoert nach wenigen Bildern
+    // auf zu senden (xrdp nach zweien) und macht danach ohne Luecke weiter; auslassen koennte man seine Bilder nicht.
+    private readonly List<uint> _gfxHeld = [];
     private long _gfxFirstAt;
     private (int Width, int Height) _gfxSize;
     private string? _gfxFallback;
@@ -485,6 +489,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _gfxNeedKey = true;
             _gfxFirstAt = 0;
             _gfxPending.Clear();
+            _gfxHeld.Clear();
             _gfxFallback = null;
             _sessionStop = session;
         }
@@ -554,6 +559,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _gfx = null;
             _passthrough = false;
             _gfxPending.Clear();
+            _gfxHeld.Clear();
             _gfxFallback = null;
             _sessionStop = null;
         }
@@ -734,12 +740,41 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             }
         }
 
+        if (frames is not null && Volatile.Read(ref _paused))
+        {
+            lock (_gfxGate)
+            {
+                _gfxHeld.AddRange(frames);
+            }
+
+            return;
+        }
+
+        ReleaseGfx();      // in order: what was held back goes first
         if (frames is not null)
         {
             foreach (var frame in frames)
             {
                 gfx.Acknowledge(frame);
             }
+        }
+    }
+
+    // The view is in front again: the server hears of what was drawn while it was not, and goes on.
+    private void ReleaseGfx()
+    {
+        uint[] held;
+        GfxChannel? gfx;
+        lock (_gfxGate)
+        {
+            held = [.. _gfxHeld];
+            _gfxHeld.Clear();
+            gfx = _gfx;
+        }
+
+        foreach (var frame in held)
+        {
+            gfx?.Acknowledge(frame);
         }
     }
 
@@ -1027,6 +1062,8 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         Volatile.Write(ref _paused, paused);
         if (was && !paused)
         {
+            Volatile.Write(ref _lastAckAt, Environment.TickCount64);      // the silence was wanted: WatchGfxAsync does not count it
+            ReleaseGfx();
             Wake();
         }
     }

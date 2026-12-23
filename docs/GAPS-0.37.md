@@ -5,7 +5,7 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 | # | Where | What the old one does and Remote does not | State |
 |---|---|---|---|
 | 1 | both | Sound is on after connecting, also after a broken line, unless switched off (`app.js` startAudio) | seen |
-| 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | built (stopgap for the session pages; the option is asked of the base) |
+| 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | seen (23 Dec: a tone and a speech-like signal from the browser recorded on an xrdp desktop; base has the option now). In a JulOS window it needs JulOS: `allow="microphone"` on the frame and Remote's address in the `Permissions-Policy` of the page around it (`microphone=(self "https://remote.example.com")`; `(self)` alone is not enough) |
 | 3 | PC | Ctrl+V only presses the key when the machine holds the newer copy; formatting, files and pictures copied there survive (`paste-rules.js` vmHolds) | seen |
 | 4 | PC | Ctrl+V waits until the machine took the new clipboard, else the text before is pasted (PasteGate) | seen |
 | 5 | PC | Cells of Excel and Word are pasted as text, files are sent and then pasted (classifyPaste) | built |
