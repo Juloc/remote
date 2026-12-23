@@ -1,5 +1,6 @@
 using Base.Core;
 using Base.Ui;
+using Remote.Connections;
 
 namespace Remote.Sessions;
 
