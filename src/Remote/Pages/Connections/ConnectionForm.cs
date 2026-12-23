@@ -163,9 +163,8 @@ internal static class ConnectionForm
         fields.Add(new Card("rs.g.notes", new FormControl("notes", "rs.f.notes", state, ControlKind.Multiline, maxLength: ConnectionRules.MaxNotes, start: c?.Notes ?? "")));
         if (brief)
         {
-            // the short way in: the kind, the name and the address; everything else, with all its groups, behind "More"
-            var first = new List<IComponent> { where[0], where[1] };
-            first.Add(addressField);
+            // the short way in: the name, the address and the kind; everything else, with all its groups, behind "More"
+            var first = new List<IComponent> { ((FormControl)where[1]).Autofocus(), addressField, where[0] };       // the plan's order: name (the cursor is in it), address, kind
             var more = where.Where(w => !first.Contains(w)).ToList();
             var all = new List<IComponent> { new HiddenField("version", version.ToString(CultureInfo.InvariantCulture)) };
             all.AddRange(first);
