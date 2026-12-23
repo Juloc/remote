@@ -24,7 +24,7 @@ public sealed class SpeedTests
         { 3840, 2160, 4 },
     };
 
-    [Theory]
+    [Theory(Explicit = true)]      // a measurement, minutes of all cores: run it by name (-explicit only), never beside the other tests
     [MemberData(nameof(Sizes))]
     public void HowLongAPictureTakes(int width, int height, int threads)
     {
