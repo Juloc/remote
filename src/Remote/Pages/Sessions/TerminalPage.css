@@ -381,3 +381,11 @@
 .term-tab-x:hover { opacity: 1; }
 .rs-phone .term-tab { min-height: 44px; padding: 0 14px; }
 
+
+/* The field a phone's keyboard types into (term-kb.js): not to be seen; 16 px, so no browser zooms on it. */
+.term-kb { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+
+/* The calm line of a pane that attaches again (TerminalPage.js): at its top, the last screen stays readable. */
+.term-wait { position: absolute; left: 0; right: 0; top: 0; z-index: 44; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2, 8px); padding: var(--s1, 4px) var(--s3, 12px);
+  background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--text); font-size: .8125rem; }
+.term-wait[hidden] { display: none; }

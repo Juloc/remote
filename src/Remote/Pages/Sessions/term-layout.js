@@ -76,6 +76,8 @@ export function resize(tree, id, dir, step = 0.05) {
 
 /** Die Tabs eines Fensters: { tabs: [{ tree, focus }], current } */
 export const newTabs = (id) => ({ tabs: [{ tree: leaf(id), focus: id }], current: 0 });
+/** The smallest number no open pane has: it names the pane's tmux session on the target (the ticket's tab). A closed one is free again, as in JulOS 0.37. */
+export function freeSlot(used) { const taken = new Set(used); let n = 0; while (taken.has(n)) n++; return n; }
 export const canAddTab = (tabs) => tabs.tabs.length < MAX_TABS && tabs.tabs.reduce((n, t) => n + countLeaves(t.tree), 0) < MAX_PANES;
 export const canSplit = (tabs) => tabs.tabs.reduce((n, t) => n + countLeaves(t.tree), 0) < MAX_PANES;
 export const stepTab = (tabs, delta) => (tabs.current + delta + tabs.tabs.length) % tabs.tabs.length;
