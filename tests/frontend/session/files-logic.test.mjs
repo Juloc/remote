@@ -1,7 +1,7 @@
 // The file lists without a DOM: node --import ./tests/frontend/kit-resolve.mjs --test tests/frontend/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropPlan, downloadUrl, fmtSize, joinPath, mark, noMarks, numbered, parentOf, pathParts, percent, planUpload, progressText, resultText, MAX_DEPTH, MAX_ENTRIES, MAX_FILE } from '../../../src/Remote/Pages/Sessions/files-logic.js';
+import { askPatiently, dropPlan, downloadUrl, fmtSize, joinPath, mark, noMarks, numbered, parentOf, pathParts, percent, planUpload, progressText, resultText, MAX_DEPTH, MAX_ENTRIES, MAX_FILE } from '../../../src/Remote/Pages/Sessions/files-logic.js';
 
 const say = (key, p) => key + (p ? ' ' + Object.values(p).join('|') : '');
 
@@ -84,4 +84,16 @@ test('the text of a transfer and of its end', () => {
   assert.equal(fmtSize(512), '512 B');
   assert.equal(numbered('a.txt', 2), 'a (2).txt');
   assert.equal(numbered('.env', 3), '.env (3)');
+});
+
+test('the file door is asked again while all places are taken, and a question that no longer matters ends', async () => {
+  const answers = [429, 429, 200], waits = [];
+  const ask = async () => { const status = answers.shift(); return { status, json: async () => ({ path: '/home' }) }; };
+  assert.deepEqual(await askPatiently('/x', { ask, wait: async (ms) => { waits.push(ms); } }), { status: 200, data: { path: '/home' } });
+  assert.equal(waits.length, 2);
+  const busy = await askPatiently('/x', { ask: async () => ({ status: 429, json: async () => ({ error: 'files.too_many' }) }), tries: 3, wait: async () => {} });
+  assert.deepEqual(busy, { status: 429, data: { error: 'files.too_many' } });
+  const ctl = new AbortController();
+  assert.equal(await askPatiently('/x', { signal: ctl.signal, ask: async () => ({ status: 429, json: async () => ({}) }), wait: async () => ctl.abort() }), null);
+  assert.deepEqual(await askPatiently('/x', { ask: async () => { throw new Error('offline'); } }), { status: 0, data: {} });
 });

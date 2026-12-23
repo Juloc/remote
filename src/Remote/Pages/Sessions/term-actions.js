@@ -4,7 +4,7 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 import { createFileCopy } from './file-copy.js';
-import { filesUrl } from './files-logic.js';
+import { askPatiently, filesUrl } from './files-logic.js';
 import { confirmSheet } from './session-core.js';
 import { insertLine } from './term-menu-model.js';
 
@@ -33,7 +33,8 @@ export function createTermActions(o) {
   async function stat(path) {
     const slash = path.lastIndexOf('/');
     const parent = slash < 0 ? '' : path.slice(0, slash) || '/';
-    const list = await getJson(filesUrl(o.conn, 'list', path === '' ? '' : parent), 30000);
+    const r = await askPatiently(filesUrl(o.conn, 'list', path === '' ? '' : parent), { ask: doFetch, pause: o.pause });
+    const list = r && r.status === 200 ? r.data : null;
     if (!list) return null;
     if (path === '') return { abs: list.path, isDir: true, isLink: false };
     const name = path.slice(slash + 1), e = list.entries.find((x) => x.name === name);

@@ -35,7 +35,7 @@ export function readKept(storage) {
 
 /**
  * @param {{sheet: object, connId: string, name: string, phone: () => boolean, setWide: (on: boolean) => void, say: (text: string) => void, onFiles?: () => void}} o  sheet: a handle of side-panel.js.
- * Returns { show(folder?), hidden(), relayout(), terminalTarget(view) }.
+ * Returns { show(), go(folder), hidden(), relayout(), terminalTarget(view) }.
  */
 export function createFilesPanel(o) {
   const kept = readKept(localStorage);
@@ -142,7 +142,7 @@ export function createFilesPanel(o) {
   };
   const mouse = () => !o.phone() && !matchMedia('(pointer: coarse)').matches;          // not a finger: a browser that names no pointer still drags
   const two = el('button', 'btn sm fp-two'); two.type = 'button'; two.addEventListener('click', () => { kept.two = !kept.two; remember(); layout(); });
-  let right = null, chosen = false;
+  let right = null, chosen = false, next = null;
 
   function makeList(server, folder, more = {}) {
     let list = null;
@@ -183,8 +183,10 @@ export function createFilesPanel(o) {
   transfers.resume();
 
   return {
-    /** folder: go there in this session's list (the menu of the terminal); without one the list stays where it is. */
-    show(folder) { layout(); left.load(folder); if (right && chosen) right.load(); loadServers(); },
+    /** Opens the panel with this session's list in a folder (null: where it is). One question, not one for the opening and one for the folder. */
+    go(folder) { if (o.sheet.isOpen()) { left.load(folder); return; } next = folder; o.sheet.open(); next = null; },
+    /** The panel was opened. */
+    show() { layout(); left.load(next); if (right && chosen) right.load(); loadServers(); },
     hidden() { if (transfers.running()) o.say(t('rs.js.f.goes_on')); },
     /** The page changed between a phone's and a computer's layout. */
     relayout() { if (o.sheet.isOpen()) layout(); },

@@ -136,3 +136,19 @@ export function resultText(task, say) {
   if (task.partLeft) lines.push(say('rs.js.f.part_left', { name: task.partLeft }));
   return lines.join(', ');
 }
+
+/**
+ * Reads from the file door; when the person's few places there are taken (429: another list, a menu asking, a copy starting), it waits a moment and asks again instead of showing that.
+ * Resolves { status, data } (status 0: no answer), or null when the signal was aborted (a newer question took its place).
+ */
+export async function askPatiently(url, { signal, tries = 8, pause = 600, ask = (...a) => fetch(...a), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (let n = 1; ; n++) {
+    try {
+      const limit = AbortSignal.timeout(30000);
+      const r = await ask(url, { headers: { 'X-Base': '1' }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
+      if (r.status !== 429 || n >= tries) return { status: r.status, data: await r.json().catch(() => ({})) };
+    } catch { return signal?.aborted ? null : { status: 0, data: {} }; }
+    await wait(pause);
+    if (signal?.aborted) return null;
+  }
+}

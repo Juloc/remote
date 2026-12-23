@@ -530,7 +530,7 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .fp-lists { flex: 1 1 auto; min-height: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
 .fl { flex: 1 1 260px; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; border: 1px solid var(--hair); border-radius: var(--r-m); padding: var(--s1); }
 .fl-head { flex: none; }
-.fl-title { display: flex; align-items: center; gap: 2px; }
+.fl-title { display: flex; align-items: center; gap: 2px; min-height: 40px; }
 .fl-server { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-align: left; justify-content: flex-start; padding-left: var(--s1); }
 .fl-tool { flex: none; }
 .fl-server-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -566,7 +566,8 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 .f-asks { flex: none; }
 div.f-ask { border: 1px solid var(--accent); border-radius: var(--r-m); padding: var(--s2) var(--s3); }
 .f-ask-text { margin: 0 0 var(--s2); overflow-wrap: anywhere; }
-.f-ask-row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.f-ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+.f-ask-row > .btn { margin: 0; }
 .f-ask-all { display: flex; align-items: center; gap: var(--s2); min-height: 36px; font-size: var(--text-s); }
 dialog.f-menu { width: min(92vw, 20rem); max-height: 80dvh; overflow: auto; padding: var(--s2); border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); }
 dialog.f-menu::backdrop { background: transparent; }

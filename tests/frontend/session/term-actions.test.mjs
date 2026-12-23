@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTermActions } from '../../../src/Remote/Pages/Sessions/term-actions.js';
 
-const answer = (data, ok = true) => ({ ok, json: async () => data });
+const answer = (data, ok = true) => ({ ok, status: ok ? 200 : 404, json: async () => data });
 const listing = { path: '/home/a', entries: [{ name: 'f.txt' }, { name: 'sub', isDirectory: true }, { name: 'ln', isLink: true }] };
 function make(more = {}) {
   const log = { urls: [], notes: [], saved: [], folders: [], secrets: [], puts: [], pasted: [] };

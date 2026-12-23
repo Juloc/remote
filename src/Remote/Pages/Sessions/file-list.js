@@ -7,7 +7,7 @@ import { t, fmtDate } from './i18n.js';
 import { el } from './session-core.js';
 import { bodyMsg } from './i18n-errors.js';
 import { icon } from './sicons.js';
-import { CHUNK_ROWS, filesUrl, fmtSize, joinPath, mark, noMarks, parentOf, pathParts } from './files-logic.js';
+import { askPatiently, CHUNK_ROWS, filesUrl, fmtSize, joinPath, mark, noMarks, parentOf, pathParts } from './files-logic.js';
 import { dragRows, dropZone } from './file-drag.js';
 
 const LONG_PRESS_MS = 500, MOVE_PX = 10;
@@ -81,16 +81,14 @@ export function createFileList(o) {
     crumbs.scrollLeft = crumbs.scrollWidth;
   }
 
+  let asking = null;
   async function load(to) {
     const mine = ++seq, conn = server.id;
+    asking?.abort(); asking = new AbortController();          // what is asked for no longer matters gives its place back
     note(t('rs.js.files_loading'));
-    let data = null, err = '';
-    try {
-      const r = await fetch(filesUrl(conn, 'list', to), { headers: { 'X-Base': '1' }, signal: AbortSignal.timeout(30000) });
-      data = await r.json().catch(() => ({}));
-      if (!r.ok) { err = bodyMsg(data, r.status) || t('rs.js.files_failed'); data = null; }
-    } catch { err = t('rs.js.files_failed'); }
-    if (mine !== seq) return;
+    const r = await askPatiently(filesUrl(conn, 'list', to), { signal: asking.signal });
+    if (!r || mine !== seq) return;
+    const ok = r.status >= 200 && r.status < 300, data = ok ? r.data : null, err = ok ? '' : (r.status && bodyMsg(r.data, r.status)) || t('rs.js.files_failed');
     if (!data) {
       if (to && remembered) return load('');          // a remembered folder that is gone: the home folder
       entries = []; note(err); return;

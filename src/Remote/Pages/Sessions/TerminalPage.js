@@ -200,7 +200,7 @@ function TerminalSession(rootEl) {
   /* what the menu of the terminal asks of this page (term-actions.js) */
   const actions = createTermActions({
     conn: spec.id, person: rootEl.dataset.person || '', view: () => view, say: note, pins: clipboard.pins, peers: top.sessions, secret: guard,
-    showFolder: (folder) => { panel.open('files'); filesPanel.show(folder); },
+    showFolder: (folder) => filesPanel.go(folder),
   });
   top.sessions.onPut((message) => actions.receive(message));
 
