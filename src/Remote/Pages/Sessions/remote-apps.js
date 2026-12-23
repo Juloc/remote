@@ -113,10 +113,10 @@ export function chipLetter(g) {
   return pick(g && g.name) || pick(g && g.windows && g.windows[0] && g.windows[0].title) || '?';
 }
 
-/** The programs of the machine for a list (the "+" of the bar, "Start a program" of the menu, the phone's sheet): sorted by name, at most 80, each with its label cut to 60. @returns [{ id, label }] */
+/** The programs of the machine for a list (the "+" of the bar, "Start a program" of the menu, the phone's sheet): sorted by name, all of them, each with its label cut to 60. @returns [{ id, label }] */
 export function appChoices(apps) {
   const list = Array.isArray(apps) ? apps.filter((a) => a && typeof a.name === 'string') : [];
-  return [...list].sort((x, y) => x.name.localeCompare(y.name)).slice(0, 80).map((p) => ({ id: p.id, label: p.name.slice(0, 60) }));
+  return [...list].sort((x, y) => x.name.localeCompare(y.name)).map((p) => ({ id: p.id, label: p.name.slice(0, 60) }));
 }
 
 /** What a redraw of the window bar depends on: the same text means the same picture, so the bar is left alone (PC and phone use the same). */

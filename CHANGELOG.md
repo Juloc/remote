@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Changed: one click or tap on a connection opens it; editing is in the menu of its row. The last used connections (up to four) stand first.
+- Changed: "Start a program" shows all programs of the computer, with a search field when there are many.
 - Added: Remote offers what fits. A right click (a long press on a phone) in a terminal shows a menu for what is there: download or copy a file to another server, open a web address, paste a marked text into another terminal; on a phone the key row follows the program in front (terminal, writing, browser, files); a password question is noticed again after a wrong password, and what you paste there never enters the clipboard history.
 - Changed: the vault has one simpler view on phone and computer: the entries for this computer first, one unfolded with large buttons (password, user, 2FA code, copy, more), a PIN pad when locked and a lock button on top; when a password is asked for, one suggestion floats over the picture instead of the row of pills.
 - Added: files of a terminal in one or two lists (two servers side by side on a computer): copy from server to server by dragging or from the menu of a row, drop files and folders of your computer in, drag a file out to the desktop (Chromium); a large sign says where it goes before you let go, and a list at the bottom shows how far it is. A taken name is asked about (replace, keep both, skip), also when a file goes up through the terminal.

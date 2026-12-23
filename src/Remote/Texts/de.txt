@@ -646,6 +646,7 @@ rs.js.wb_desktop = Desktop
 rs.js.wb_apps = Apps
 rs.js.wb_add = Programm starten
 rs.js.wb_none = Keine Programme gefunden.
+rs.js.wb_search = Programm suchen
 rs.js.speed = Geschwindigkeit anzeigen
 rs.o.app.displaypct = Anzeigegröße {p} %
 rs.js.zoom = Anzeigegröße
