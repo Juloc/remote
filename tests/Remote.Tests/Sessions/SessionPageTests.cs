@@ -99,6 +99,24 @@ public sealed class SessionPageTests
     }
 
     [Fact]
+    public async Task The_switcher_of_a_session_gets_names_and_marks_only_and_the_page_says_what_its_mark_is_made_of()
+    {
+        await using var kit = await Start(new FakeDoors());
+        var person = await kit.AddPersonAsync("Test Member", "member");
+        var id = await Add(kit, "rdp");
+        var response = await kit.Client.SendAsync(kit.Get("/api/remote/machines", person.Token));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await Body(response);
+        Assert.Contains(id.ToString(), body);
+        Assert.Contains("Office PC", body);
+        foreach (var secret in new[] { Password, Address, "alice" }) Assert.DoesNotContain(secret, body);
+        var html = await Body(await kit.Client.SendAsync(kit.Get($"/session/{id}", person.Token)));
+        Assert.Contains("data-sign=\"monitor\"", html);
+        Assert.Contains("data-quick=\"0\"", html);
+        Assert.NotEqual(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/api/remote/machines", null!))).StatusCode);
+    }
+
+    [Fact]
     public async Task A_terminal_connection_leads_to_the_terminal_page_and_the_other_way_round()
     {
         await using var kit = await Start(new FakeDoors());
