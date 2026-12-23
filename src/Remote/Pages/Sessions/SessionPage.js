@@ -42,6 +42,7 @@ import { KeyRows, syncKeys } from './key-rows.js';
 import { createSender } from './remote-send.js';
 import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
 import { filesFromTransfer } from './clip-send.js';
+import { dropZone } from './file-drag.js';
 import { coverPage } from './cover.js';
 import { followLayout } from './layout-follow.js';
 import { createLoginKeeper } from './login-keep.js';
@@ -412,6 +413,7 @@ function RemoteSession(rootEl) {
   const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   frame.stage.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   frame.stage.addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); const { items, skipped } = await filesFromTransfer(e.dataTransfer); if (skipped.length) note(t('rs.js.send.unreadable', { list: skipped.slice(0, 2).join(', ') })); if (items.length) sender.send(items); });
+  dropZone(frame.stage, () => ({ kind: 'picture', conn: spec.id, server: spec.name, folder: '', writes: true }));          // only the sign; the drop itself is the line above
 
   /* ---------- the picture ---------- */
   function fit() {

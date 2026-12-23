@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: files of a terminal in one or two lists (two servers side by side on a computer): copy from server to server by dragging or from the menu of a row, drop files and folders of your computer in, drag a file out to the desktop (Chromium); a large sign says where it goes before you let go, and a list at the bottom shows how far it is. A taken name is asked about (replace, keep both, skip), also when a file goes up through the terminal.
 - Changed: the clipboard, the files of a terminal and the vault open in one place: a panel beside the picture on a computer (it stays open while you work), a sheet from below on a phone with five buttons under the keys (paste, clips, files, vault, keyboard).
 - Added (not on screen yet): the engine of a clipboard history that lives until Remote is closed, one for all open computers, without vault passwords; pinned texts and commands kept on the server, encrypted, the same on all your devices.
 - Added (server side, the page follows): copy files and folders from one SSH computer to another and upload a file into a folder, if the administrator allows sending files.

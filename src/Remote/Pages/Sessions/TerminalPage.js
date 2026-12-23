@@ -27,6 +27,7 @@ import { Reattach } from './reattach.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
 import { createFilesPanel } from './files-panel.js';
+import { dropZone } from './file-drag.js';
 import { findLastUrl, bufferLines } from './terminal-url.js';
 
 const root = document.querySelector('.rs-session');
@@ -164,6 +165,7 @@ function TerminalSession(rootEl) {
     frame.reset(phone);
     ui = buildBands();
     panel.layout();
+    filesPanel.relayout();
     ui.renderWindows([], { available: false });
     render();
     agentBar.redraw(); updateInfo(); frame.syncBand();
@@ -172,9 +174,14 @@ function TerminalSession(rootEl) {
 
   const uploader = createUploader({ get view() { return view; }, say: note });
 
-  /* the files: browse the computer over SFTP and download */
-  const filesPanel = createFilesPanel({ sheet: filesPane, connId: spec.id });
-  filesPane.hooks({ onOpen: () => filesPanel.show() });
+  /* the files: the lists, copying between computers and dragging (files-panel.js, docs/DECISIONS.md 42) */
+  const filesPanel = createFilesPanel({ sheet: filesPane, connId: spec.id, name: spec.name, phone: () => phone, setWide: (on) => panel.setWide(on), say: note, terminal: () => view });
+  filesPane.hooks({ onOpen: () => filesPanel.show(), onClose: () => filesPanel.hidden() });
+  dropZone(frame.stage, (target) => {
+    const p = [...panes.values()].find((q) => q.box.contains(target)) || panes.get(layout.tabs[layout.current].focus);
+    const zone = filesPanel.terminalTarget(p && p.view);
+    return zone && { ...zone, box: p.box };
+  });
   layoutApi.files = () => panel.toggle('files');
   panel.restore();
 

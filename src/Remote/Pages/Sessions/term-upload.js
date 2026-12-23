@@ -8,14 +8,17 @@ import { t } from './i18n.js';
 import { confirmSheet } from './session-core.js';
 import { planNames } from './term-paste.js';
 import { fmtSize } from './clip-send.js';
+import { askExists } from './file-ask.js';
+import { numbered } from './files-logic.js';
 
 const TO = { begin: 6, chunk: 7, end: 8, cancel: 9 };
 export const MAX_FILES = 100, MAX_BYTES = 2 * 1024 ** 3, CHUNK = 48 * 1024, HIGH = 512 * 1024;
 const enc = new TextEncoder();
+const NUMBERS = 50;          // "keep both" tries this many numbers
 const idMessage = (kind, id, payload) => { const m = new Uint8Array(5 + (payload ? payload.length : 0)); m[0] = kind; new DataView(m.buffer).setUint32(1, id); if (payload) m.set(payload, 5); return m; };
 
 /**
- * @param {{view: any, say: (text:string)=>void}} o  view: the TerminalView (sendFileMessage, ws); the page passes the results of the server to results(info).
+ * @param {{view: any, say: (text:string)=>void, ask?: Function}} o  view: the TerminalView (sendFileMessage, ws); the page passes the results of the server to results(info).
  */
 export function createUploader(o) {
   const say = (text) => o.say(text);
@@ -57,6 +60,7 @@ export function createUploader(o) {
     const ctl = new AbortController(), done = [];
     const stop = () => ctl.abort();
     addEventListener('pagehide', stop, { once: true });
+    let all = null;          // the answer "for all" to the question about a taken name
     try {
       for (let i = 0; i < plan.length && !ctl.signal.aborted; i++) {
         const { file, name } = plan[i], tag = `${name} (${i + 1}/${plan.length})`;
@@ -64,13 +68,18 @@ export function createUploader(o) {
         const progress = (n) => say(`${tag} · ${Math.round(100 * n / Math.max(1, file.size))} %`);
         let r = await putOne(file, name, dir, false, progress, ctl.signal);
         if (!r.ok && r.code === 'exists') {
-          if (!(await confirmSheet({ title: t('rs.js.up.replace', { name }), text: t('rs.js.up.replace_text'), yes: t('rs.js.up.replace_yes'), no: t('rs.js.keyrows.cancel') }))) return null;
-          r = await putOne(file, name, dir, true, progress, ctl.signal);
+          const answer = all ? { choice: all } : await (o.ask || askExists)({ name, many: plan.length > 1 });
+          if (answer.all) all = answer.choice;
+          if (answer.choice === 'skip') continue;
+          if (answer.choice === 'cancel') return null;
+          if (answer.choice === 'replace') r = await putOne(file, name, dir, true, progress, ctl.signal);
+          else for (let n = 2; n <= NUMBERS && !r.ok && r.code === 'exists'; n++) r = await putOne(file, numbered(name, n), dir, false, progress, ctl.signal);
         }
         if (!r.ok) { say(t('rs.js.up.err_' + (['off', 'busy', 'bad_dir', 'bad_name', 'too_large', 'exists'].includes(r.code) ? r.code : 'failed'), { name })); return null; }
         done.push(r.path);
       }
     } finally { busy = false; removeEventListener('pagehide', stop); }
+    if (!done.length) return null;
     say(t('rs.js.up.done', { n: done.length }));
     return done;
   }
