@@ -34,7 +34,11 @@ internal static unsafe partial class LibVa
 
     // VAConfigAttribType
     public const int AttribRtFormat = 0, AttribRateControl = 5, AttribEncPackedHeaders = 10, AttribEncMaxRefFrames = 13, AttribEncMaxSlices = 14,
-        AttribMaxPictureWidth = 18, AttribMaxPictureHeight = 19, AttribEncQualityRange = 21, AttribEncHevcBlockSizes = 51;
+        AttribMaxPictureWidth = 18, AttribMaxPictureHeight = 19, AttribEncQualityRange = 21, AttribPredictionDirection = 39,
+        AttribEncHevcFeatures = 50, AttribEncHevcBlockSizes = 51;
+
+    // VA_PREDICTION_DIRECTION_BI_NOT_EMPTY: "both reference lists must be filled", the driver takes no P pictures
+    public const uint PredictionBothLists = 4;
 
     // VABufferType
     public const int BufferCoded = 21, BufferSequence = 22, BufferPicture = 23, BufferSlice = 24, BufferPackedHeaderParameter = 25,

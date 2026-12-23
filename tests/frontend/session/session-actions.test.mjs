@@ -14,7 +14,7 @@ test('the menus of a picture and of a terminal, in the plan\'s order', () => {
 });
 
 test('the connection menu: the order of the plan, each device its own way for the numbers', () => {
-  assert.deepEqual(ids('net', { kind: 'rdp' }), ['numbers', 'numbersMode', 'reconnect', 'extra', 'programs', 'password', '-', 'edit', 'diag', '-', 'disconnect', 'logout']);
+  assert.deepEqual(ids('net', { kind: 'rdp' }), ['numbers', 'numbersMode', 'reconnect', 'extra', 'onPhone', 'programs', 'password', '-', 'notes', 'edit', 'diag', '-', 'disconnect', 'logout']);
   assert.deepEqual(ids('net', { kind: 'rdp', device: 'phone' }).slice(0, 2), ['numbers', 'numbersTop']);
 });
 

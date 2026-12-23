@@ -316,7 +316,7 @@ public sealed class HeadersTests
         Assert.True(r.Bit());
         Assert.False(r.Bit());                                               // no long term
         Assert.False(r.Bit());                                               // no temporal mv prediction
-        Assert.True(r.Bit());                                                // strong intra smoothing
+        Assert.False(r.Bit());                                               // no strong intra smoothing
         Assert.True(r.Bit());                                                // VUI
     }
 
@@ -344,6 +344,52 @@ public sealed class HeadersTests
         Assert.Equal(0, r.Se());
         Assert.True(r.Bit());                                                // loop filter across slices
         Assert.True(r.Bit());                                                // byte_alignment: the one
+    }
+
+    [Fact]
+    public void A_driver_without_p_pictures_gets_b_slices_that_name_the_picture_before_in_both_lists()
+    {
+        var layout = new HevcLayout(1920, 1080, 120, BothLists: true);
+        Assert.Equal(new HevcLayout(1920, 1080, 120).SliceHeader(true, 0).Data, layout.SliceHeader(true, 0).Data);      // key frames stay as they are
+        var (trail, bits) = layout.SliceHeader(false, 7);
+        Assert.Equal(0, bits % 8);
+        var r = new BitReader(trail[6..]);
+        Assert.True(r.Bit());                                                // first slice segment
+        Assert.Equal(0u, r.Ue());                                            // pps
+        Assert.Equal(0u, r.Ue());                                            // B
+        Assert.Equal(7u, r.Bits(8));                                         // poc lsb
+        Assert.True(r.Bit());                                                // rps from the sps
+        Assert.False(r.Bit());                                               // no override: one picture in each list
+        Assert.False(r.Bit());                                               // mvd_l1_zero_flag
+        Assert.Equal(0u, r.Ue());                                            // five minus max merge candidates
+        Assert.Equal(0, r.Se());
+        Assert.True(r.Bit());                                                // loop filter across slices
+        Assert.True(r.Bit());                                                // byte_alignment: the one
+    }
+
+    [Theory]
+    [InlineData(5, 2)]
+    [InlineData(6, 3)]
+    public void The_hevc_pps_lets_the_quantiser_change_with_every_smallest_block(int ctbLog2, int depth)
+    {
+        var r = new BitReader(Rbsp(new HevcLayout(1920, 1080, 120, CtbLog2: ctbLog2).Pps(true).Data, 2));
+        Assert.Equal<uint>([0, 0], [r.Ue(), r.Ue()]);                        // pps, sps
+        Assert.Equal(0u, r.Bits(7));                                         // dependent slices, output flag, extra bits, sign hiding, cabac init
+        Assert.Equal<uint>([0, 0], [r.Ue(), r.Ue()]);                        // references
+        Assert.Equal(0, r.Se());                                             // init qp 26
+        Assert.Equal<bool>([false, false, true], [r.Bit(), r.Bit(), r.Bit()]);   // constrained intra, transform skip, cu_qp_delta
+        Assert.Equal((uint)depth, r.Ue());
+    }
+
+    [Theory]
+    [InlineData(0x7u, 0x1900464u, true, true)]                               // Intel's low-power HEVC (iHD)
+    [InlineData(0x3u, 0x0u, false, false)]
+    [InlineData(0x0u, 0x10u, false, false)]                                  // no answer; AMP possible but not forced
+    public void What_the_driver_demands_of_hevc_is_read_from_its_attributes(uint directions, uint features, bool bothLists, bool amp)
+    {
+        var caps = new VaEncodeCaps(LibVa.ProfileHevcMain, LibVa.EntrypointEncSliceLP, LibVa.RcCbr, 7, 1, 4096, 4096, 0, directions, features);
+        Assert.Equal(bothLists, caps.NeedsBothLists);
+        Assert.Equal(amp, caps.NeedsAmp);
     }
 
     [Theory]

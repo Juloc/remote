@@ -61,3 +61,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** the window that changes its colour on a click counted every click twice, so the times to the changed picture had a tail of 300 ms that was not there.
 - **Why:** a GTK handler that does not return True is called again.
 - **What prevents it now:** before a measurement the tool itself is counted: four clicks, four changes.
+
+## 2026-12-23: the graphics card "worked" in the diagnosis and never in a session
+- **What happened:** HEVC on Intel's low-power encoder failed at every picture after the first, which switched off the whole card, H.264 too. With that put right all calls succeeded, but the decoded picture was wrong (grey blocks, 8 to 28 dB).
+- **Why:** the driver says in its attributes what it demands (`VAConfigAttribPredictionDirection`: no P pictures; `VAConfigAttribEncHEVCFeatures`: AMP always on), and nobody asked; the test picture was one black key frame, and "OK" meant only that bytes came out.
+- **What prevents it now:** the attributes are read, the test codes a key frame and a picture after it, a failure counts for one codec only; a change to an encoder is checked by decoding its stream with another decoder and comparing it with the source.

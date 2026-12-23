@@ -81,13 +81,14 @@ public sealed record EncoderChoice(IVideoEncoder Encoder, IEncoderBackend Backen
 /// <summary>
 /// Picks the encoder for a desktop. Order: for every codec the browser may get (HEVC first when both sides can, then H.264), the hardware
 /// backends, then the software one. Whatever throws or is not there is skipped and noted; the software H.264 encoder is the way out, so a
-/// session does not fail because of a GPU. In <see cref="EncoderMode.Auto"/> a backend that failed is not tried again for the next sessions
-/// (a GPU that does not work is not asked again for every session); a restart or <see cref="EncoderMode.Vaapi"/> tries again.
+/// session does not fail because of a GPU. In <see cref="EncoderMode.Auto"/> a codec that failed on a backend is not tried there again for the
+/// next sessions (a GPU that does not work is not asked again for every session); its other codec still is, because a GPU whose HEVC fails can
+/// do H.264 well. A restart or <see cref="EncoderMode.Vaapi"/> tries again.
 /// </summary>
 public sealed class EncoderSelector
 {
     private readonly IReadOnlyList<IEncoderBackend> _backends;
-    private readonly HashSet<IEncoderBackend> _failed = [];
+    private readonly HashSet<(IEncoderBackend Backend, VideoCodec Codec)> _failed = [];
     private readonly Lock _gate = new();
 
     public EncoderSelector(IReadOnlyList<IEncoderBackend> backends, EncoderSettings? settings = null, ILogger? log = null)
@@ -121,9 +122,9 @@ public sealed class EncoderSelector
     }
 
     /// <param name="client">What the browser can decode. H.264 is assumed when it says nothing (every browser that gets this far has it).</param>
-    /// <param name="noHardware">True after a hardware encoder has failed in the middle of a session: only software from here on.</param>
+    /// <param name="noHardware">The codecs whose hardware encoder has failed in the middle of this session: not on a GPU from here on, in no mode.</param>
     /// <exception cref="InvalidOperationException">Not even the software encoder can be made (libopenh264 missing).</exception>
-    public EncoderChoice Choose(EncoderRequest request, bool noHardware = false)
+    public EncoderChoice Choose(EncoderRequest request, VideoCodecs noHardware = VideoCodecs.None)
     {
         var client = request.ClientCodecs == VideoCodecs.None ? VideoCodecs.H264 : request.ClientCodecs;
         var skipped = new List<string>();
@@ -136,14 +137,14 @@ public sealed class EncoderSelector
 
             foreach (var backend in Ordered())
             {
-                if (backend.IsHardware && (noHardware || Settings.Mode == EncoderMode.Software))
+                if (backend.IsHardware && (noHardware.Has(codec) || Settings.Mode == EncoderMode.Software))
                 {
                     continue;
                 }
 
-                if (backend.IsHardware && Settings.Mode == EncoderMode.Auto && IsFailed(backend))
+                if (backend.IsHardware && Settings.Mode == EncoderMode.Auto && IsFailed(backend, codec))
                 {
-                    Note(skipped, $"{backend.Name}: ist schon einmal ausgefallen");
+                    Note(skipped, $"{backend.Name} ({codec.Label()}): ist schon einmal ausgefallen");
                     continue;
                 }
 
@@ -168,8 +169,8 @@ public sealed class EncoderSelector
                     Note(skipped, $"{backend.Name} ({codec.Label()}): {e.Message}");
                     if (backend.IsHardware)
                     {
-                        MarkFailed(backend);
-                        Report(e, backend);
+                        MarkFailed(backend, codec);
+                        Report(e, backend, codec);
                     }
                 }
             }
@@ -178,13 +179,13 @@ public sealed class EncoderSelector
         throw new InvalidOperationException("No video encoder can be made: " + string.Join("; ", skipped));
     }
 
-    /// <summary>An encoder failed while the session ran: in Auto mode its backend is left alone from now on.</summary>
-    public void ReportFailure(IEncoderBackend backend, Exception error)
+    /// <summary>An encoder failed while the session ran: in Auto mode its codec is not tried on this backend from now on.</summary>
+    public void ReportFailure(IEncoderBackend backend, VideoCodec codec, Exception error)
     {
         if (backend.IsHardware)
         {
-            MarkFailed(backend);
-            Report(error, backend);
+            MarkFailed(backend, codec);
+            Report(error, backend, codec);
         }
     }
 
@@ -198,31 +199,33 @@ public sealed class EncoderSelector
 
     private IEnumerable<IEncoderBackend> Ordered() => _backends.Where(b => b.IsHardware).Concat(_backends.Where(b => !b.IsHardware));
 
-    private bool IsFailed(IEncoderBackend backend)
+    private bool IsFailed(IEncoderBackend backend, VideoCodec codec)
     {
         lock (_gate)
         {
-            return _failed.Contains(backend);
+            return _failed.Contains((backend, codec));
         }
     }
 
-    private void MarkFailed(IEncoderBackend backend)
+    private void MarkFailed(IEncoderBackend backend, VideoCodec codec)
     {
         lock (_gate)
         {
-            _failed.Add(backend);
+            _failed.Add((backend, codec));
         }
     }
 
-    private void Report(Exception e, IEncoderBackend backend)
+    private void Report(Exception e, IEncoderBackend backend, VideoCodec codec)
     {
+        // After HEVC comes H.264 on the same GPU, after H.264 only the CPU
+        var next = codec == VideoCodec.Hevc ? "H.264 is tried next" : "the software encoder is used";
         if (Settings.Mode == EncoderMode.Vaapi)
         {
-            Log?.LogError(e, "REMOTE_ENCODER=vaapi, but {Backend} does not work; the software encoder is used (run 'diag encoders' for details).", backend.Name);
+            Log?.LogError(e, "REMOTE_ENCODER=vaapi, but {Codec} on {Backend} does not work; {Next} (run 'diag encoders' for details).", codec.Label(), backend.Name, next);
         }
         else
         {
-            Log?.LogWarning("{Backend} does not work ({Message}); the software encoder is used. 'diag encoders' says why.", backend.Name, e.Message);
+            Log?.LogWarning("{Codec} on {Backend} does not work ({Message}); {Next}. 'diag encoders' says why.", codec.Label(), backend.Name, e.Message, next);
         }
     }
 }

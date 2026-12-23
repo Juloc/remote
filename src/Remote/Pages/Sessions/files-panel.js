@@ -1,5 +1,5 @@
 /* =====================================================================
- * The files of a terminal session, in the side panel (side-panel.js; docs/DECISIONS.md 42): one list, or two on a wide computer panel (this session's server and one the person chooses), copying and uploading with the transfers at
+ * The files of a session, in the menu "Files" (side-panel.js; docs/DECISIONS.md 42 and 50): this device beside the computer, copying and uploading with the transfers at
  * the bottom, the question about a taken name, and what a drop on a list or on the terminal does. The server does the work (file-copy.js and the doors); names and paths are foreign data: textContent only.
  * The last choice of the second server and the folder of each server are remembered on this device, by id.
  * ===================================================================== */
@@ -15,7 +15,9 @@ import { openMenu, pickFolder } from './file-menu.js';
 import { createProgress } from './file-progress.js';
 import { createTransfers } from './file-transfers.js';
 import { askExists } from './file-ask.js';
-import { filesUrl, joinPath, planUpload } from './files-logic.js';
+import { filesUrl, fmtSize, joinPath, planUpload } from './files-logic.js';
+import { createDeviceSide } from './file-device.js';
+import { sign } from './session-signs.js';
 
 const KEPT = 'rs.files';
 
@@ -40,7 +42,7 @@ export function readKept(storage) {
 export function createFilesPanel(o) {
   const kept = readKept(localStorage);
   const remember = () => { try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch { /* this page only */ } };
-  const here = { id: o.connId, name: o.name, folder: '' };
+  const here = { id: o.desktop ? '' : o.connId, name: o.name, folder: '' };
   let servers = [], writes = true, loaded = false, fetching = null;
 
   const client = createFileCopy();
@@ -54,27 +56,67 @@ export function createFilesPanel(o) {
       return r.ok ? { ok: true, name: r.data.name, path: r.data.path } : { ok: false, code: r.data.error || 'files.unreachable', name: r.data.fields?.name, text: t('rs.err.' + (r.data.error || 'files.unreachable')) };
     },
     onChange: () => { progress.paint(); o.sheet.setBadge(transfers.running()); },
-    onDone: (task) => { for (const l of [left, right]) if (l && l.server().id === task.to && l.path() === task.folder) l.load(); },
+    onDone: (task) => { if (task.state === 'done') arrived(task.name, servers.find((x) => x.id === task.to)?.name || o.name, task.totalBytes || task.bytes); for (const l of [left]) if (l && l.server().id === task.to && l.path() === task.folder) l.load(); },
   });
   const progress = createProgress(transfers);
   addEventListener('beforeunload', (e) => { if (transfers.uploading()) { e.preventDefault(); e.returnValue = ''; } });          // an upload needs the page; a copy goes on in the server
 
-  const body = el('div', 'fpanel'), listsEl = el('div', 'fp-lists');
+  const body = el('div', 'fpanel fm'), listsEl = el('div', 'f2'), side = el('div', 'fsw'), buttons = el('div', 'fb'), past = el('div', 'ftr');
   const off = el('p', 'fp-off', t('rs.js.f.writes_off')); off.hidden = true;          // the entries for copying are missing then: say why, and where it is switched on
-  body.append(listsEl, off, askBox, progress.node);
+  body.append(side, listsEl, off, askBox, progress.node, past, buttons);
   o.sheet.setBody(body);
 
+  /* ---------- this device beside the computer (the approved drawing): both on a wide menu, one at a time on a phone ---------- */
+  let shown = 'here';
+  /** The files the person picks on this device, with their paths inside a chosen folder. */
+  const pick = (folder) => new Promise((give) => {
+    const input = Object.assign(el('input'), { type: 'file', multiple: true, hidden: true }); if (folder) input.webkitdirectory = true;
+    const done = (list) => { input.remove(); give(list); };
+    input.addEventListener('change', () => done([...input.files].map((f) => ({ path: f.webkitRelativePath || f.name, file: f }))));
+    input.addEventListener('cancel', () => done([]));
+    document.body.append(input); input.click();
+  });
+  /** To the folder that is open on the computer; without a list of its files into its clipboard (a desktop no SSH connection reaches). */
+  function sendItems(items) {
+    if (!items.length) return;
+    if (here.id && writes && left.ready()) upload(items, [], here.id, left.path()); else if (o.clip) { o.clip(items); } else o.say(t('rs.js.f.writes_off'));
+  }
+  const device = createDeviceSide({ phone: o.phone, to: () => here.name, send: sendItems, pick });
+  let photo = null;
+  const action = (name, label, run) => { const b = el('button', 'mb'); b.type = 'button'; b.append(sign(name), document.createTextNode(t(label))); b.addEventListener('click', run); return b; };
+  buttons.append(action('upload', 'rs.js.sm.send_file', async () => sendItems(await pick(false))), action('folder', 'rs.js.sm.send_folder', async () => sendItems(await pick(true))), ...(o.photo ? [photo = action('image', 'rs.js.l_photo_send', o.photo)] : []));
+  function paintSide() {
+    side.hidden = !o.phone(); if (photo) photo.hidden = !o.phone();
+    side.replaceChildren(...[['here', t(o.phone() ? 'rs.js.fm.phone' : 'rs.js.fm.device')], ['there', o.name]].map(([id, words]) => {
+      const b = el('button', shown === id ? 'on' : '', words); b.type = 'button'; b.setAttribute('aria-pressed', String(shown === id)); b.addEventListener('click', () => { shown = id; paintSide(); }); return b;
+    }));
+    device.node.classList.toggle('show', shown === 'here'); there.classList.toggle('show', shown === 'there');
+  }
+  /** The last three that arrived, below what is on its way. */
+  const done = [];
+  function paintPast() {
+    past.replaceChildren(...done.slice(0, 3).map((x) => { const r = el('div', 'fx past'); r.append(sign('check'), el('span', 'cut grow', x.name), el('small', '', `${x.where}${x.bytes ? ' · ' + fmtSize(x.bytes) : ''}`)); return r; }));
+  }
+  /** What goes into the clipboard of a desktop (remote-send.js) stands here too while it is on its way: { text, share, cancel } or null. */
+  const clip = el('div', 'fx'); clip.hidden = true; body.insertBefore(clip, past);
+  function clipping(x) {
+    clip.hidden = !x; if (!x) { clip.replaceChildren(); return; }
+    const words = el('div', 'grow'), bar = el('div', 'xbar'), fill = el('i'), stop = el('button', 'xib'); fill.style.width = Math.round((x.share || 0) * 100) + '%'; bar.append(fill);
+    words.append(el('div', 'fn cut', x.text), bar); stop.type = 'button'; stop.setAttribute('aria-label', t('rs.js.cancel')); stop.append(sign('x')); stop.addEventListener('click', () => x.cancel?.());
+    clip.replaceChildren(sign('upload'), words, stop);
+  }
+  const arrived = (name, where, bytes) => { done.unshift({ name, where, bytes }); done.length = Math.min(done.length, 3); paintPast(); };
+
   function loadServers() {
-    fetching ||= ask('GET', '/api/remote/file-servers').then((r) => {
+    fetching ||= ask('GET', '/api/remote/file-servers?connection=' + encodeURIComponent(o.connId)).then((r) => {
       fetching = null;
       if (!r.ok || !Array.isArray(r.data.servers)) return;
       servers = r.data.servers; writes = r.data.writes !== false; loaded = true;
-      const me = servers.find((s) => s.id === here.id);
-      if (me) here.name = me.name;
+      if (!here.id && r.data.here) { here.id = r.data.here; left.setServer(here, folderOf(here.id)); }          // the files of a desktop: over the SSH connection to the same computer
+      noList.hidden = !!here.id; left.node.hidden = !here.id;
       for (const b of body.querySelectorAll('.fp-upload')) b.hidden = !writes;
-      off.hidden = writes;
+      off.hidden = writes || !!o.clip;          // a desktop has its clipboard for it
       if (o.sheet.isOpen()) layout();
-      paintRight();
     });
     return fetching;
   }
@@ -143,52 +185,39 @@ export function createFilesPanel(o) {
     return b;
   };
   const mouse = () => !o.phone() && !matchMedia('(pointer: coarse)').matches;          // not a finger: a browser that names no pointer still drags
-  const two = el('button', 'btn sm fp-two'); two.type = 'button'; two.addEventListener('click', () => { kept.two = !kept.two; remember(); layout(); });
-  let right = null, chosen = false, next = null;
+  let next = null;
 
   function makeList(server, folder, more = {}) {
     let list = null;
     const actions = [uploadButton(() => list), ...(more.actions || [])];
     list = createFileList({
       server, folder, mouse, actions, writes: () => writes, onName: more.onName, onDrop,
-      onMenu: (items, anchor) => menu(list, items, anchor),
+      onMenu: (items, anchor) => menu(list, items, anchor), onFetch: (item) => { download({ ...item, conn: list.server().id }); arrived(item.name + (item.isDirectory ? '.zip' : ''), t(o.phone() ? 'rs.js.fm.phone' : 'rs.js.fm.device'), item.isDirectory ? 0 : item.size); },
       onFolder: (path) => { kept.folders[list.server().id] = path; remember(); },
     });
     return list;
   }
-  o.sheet.setActions(two);          // in the head of the panel: the lists keep their room for the server's name
-  const left = makeList(here, folderOf(here.id));
+  const left = makeList(here, folderOf(here.id), { onName: chooseServer });
+  const there = el('div', 'fc'), noList = el('div', 'fce');
+  { const words = el('p', '', t('rs.js.fm.no_list')), link = el('a', 'mb', t('rs.js.fm.add_terminal')); link.href = '/connections/new?start=1'; link.target = '_blank'; link.rel = 'noopener'; noList.append(words, link); noList.hidden = !!here.id; }
+  left.node.hidden = !here.id; there.append(left.node, noList);
 
-  function paintRight() {
-    if (!right) return;
-    const list = others(here.id);
-    const s = list.find((x) => x.id === kept.right) || list[0];
-    if (!s) { right.node.hidden = true; return; }
-    right.node.hidden = false;
-    if (!chosen || right.server().id !== s.id) { chosen = true; right.setServer(s, folderOf(s.id)); } else right.rename(s);
+  /** Another computer of the person on this side: its files are copied from server to server (the menu of a row). */
+  function chooseServer(anchor) {
+    if (servers.length < 2) return;
+    openMenu({ title: t('rs.js.f.server'), anchor, phone: o.phone(), rows: servers.map((s) => ({ icon: 'monitor', label: s.name, sub: s.folder, run: () => { left.setServer(s, folderOf(s.id)); } })) });
   }
-  function chooseRight(anchor) {
-    openMenu({ title: t('rs.js.f.server'), anchor, phone: o.phone(), rows: others(here.id).map((s) => ({ icon: 'monitor', label: s.name, sub: s.folder, run: () => { kept.right = s.id; remember(); paintRight(); } })) });
-  }
-  /** One list or two: two only on a computer. The second is made when it is first shown. */
-  function layout() {
-    const none = loaded && !others(here.id).length;          // no second SSH connection: nothing to show beside it
-    const on = kept.two && !none && !o.phone() && o.sheet.isOpen();
-    two.hidden = o.phone() || none;
-    two.textContent = t(on ? 'rs.js.f.one_list' : 'rs.js.f.two_lists');
-    two.setAttribute('aria-pressed', String(on));
-    if (on && !right) { right = makeList({ id: '', name: t('rs.js.f.server') }, '', { onName: chooseRight }); right.node.hidden = true; listsEl.append(right.node); chosen = false; paintRight(); }
-    else if (!on && right) { right.node.remove(); right = null; }
-    if (o.sheet.isOpen()) o.setWide(on);
-  }
-  listsEl.append(left.node);
+  function layout() { device.paint(); paintSide(); paintPast(); }
+  listsEl.append(device.node, there);
   transfers.resume();
 
   return {
     /** Opens the panel with this session's list in a folder (null: where it is). One question, not one for the opening and one for the folder. */
     go(folder) { if (o.sheet.isOpen()) { left.load(folder); return; } next = folder; o.sheet.open(); next = null; },
     /** The panel was opened. */
-    show() { layout(); left.load(next); if (right && chosen) right.load(); loadServers(); },
+    show() { o.setWide(!o.phone()); layout(); if (here.id) left.load(next); loadServers(); },
+    /** Something came or went by another way (the clipboard of a desktop): it stands with the others. */
+    arrived, clipping,
     hidden() { if (transfers.running()) o.say(t('rs.js.f.goes_on')); },
     /** The page changed between a phone's and a computer's layout. */
     relayout() { if (o.sheet.isOpen()) layout(); },

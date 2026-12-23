@@ -64,3 +64,6 @@ export function sessionList({ name, inDesk }, win = window, peers = createPeers(
     open(s) { const host = tabHost(win); if (host) host.open(s.href); else if (!(inDesk && win.baseDesk.open(s.href, s.name))) win.location.href = s.href; },          // on a phone the desk opens no second window and answers false
   };
 }
+
+/** The other open sessions as places a text can be given to (the menu "Clipboard"): { name, give(text) }. person: the signed-in one, checked by the page that takes it. */
+export const otherSessions = (sessions, person = document.querySelector('[data-person]')?.dataset.person || '') => sessions.list().filter((s) => !s.self).map((s) => ({ name: s.name, give: (text) => sessions.put(s.key, { person, text }) }));

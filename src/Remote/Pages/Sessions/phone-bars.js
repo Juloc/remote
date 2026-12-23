@@ -7,6 +7,7 @@
 import { el, door } from './session-core.js';
 import { sign } from './session-signs.js';
 import { menusOf, entriesOf, HOLD_KEYS } from './session-actions.js';
+import { notesText } from './bar-handlers.js';
 import { serverMark } from '../c/ServerMark.js';
 import { drawMenu, button, row } from './phone-menu.js';
 import { createRow } from './phone-row.js';
@@ -134,6 +135,11 @@ export function buildPhoneBars(frame, a) {
       case 'numbersTop': case 'reconnect': case 'disconnect': case 'editRow': case 'grid': case 'fkeys': case 'hold': case 'own': case 'texts': case 'fullscreen': return true;
       case 'numbers': return true;
       case 'extra': return !!a.extra && !terminal;
+      case 'onPc': return !!a.elsewhere;
+      case 'notes': return !!a.notes;
+      case 'logout': return true;
+      case 'rotate': return !!ph.rotate && !!screen.orientation?.lock;
+      case 'redraw': return !!ph.redraw;
       case 'programs': return !!a.machine;
       case 'password': return !!a.vault;
       case 'edit': return !!ph.editHref;
@@ -157,9 +163,9 @@ export function buildPhoneBars(frame, a) {
       case 'sound': case 'volume': case 'diagSound': return !!ph.sound;
       case 'mic': return !!ph.sound?.mic.can();
       case 'files': return !!ph.files;
-      case 'sendFile': return !!ph.sender?.files;
-      case 'sendFolder': return !!ph.sender?.folder;
-      case 'photo': return !!ph.sender?.photo;
+      case 'sendFile': return !ph.files && !!ph.sender?.files;
+      case 'sendFolder': return !ph.files && !!ph.sender?.folder;
+      case 'photo': return !ph.files && !!ph.sender?.photo;
       case 'clips': return true;
       case 'autoPaste': return !!ph.sender?.autoPaste;
       default: return false;
@@ -191,7 +197,7 @@ export function buildPhoneBars(frame, a) {
     },
     run(id) {
       ({
-        reconnect: () => a.reconnect(), extra: () => a.extra(), disconnect: () => a.end(), edit: () => { location.href = ph.editHref; }, password: () => a.vault(), editRow: () => bar.startEdit(),
+        reconnect: () => a.reconnect(), extra: () => a.extra(), disconnect: () => (ph.leave || a.end)(), logout: () => a.end(), onPc: () => a.elsewhere(), rotate: () => ph.rotate(), redraw: () => ph.redraw(), edit: () => { location.href = ph.editHref; }, password: () => a.vault(), editRow: () => bar.startEdit(),
         touchSettings: () => ph.touch.settings(), fullscreen: () => ph.fullscreen(),
         search: () => ph.term.search(), newTab: () => ph.term.layout.add(), closePane: () => ph.term.layout.closeTab(), copy: () => ph.term.copy(), paste: () => ph.term.paste(), openUrl: () => ph.term.openUrl(),
         sendFile: () => ph.sender.files(), sendFolder: () => ph.sender.folder(), photo: () => ph.sender.photo(),
@@ -203,6 +209,7 @@ export function buildPhoneBars(frame, a) {
     page(id) {
       if (id === 'programs') return programsPage();
       if (id === 'texts') return textsPage();
+      if (id === 'notes') return [notesText(a.notes)];
       if (id === 'diag' || id === 'diagSound') return [...(ph.sound && a.diag.audio ? [row('vol', t('rs.js.diag_audio'), () => { shut(); a.diag.audio(); })] : []), ...(id === 'diag' && a.diag.clip ? [row('clip', t('rs.js.diag_clip'), () => { shut(); a.diag.clip(); })] : [])];
       return [];
     },

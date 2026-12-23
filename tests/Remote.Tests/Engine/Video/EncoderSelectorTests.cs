@@ -168,14 +168,50 @@ public sealed class EncoderSelectorTests
     }
 
     [Fact]
-    public void After_a_failure_in_the_session_only_software_is_chosen()
+    public void A_failed_hevc_is_not_asked_again_and_h264_stays_on_the_gpu_for_every_session()
+    {
+        var gpu = new FakeBackend("gpu", true, Both, failFor: [VideoCodec.Hevc]);
+        var cpu = new FakeBackend("cpu", false, VideoCodecs.H264);
+        var selector = new EncoderSelector([gpu, cpu]);
+        for (var session = 1; session <= 3; session++)
+        {
+            var choice = selector.Choose(Request(Both));
+            Assert.Same(gpu, choice.Backend);
+            Assert.Equal(VideoCodec.H264, choice.Encoder.Codec);
+            Assert.Equal(1 + session, gpu.Created);         // HEVC once, H.264 for each
+        }
+    }
+
+    [Theory]
+    [InlineData(EncoderMode.Auto)]
+    [InlineData(EncoderMode.Vaapi)]
+    public void After_hevc_failed_in_the_session_comes_h264_on_the_gpu_and_only_then_software(EncoderMode mode)
+    {
+        var gpu = new FakeBackend("gpu", true, Both);
+        var cpu = new FakeBackend("cpu", false, VideoCodecs.H264);
+        var selector = new EncoderSelector([gpu, cpu], new EncoderSettings(mode));
+        var first = selector.Choose(Request(Both));
+        Assert.Equal(VideoCodec.Hevc, first.Encoder.Codec);
+        selector.ReportFailure(first.Backend, first.Encoder.Codec, new InvalidOperationException("internal encoding error"));
+        var second = selector.Choose(Request(Both), VideoCodecs.Hevc);
+        Assert.Same(gpu, second.Backend);
+        Assert.Equal(VideoCodec.H264, second.Encoder.Codec);
+        selector.ReportFailure(second.Backend, second.Encoder.Codec, new InvalidOperationException("device lost"));
+        Assert.Same(cpu, selector.Choose(Request(Both), Both).Backend);
+        // the next session: auto remembers both, vaapi tries again
+        Assert.Same(mode == EncoderMode.Auto ? cpu : gpu, selector.Choose(Request(Both)).Backend);
+    }
+
+    [Fact]
+    public void After_both_codecs_failed_in_the_session_only_software_is_chosen()
     {
         var gpu = new FakeBackend("gpu", true, Both);
         var cpu = new FakeBackend("cpu", false, VideoCodecs.H264);
         var selector = new EncoderSelector([gpu, cpu], new EncoderSettings(EncoderMode.Auto));
         var choice = selector.Choose(Request(Both));
-        selector.ReportFailure(choice.Backend, new InvalidOperationException("device lost"));
-        var next = selector.Choose(Request(Both), noHardware: true);
+        selector.ReportFailure(choice.Backend, VideoCodec.Hevc, new InvalidOperationException("device lost"));
+        selector.ReportFailure(choice.Backend, VideoCodec.H264, new InvalidOperationException("device lost"));
+        var next = selector.Choose(Request(Both), noHardware: Both);
         Assert.Same(cpu, next.Backend);
         Assert.Equal(VideoCodec.H264, next.Encoder.Codec);
         // and the next session leaves the GPU alone too (auto mode)

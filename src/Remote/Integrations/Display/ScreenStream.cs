@@ -147,7 +147,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // Was der Browser dekodieren kann (unter _gate); eine Aenderung baut den Kodierer neu auf (zum Beispiel zurueck auf H.264).
     private VideoCodecs _clientCodecs;
     private bool _codecChanged;
-    private bool _noHardware;
+    private VideoCodecs _noHardware;      // was in dieser Sitzung auf der GPU ausgefallen ist
 
     // Alles, was sich seit dem letzten Bild geaendert hat: ein Rechteck und eine grobe Zaehlung der Pixel (unter _gate).
     private bool _dirty;
@@ -1646,14 +1646,15 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         }
         catch (Exception e) when (encoder.IsHardware && e is not OperationCanceledException)
         {
-            // Die GPU hat mitten in der Sitzung aufgegeben: ab jetzt Software (H.264), mit einem Schluesselbild. Die Sitzung geht weiter.
-            _log?.LogWarning(e, "Der Hardware-Kodierer {Encoder} ist ausgefallen; die Sitzung geht mit dem Software-Kodierer weiter.", encoder.Name);
+            // Die GPU hat mitten in der Sitzung aufgegeben: dieses Codec ab jetzt nicht mehr auf ihr. Nach HEVC kommt H.264 auf der GPU, danach
+            // erst Software, mit einem Schluesselbild. Die Sitzung geht weiter.
+            _log?.LogWarning(e, "Der Hardware-Kodierer {Encoder} ist ausgefallen; die Sitzung geht mit dem naechsten weiter.", encoder.Name);
             if (_encoderBackend is { } backend)
             {
-                _selector.ReportFailure(backend, e);
+                _selector.ReportFailure(backend, encoder.Codec, e);
             }
 
-            _noHardware = true;
+            _noHardware |= encoder.Codec.ToSet();
             _forceKey = true;
             ReplaceEncoder();
             return false;

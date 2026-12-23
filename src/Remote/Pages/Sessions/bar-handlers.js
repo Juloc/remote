@@ -15,6 +15,9 @@ import { QUALITIES } from './perf.js';
 const resName = (v) => v.replace('x', ' × ');
 
 /** b: what the bar itself offers: numbersMode(), setNumbers(v), sample(), panel(id), redraw() */
+/** The person's notes of this connection, as they typed them. */
+export const notesText = (text) => { const n = el('div', 'mnote', text); return n; };
+
 export function barHandlers(a, b) {
   const t = a.t, terminal = a.kind === 'ssh';
   const windows = () => (a.windows ? a.windows.state() : null);
@@ -26,6 +29,8 @@ export function barHandlers(a, b) {
   h.numbersMode = { value: b.numbersMode, set: b.setNumbers };
   h.reconnect = { run: () => a.reconnect() };
   if (a.extra && !terminal) h.extra = { run: () => a.extra() };
+  if (a.elsewhere) h.onPhone = { run: () => a.elsewhere() };
+  if (a.notes) h.notes = { page: () => [notesText(a.notes)] };
   h.programs = {
     can: agent, page: (ctx) => {
       const s = windows(), out = [];
@@ -100,6 +105,7 @@ export function barHandlers(a, b) {
     if (p.popOut) h.popout = { can: () => !a.own, run: () => p.popOut() };
     if (a.own) h.pinback = { run: () => p.pinBack() };
     h.perfLine = { on: p.perf.on, toggle: p.perf.toggle };
+    if (p.redraw) h.redraw = { run: () => p.redraw() };
   }
   h.fullscreen = { run: () => a.fullscreen() };
 

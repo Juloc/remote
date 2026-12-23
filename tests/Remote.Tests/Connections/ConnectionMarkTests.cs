@@ -11,12 +11,12 @@ public sealed class ConnectionMarkTests
     private static ConnectionInput Pc(string? colour = null, string? label = null) => new(null, 0, "Test-Desktop", "rdp", Address: "192.0.2.10", AskEachTime: true, Colour: colour, Label: label);
 
     [Fact]
-    public void Colour_is_from_the_list_and_a_label_has_at_most_two_characters()
+    public void Colour_is_from_the_list_and_a_label_has_at_most_three_characters()
     {
         Assert.True(Pc("9", "\U0001F5A5\uFE0FA").Clean().Check.Ok);
         Assert.False(Pc("10").Clean().Check.Ok);
         Assert.False(Pc("red").Clean().Check.Ok);
-        Assert.False(Pc(label: "abc").Clean().Check.Ok);
+        Assert.False(Pc(label: "abcd").Clean().Check.Ok);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class ConnectionMarkTests
 
         var list = await (await kit.Client.SendAsync(kit.Get("/connections?view=list", person.Token))).Content.ReadAsStringAsync();
         Assert.Contains("view=tiles", list);
-        Assert.Contains("data-l=\"TD\"", list);
+        Assert.Contains("data-l=\"TES\"", list);
         Assert.DoesNotContain("v-tiles", list);
 
         var asked = await kit.Client.SendAsync(kit.Get("/connections?view=tiles", person.Token));

@@ -652,6 +652,9 @@ export class StreamClient {
 
   // Tasten: Sondertasten ueber ihren Scancode, Zeichen als Unicode (unabhaengig von der Belegung des fernen Rechners); mit Strg, Alt oder
   // Windows-Taste gehen Buchstaben und Ziffern ueber ihre Taste, damit Kombinationen wie Strg+C ankommen
+/** A whole new picture from the machine ("Neu zeichnen"). */
+  requestPicture() { this.send1(OUT.keyframe); }
+
   sendKeyEvent(pressed, keysym) {
     this.flushMove();
     const mod = MODIFIERS[keysym]; if (mod) this.mods[mod] = !!pressed;

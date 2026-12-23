@@ -63,6 +63,7 @@ int main(void)
     C(VAProfileH264ConstrainedBaseline); C(VAProfileH264Main); C(VAProfileH264High); C(VAProfileHEVCMain);
     C(VAEntrypointEncSlice); C(VAEntrypointEncSliceLP);
     C(VAConfigAttribRTFormat); C(VAConfigAttribRateControl); C(VAConfigAttribEncPackedHeaders); C(VAConfigAttribEncMaxRefFrames); C(VAConfigAttribEncMaxSlices);
+    C(VAConfigAttribPredictionDirection); C(VA_PREDICTION_DIRECTION_BI_NOT_EMPTY); C(VAConfigAttribEncHEVCFeatures); C(VAConfigAttribEncHEVCBlockSizes);
     C(VAConfigAttribEncQualityRange); C(VAConfigAttribEncIntraRefresh); C(VAConfigAttribEncSliceStructure);
     C(VA_RT_FORMAT_YUV420); C(VA_RC_CBR); C(VA_RC_VBR); C(VA_RC_CQP); C(VA_ATTRIB_NOT_SUPPORTED);
     C(VA_ENC_PACKED_HEADER_SEQUENCE); C(VA_ENC_PACKED_HEADER_PICTURE); C(VA_ENC_PACKED_HEADER_SLICE);

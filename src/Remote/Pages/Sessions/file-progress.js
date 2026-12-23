@@ -4,7 +4,7 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 import { el } from './session-core.js';
-import { icon } from './sicons.js';
+import { sign } from './session-signs.js';
 import { percent, progressText, resultText } from './files-logic.js';
 import { ended } from './file-transfers.js';
 
@@ -16,27 +16,29 @@ export function createProgress(transfers) {
   node.hidden = true; node.setAttribute('aria-label', t('rs.js.f.jobs'));
 
   function line(task) {
-    const box = el('div', 'f-job'), head = el('div', 'f-job-head'), name = el('span', 'f-job-name', task.name), x = el('button', 'btn ghost icon-only f-job-x');
-    x.type = 'button'; x.append(icon('x'));
+    const box = el('div', 'fx'), words = el('div', 'grow'), head = el('div', 'fn'), text = el('small'), bar = el('div', 'xbar'), fill = el('i'), x = el('button', 'xib');
+    head.append(el('span', 'cut grow', task.name), text); bar.append(fill); words.append(head, bar);
+    x.type = 'button'; x.append(sign('x'));
     x.addEventListener('click', () => (ended(task) ? transfers.remove(task.id) : transfers.cancel(task.id)));
-    const text = el('div', 'f-job-text'), bar = el('progress', 'f-job-bar'); bar.max = 100;
-    head.append(name, x); box.append(head, text, bar);
+    box.append(sign(task.kind === 'copy' ? 'copy' : 'upload'), words, x);
     node.append(box);
-    return { box, x, text, bar, done: false };
+    return { box, x, text, bar, fill, done: false };
   }
 
   function paint() {
-    const tasks = transfers.tasks(), ids = new Set(tasks.map((x) => x.id));
+    // what arrived stands in the list of the last ones (files-panel.js); here only what runs, and what went wrong until it was read
+    const tasks = transfers.tasks().filter((x) => !(x.state === 'done' && !x.partLeft && !x.skipped && !x.links)), ids = new Set(tasks.map((x) => x.id));
     for (const [id, l] of lines) if (!ids.has(id)) { l.box.remove(); lines.delete(id); }
+    for (const task of transfers.tasks()) if (!ids.has(task.id)) queueMicrotask(() => transfers.remove(task.id));
     for (const task of tasks) {
       let l = lines.get(task.id);
       if (!l) { l = line(task); lines.set(task.id, l); }
       const over = ended(task);
       l.x.setAttribute('aria-label', t(over ? 'rs.js.close' : 'rs.js.cancel'));
-      l.bar.hidden = over; l.bar.value = percent(task);
+      l.bar.hidden = over; l.fill.style.width = percent(task) + '%';
       l.box.classList.toggle('failed', task.state === 'failed');
-      const text = over ? resultText(task, t) : progressText(task, t);
-      if (l.text.textContent !== text) l.text.textContent = text;
+      const text = over ? resultText(task, t) : (task.totalBytes ? Math.round(percent(task)) + ' % · ' : '') + progressText(task, t);
+      if (l.text.textContent !== text) { l.text.textContent = text; l.text.title = text; }
       if (over && !l.done) { l.done = true; setTimeout(() => transfers.remove(task.id), task.state === 'failed' || task.partLeft ? GONE_FAILED_MS : GONE_MS); }
     }
     node.hidden = !tasks.length;

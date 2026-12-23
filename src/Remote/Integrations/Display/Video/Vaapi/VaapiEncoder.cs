@@ -11,7 +11,9 @@ namespace Remote.Integrations.Display.Video.Vaapi;
 //      picture and slice parameters, with the packed headers the driver supports, ends the picture,
 //   3. waits for the surface, maps the coded buffer and copies the bytes out.
 // Key frames are IDR pictures made when the caller asks and for the first picture; every other picture is a P picture that refers to the one
-// before. One slice, one reference, no B pictures, constant bit rate with no frame skipping and no stuffing.
+// before. Intel's low-power HEVC has no P pictures and fails at the first one (vaMapBuffer: internal encoding error), and says so in
+// VAConfigAttribPredictionDirection: there it is a B picture with that same picture in both lists, which costs no delay either.
+// One slice, one reference, constant bit rate with no frame skipping and no stuffing.
 //
 // A picture that stands still is coded again as a P picture of the same frame: the rate control spends what is left on it. IsSharp is true when
 // such a repeat came out as almost nothing.
@@ -115,7 +117,7 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
     private static HevcLayout HevcLayoutFor(VaEncodeCaps caps, int width, int height, int fps)
     {
         var level = HevcLayout.PickLevel(width, height, fps);
-        var layout = new HevcLayout(width, height, level);
+        var layout = new HevcLayout(width, height, level, BothLists: caps.NeedsBothLists, Amp: caps.NeedsAmp);
         if (caps.HevcBlockSizes == 0)
         {
             return layout;
@@ -144,7 +146,7 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
         };
     }
 
-    /// <summary>Opens the device and builds the encoder, and makes sure it works with one test picture. Throws <see cref="VaapiException"/> otherwise.</summary>
+    /// <summary>Opens the device and builds the encoder, and makes sure it works with two test pictures. Throws <see cref="VaapiException"/> otherwise.</summary>
     public static VaapiEncoder Create(string devicePath, VaEncodeCaps caps, EncoderRequest request, VideoCodec codec, bool testPicture = true)
     {
         if (request.Width > caps.MaxWidth || request.Height > caps.MaxHeight)
@@ -203,7 +205,10 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
         FillBlack();
     }
 
-    // One picture of black to see that the whole path works (a driver that takes the config can still fail at the first picture), then back to the start.
+    // A key frame and a picture that follows it, to see that the whole path works, then back to the start. A driver that takes the config can
+    // still fail at the first picture, and one that codes key frames can still refuse every picture after them. The second picture differs in
+    // one small patch, so that it has something to code. The driver's rate control remembers these pictures: at some sizes the first real key
+    // frame comes out coarser than from a fresh encoder and is sharp a few pictures later.
     private void TestPicture()
     {
         using var frame = new I420Frame(Width, Height);
@@ -212,6 +217,17 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
         if (data.IsEmpty || !key)
         {
             throw new VaapiException("the test picture came out empty");
+        }
+
+        for (var row = 0; row < Math.Min(16, Height); row++)
+        {
+            frame.Y.Slice(row * frame.StrideY, Math.Min(16, Width)).Fill(200);
+        }
+
+        frame.MarkChanged();
+        if (Encode(frame, false, out _).IsEmpty)
+        {
+            throw new VaapiException("the picture after the test key frame came out empty");
         }
 
         ResetStream();
@@ -380,7 +396,7 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
             bits_per_second = (uint)_kilobits * 1000,
             pic_width_in_luma_samples = (ushort)x.AlignedWidth,
             pic_height_in_luma_samples = (ushort)x.AlignedHeight,
-            seq_fields = new BitPacker().Add(2, 1u).Add(1, false).Add(3, 0u).Add(3, 0u).Add(1, false).Add(1, true).Add(1, false).Add(1, false)
+            seq_fields = new BitPacker().Add(2, 1u).Add(1, false).Add(3, 0u).Add(3, 0u).Add(1, false).Add(1, false).Add(1, x.Amp).Add(1, false)
                 .Add(1, false).Add(1, false).Add(1, false).Add(1, true).Add(1, false).Value,
             log2_min_luma_coding_block_size_minus3 = (byte)(x.MinCbLog2 - 3),
             log2_diff_max_min_luma_coding_block_size = (byte)(x.CtbLog2 - x.MinCbLog2),
@@ -498,11 +514,11 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
             collocated_ref_pic_index = 0xFF,
             last_picture = 0,
             pic_init_qp = HevcLayout.InitQp,
-            diff_cu_qp_delta_depth = 0,
+            diff_cu_qp_delta_depth = (byte)x.QpDeltaDepth,
             log2_parallel_merge_level_minus2 = 0,
             slice_pic_parameter_set_id = 0,
             nal_unit_type = (byte)(idr ? 19 : 1),
-            pic_fields = new BitPacker().Add(1, idr).Add(3, idr ? 1u : 2u).Add(1, true).Add(1, false).Add(1, false).Add(1, false).Add(1, false)
+            pic_fields = new BitPacker().Add(1, idr).Add(3, idr ? 1u : x.BothLists ? 3u : 2u).Add(1, true).Add(1, false).Add(1, false).Add(1, false).Add(1, false)
                 .Add(1, true).Add(1, false).Add(1, false).Add(1, false).Add(1, false).Add(1, false).Add(1, false).Add(1, true).Add(1, false)
                 .Add(1, false).Add(1, false).Add(1, false).Value,
         };
@@ -522,7 +538,7 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
         {
             slice_segment_address = 0,
             num_ctu_in_slice = (uint)x.Ctus,
-            slice_type = (byte)(idr ? 2 : 1),
+            slice_type = (byte)(idr ? 2 : x.BothLists ? 0 : 1),
             slice_pic_parameter_set_id = 0,
             num_ref_idx_l0_active_minus1 = 0,
             num_ref_idx_l1_active_minus1 = 0,
@@ -540,6 +556,10 @@ internal sealed unsafe class VaapiEncoder : IVideoEncoder
         if (!idr)
         {
             slice.ref_pic_list0[0] = picture.reference_frames[0];
+            if (x.BothLists)
+            {
+                slice.ref_pic_list1[0] = picture.reference_frames[0];
+            }
         }
 
         if ((_packed & LibVa.PackedHeaderSlice) != 0)
