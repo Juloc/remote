@@ -329,7 +329,7 @@ export function buildPhoneBars(frame, a) {
       const href = `/session/${m.id}` + (m.kind === 'ssh' ? '/terminal' : ''), here = m.id === ph.mark.key;
       const icon = serverMark({ key: m.id, name: m.name, sign: m.icon || (m.kind === 'ssh' ? 'terminal' : 'monitor'), colour: m.colour, label: m.label }, root);
       const name = el('span', 'n'); name.append(el('span', 'cut', m.name), here || open.has(href) ? el('small', '', t('rs.js.ph.open')) : '');
-      // the last picture the server keeps of it (still.js), or its mark large: a terminal is never pictured
+      // the last picture the server keeps of it (still.js, term-still.js), or its mark large
       const pic = el('span', 'xth');
       if (m.picture) { const img = el('img'); img.alt = ''; img.src = `/api/remote/picture/${encodeURIComponent(m.id)}?v=${Number(m.picture)}`; pic.append(img); } else pic.append(serverMark({ key: m.id, name: m.name, sign: m.kind === 'ssh' ? 'terminal' : 'monitor', colour: m.colour, label: m.label }, root));
       const line = el('span', 'who'); line.append(icon, name);
@@ -355,7 +355,7 @@ export function buildPhoneBars(frame, a) {
     if (!numbers) return;
     const [ms, fps, kbps, level] = ph.numbers();
     net.className = 'pnet ' + (level === 'bad' ? 'red' : level === 'warn' ? 'amb' : '');
-    net.textContent = ph.line(ms, fps, kbps);
+    net.textContent = ph.line(ms, fps, kbps); net.hidden = !net.textContent;
   }
   const tick = setInterval(() => {
     paintNumbers();

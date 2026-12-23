@@ -96,7 +96,9 @@ export function createFileList(o) {
     const ok = r.status >= 200 && r.status < 300, data = ok ? r.data : null, err = ok ? '' : (r.status && bodyMsg(r.data, r.status)) || t('rs.js.files_failed');
     if (!data) {
       if (to && remembered) return load('');          // a remembered folder that is gone: the home folder
-      entries = []; remembered = true; note(err); return;
+      entries = []; remembered = true; note(err);
+      const help = o.onProblem?.(r.data?.error || '', server); if (help) rowsEl.append(help);          // a button that does what the sentence says
+      return;
     }
     path = data.path; remembered = false;
     entries = o.pick ? data.entries.filter((e) => e.isDirectory) : data.entries;
