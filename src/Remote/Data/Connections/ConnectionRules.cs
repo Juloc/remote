@@ -13,6 +13,19 @@ public static partial class ConnectionRules
     /// <summary>The icons a connection may choose (names of the base's icon sprite); empty means the icon of its kind.</summary>
     public static readonly string[] Icons = ["monitor", "laptop", "terminal", "globe", "folder", "cpu", "database", "bot", "star", "home", "cloud", "disk", "phone", "shield", "key", "bolt"];
 
+    /// <summary>The colours of a machine's mark: the base's category colours cat-0 to cat-9.</summary>
+    public static readonly string[] Colours = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+    public static string ColourOf(string? text) => text is not null && Colours.Contains(text, StringComparer.Ordinal) ? text : "";
+
+    /// <summary>A label: at most two visible characters, no control character; else empty.</summary>
+    public static string LabelOf(string? text)
+    {
+        var label = (text ?? "").Trim();
+        if (label.Length is 0 or > 8 || label.Any(char.IsControl)) return "";
+        return new System.Globalization.StringInfo(label).LengthInTextElements <= 2 ? label : "";
+    }
+
     public const string DefaultLayout = "de";
 
     /// <summary>The keyboard layouts an RDP connection may report to the target.</summary>
