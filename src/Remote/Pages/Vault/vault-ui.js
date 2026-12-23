@@ -261,7 +261,9 @@ export function mountVault({ root, host, config, target, remember, session, stag
   const prompt = () => { logic.prompt(); paintButton(); };
   /** Nothing asks any more. */
   const promptOver = () => { logic.over(); state.fromSuggest = false; paintButton(); };
-  return { open, close, session: s, state, prompt, promptOver };
+  const promptAgain = () => { logic.again(); paintButton(); };
+  const promptAnswered = () => { logic.answered(); paintButton(); };
+  return { open, close, session: s, state, prompt, promptAgain, promptAnswered, promptOver };
 }
 
 /** The codes of the entries that are on screen: made once each, kept until they run out, painted every second while something shows one. Nothing outside the memory of the page. */
