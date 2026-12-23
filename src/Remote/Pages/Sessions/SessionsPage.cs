@@ -15,7 +15,7 @@ public sealed class SessionsPage : Page
     public override void Define(PageBody page)
     {
         page.Title("rs.tabs.title").Back("/connections");
-        page.Add(new SpriteRoot(new El(Tag.Div, new WorkspaceStart(Workspace.Remote, links: [new WorkspaceLink("/connections", new T("rs.back_list"))])).Class("rs-tabs")));
+        page.Add(new FrameTabs(new WorkspaceStart(Workspace.Remote, links: [new WorkspaceLink("/connections", new T("rs.back_list"))])));
         page.Add(new SessionTexts());
     }
 }

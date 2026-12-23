@@ -43,8 +43,14 @@ test('a click in the desk sends the window request and is stopped; when the desk
   assert.equal(stopped, 1);
   win.accept = false; click();
   assert.equal(stopped, 1);
-  win.baseDesk = undefined; click();            // outside the desk: no call, the link works
+  win.baseDesk = undefined; win.location = { href: '', origin: 'https://remote.example.com' }; click();            // outside the desk: no call, the page of tabs opens it
   assert.equal(calls.length, 2);
+  assert.equal(win.location.href, `/sessions?open=${ID}`);
+  const opened = [];
+  win.location.href = ''; win.parent = { location: { origin: win.location.origin }, baseTabs: { open: (h) => opened.push(h) } }; click();            // in a tab: the page around opens it
+  assert.deepEqual(opened, [`/session/${ID}`]); assert.equal(win.location.href, '');
+  a.getAttribute = () => '/connections/new'; const before = stopped; click();
+  assert.equal(stopped, before);            // every other link is the browser's
   delete globalThis.Element;
 });
 

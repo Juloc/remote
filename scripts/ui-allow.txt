@@ -222,8 +222,6 @@ css	src/Remote/Assets/app.css	.rs2 .pcrow .btn .icon
 css	src/Remote/Assets/app.css	.rs2 .pcrow .btn:hover, .rs2 .pcrow .btn[aria-expanded="true"]
 css	src/Remote/Assets/app.css	.rs2 .pcrow .cbtn
 css	src/Remote/Assets/app.css	.rs2 .pcrow .cbtn .cname
-css	src/Remote/Assets/app.css	.rs2 .pcrow .cbtn .sdot
-css	src/Remote/Assets/app.css	.rs2 .pcrow .cbtn .sdot
 css	src/Remote/Assets/app.css	.rs2 .pcrow .ibtn
 css	src/Remote/Assets/app.css	.rs2 .pcrow .ibtn .icon
 css	src/Remote/Assets/app.css	.rs2 .pcrow .ibtn .icon
@@ -254,7 +252,6 @@ css	src/Remote/Assets/app.css	.rs2 .phbar .phpill .cname
 css	src/Remote/Assets/app.css	.rs2 .phbar .phpill .icon
 css	src/Remote/Assets/app.css	.rs2 .phbar .rs-ricon
 css	src/Remote/Assets/app.css	.rs2 .phbar .rs-ricon img
-css	src/Remote/Assets/app.css	.rs2 .phbar .sdot
 css	src/Remote/Assets/app.css	.rs2 .phchips
 css	src/Remote/Assets/app.css	.rs2 .phchips::-webkit-scrollbar
 css	src/Remote/Assets/app.css	.rs2 .phinfo
@@ -343,9 +340,6 @@ css	src/Remote/Assets/app.css	.rs2 .zpresets .btn:disabled, .rs2 .zoomrow .btn:d
 css	src/Remote/Assets/app.css	.rs2 .zpresets .zpre
 css	src/Remote/Assets/app.css	.rs2 .zpresets .zpre[aria-pressed="true"]
 css	src/Remote/Assets/app.css	.rs2 [hidden]
-css	src/Remote/Assets/app.css	.rs2 i.sdot
-css	src/Remote/Assets/app.css	.rs2 i.sdot.bad
-css	src/Remote/Assets/app.css	.rs2 i.sdot.warn
 css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-bot
 css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-top
 css	src/Remote/Assets/app.css	.rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot
