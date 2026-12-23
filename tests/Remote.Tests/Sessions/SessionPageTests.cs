@@ -52,6 +52,7 @@ public sealed class SessionPageTests
         Assert.Contains($"data-id=\"{id}\"", html);
         Assert.Contains("data-icons=", html);                  // the session script draws its icons from the base's sprite
         Assert.DoesNotContain(Password, html);
+        Assert.Contains($"data-person=\"{person.Id}\"", html);          // the clipboard history is named after the person (decision 39)
         Assert.DoesNotContain(Address, html);
         Assert.DoesNotContain("<script>", html);             // no inline script (SEC-02): the module is linked by its address
     }
