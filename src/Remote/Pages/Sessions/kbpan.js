@@ -48,3 +48,9 @@ export function panOffset({ contentH, viewH, focusY, current = 0, margin = 48 })
   if (focusY < off + m || focusY > off + viewH - m) off = focusY - viewH / 3;
   return Math.min(Math.max(off, 0), max);
 }
+
+/** Zwei Finger schieben das Bild von Hand (offene Tastatur, Modus 'pan'): neue Verschiebung und der Rest des Wegs, der nicht mehr ins Bild passt (er scrollt den Rechner). */
+export function panDrag(offset, max, dy) {
+  const next = Math.min(Math.max(offset - dy, 0), Math.max(0, max));
+  return { offset: next, rest: dy - (offset - next) };
+}

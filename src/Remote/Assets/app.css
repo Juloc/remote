@@ -511,6 +511,7 @@ dialog.sheet.rs-edit, dialog.sheet.rs-ask { max-height: 90dvh; }
 @media (max-width: 1099px) { .rs2 .pcrow .pbtn .mlabel { display: none; } }
 .sp-badge { min-width: 16px; height: 16px; padding: 0 var(--s1); border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-label); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .rs2 .quick { display: flex; gap: 2px; padding: 0 6px calc(4px + env(safe-area-inset-bottom)); }
+.rs2.rs-phone.kb-open .quick, .rs2.rs-phone.kb-open .rs-bot > .keysfor { display: none; }      /* while the person types the picture gets this height; the panel's buttons come back with the keyboard gone */
 .rs2 .quick .qbtn { position: relative; flex: 1 1 0; min-width: 0; height: auto; min-height: 50px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border-color: transparent; box-shadow: none; border-radius: var(--r-m); font-size: 11.5px; font-weight: 600; }
 .rs2 .quick .qbtn .icon { width: 21px; height: 21px; }
 .rs2 .quick .qbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }

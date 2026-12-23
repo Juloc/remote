@@ -7,14 +7,14 @@ import { t, tk, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
 import { sessionList } from './session-peers.js';
-import { el, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
+import { el, sleep, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
 import { buildSessionFrame } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
 import { StatusBar } from './statusbar.js';
 import { VOLUMES, volumeToGain, loadVolume, saveVolume, touchModeRow } from './session-parts.js';
-import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, normalizeKbMode, kbModeLabel } from './kbpan.js';
+import { KB_MODES, KB_SETTLE_MS, StageBase, effectiveStage, panOffset, panDrag, normalizeKbMode, kbModeLabel } from './kbpan.js';
 import { settingsOf, patchOf, needsReconnect, resolutionEntries } from './session-settings.js';
 import { createAgentBar } from './agent-bar.js';
 import { fitFor, loadFitOn, saveFitOn } from './key-sets.js';
@@ -58,13 +58,17 @@ import { browserKind, queryState } from './clipperm.js';
 import { openExtra, isExtra } from './extra-session.js';
 import { popUrl, isOwn, popFeatures, watchWindow } from './popout.js';
 import { offerKept, minutesSince } from './kept-take.js';
+import { MachineCopy, PasteGate, classifyPaste } from './pc-paste.js';
+import { PcKeys } from './pc-keys.js';
+import { followVisibleArea } from './phone-area.js';
 
 const ERROR_TEXT = { 513: tk('app.err513'), 514: tk('app.err514'), 515: tk('app.err515'), 519: tk('app.err519'), 520: tk('app.err520'), 521: tk('app.err521'), 522: tk('app.err522'), 769: tk('app.err769'), 770: tk('app.err770'), 777: tk('app.err777'), 778: tk('app.err778'), 779: tk('app.err779') };
+/** Pauses before a new session is made by itself after a line that was gone longer than the server keeps a session. */
+const FRESH_WAITS = [1000, 4000, 10000];
 /** What the server sends as the reason when another connection took the session (RdpErrorInfo.TakenOver). */
 const TAKEN_OVER = 'Another connection took over this session.';
 const NAMED = { Enter: KS.enter, Backspace: KS.backspace, Tab: KS.tab, Escape: KS.esc, ArrowLeft: KS.left, ArrowRight: KS.right, ArrowUp: KS.up, ArrowDown: KS.down, Delete: KS.delete, Home: KS.home, End: KS.end, PageUp: KS.pageup, PageDown: KS.pagedown, Insert: KS.insert, ContextMenu: KS.menu, PrintScreen: KS.print };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = KS['f' + i];
-const MODS = { ShiftLeft: 0xffe1, ShiftRight: 0xffe2, ControlLeft: 0xffe3, ControlRight: 0xffe4, AltLeft: 0xffe9, AltRight: 0xffea, MetaLeft: 0xffeb, MetaRight: 0xffec, AltGraph: 0xfe03 };
 
 const root = document.querySelector('.rs-session');
 if (root) RemoteSession(root);
@@ -77,25 +81,29 @@ function RemoteSession(rootEl) {
   const frame = buildSessionFrame(rootEl, { phone });
   const sid = newSid();
   const resume = new Resume();
-  const held = new Map();             // e.code -> the keysym that went down (the same one comes up, whatever shift does meanwhile)
+  const keys = new PcKeys({ named: NAMED, send: (down, sym) => { if (client) client.sendKeyEvent(down, sym); } });          // the keyboard of a computer
+  const machineCopy = new MachineCopy(), pasteGate = new PasteGate();          // what the machine copied last; whether it took what this device sent
   const kbSync = new KbSync();
   let client = null, display = null, mouse = null, scale = 1, fixed = null;
   let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: 250 }), connectedAt = 0, frameSeen = false, fixedAsked = false, followed = false;
   let login = { password: undefined, username: undefined, domain: undefined };
   const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
+  let wantSound = spec.sound;          // what the person chose last; kept in the connection
   let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   const clipDiag = new ClipDiag();
+  let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
-  const touch = attachTouch({ getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onView: () => shown.schedule() });
+  const touch = attachTouch({ onClicked: () => rows.used(), panBy: (dy) => panBy(dy), getK: () => k, setK: (v) => setK(v), resetK: () => setK(defaultK({ fine: fine(), wide: fine() })), stage: frame.stage, view: frame.view, getClient: () => client, getDisplay: () => display, onTap: (a) => { if (display && a && Number.isFinite(a.y)) focusY = a.y - display.getElement().getBoundingClientRect().top; textFieldTapped(); }, say: (text) => note(text), onView: () => shown.schedule() });
   let autoPaste = loadAutoPaste();       // a photo is pasted on the machine at once after it went there (0.37): kept on this device
-  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: () => chord('ctrl+v'), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file) });
+  const sender = createSender({ getClient: () => client, say: (text, ms) => note(text, ms), autoPaste: () => autoPaste, pasteKey: (since, byKey) => pasteWhenTaken(byKey, since), progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)), sent: (file) => clipboard.wire.deviceImage(file) });
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
     getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clipboard.sheet.refresh(),
     keep: (item) => (item.kind === 'image' ? clipboard.wire.machineImage(item.blob) : clipboard.wire.machineFiles(item.list, item.batch)),
     progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)),
-    convert: pngFromBytes, startDownload, saveBlob, writeImage, writeText: (text) => copyToDevice(text),
+    convert: pngFromBytes, startDownload, saveBlob, writeImage: async (blob) => { await writeImage(blob); machineCopy.written('image'); },
+    writeText: async (text) => { const r = await copyToDevice(text); if (r.ok) machineCopy.written('text'); return r; },
     objectUrl: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url), focused: () => document.hasFocus(),
   });
   let cursor = { ibeam: false }, stopWatch = null;
@@ -116,6 +124,13 @@ function RemoteSession(rootEl) {
     const dims = stageDims(), viewH = frame.stage.offsetHeight;
     panOff = kbMode === 'pan' && kbOpen() ? panOffset({ contentH: dims.h, viewH, focusY, current: panOff }) : 0;
     frame.view.style.translate = panOff ? '0 ' + (-panOff) + 'px' : '';
+  }
+  /** Fingers move the picture while the keyboard is open; returns which part of the way is left for the machine. */
+  function panBy(dy) {
+    if (!phone || kbMode !== 'pan' || !kbOpen()) return 1;
+    const r = panDrag(panOff, stageDims().h - frame.stage.offsetHeight, dy);
+    panOff = r.offset; focusY = null; frame.view.style.translate = panOff ? '0 ' + (-panOff) + 'px' : '';
+    return r.rest / dy;
   }
   let kbTimer = 0;
   const kbChanged = () => { clearTimeout(kbTimer); kbTimer = setTimeout(() => { fit(); applyPan(); scheduleSize(); }, KB_SETTLE_MS); };
@@ -156,9 +171,12 @@ function RemoteSession(rootEl) {
     kind: 'desktop', connId: spec.id, say: (text) => note(text),
     down: (sym) => { if (client) client.sendKeyEvent(true, sym); }, up: (sym) => { if (client) client.sendKeyEvent(false, sym); },
     actions: {
-      keyboard: () => { kbInput.focus(); },
+      keyboard: () => toggleKeyboard(),
       // the one paste: the device's clipboard, else the newest of the history; never both
-      pastetext: () => clipboard.wire.paste({ read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => { sendClip(text); chord('ctrl+v'); }, problem: (key) => { if (key) note(t(key), 4000); } }),
+      pastetext: () => clipboard.wire.paste({
+        read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => pasteText(text), problem: (key) => { if (key) note(t(key), 4000); },
+        refused: (key) => { panel.open('clip'); if (key) note(t(key), 6500); },
+      }),
       clip: () => panel.toggle('clip'),
       menu: () => ui.toggleMenu(),
       rows: () => rows.setExpanded(!rows.expanded),
@@ -230,14 +248,14 @@ function RemoteSession(rootEl) {
     root: rootEl, spec, panel, pane: clipPane, say: (text, ms) => note(text, ms),
     actions: {
       target: () => (client && client.connected ? { kind: 'picture', conn: spec.id } : null),
-      clipboard: (text) => { const r = client.sendClipboardText(text); clipDiag.sentText(text.length, r); return r; },
-      pasteKey: () => chord('ctrl+v'),
+      clipboard: (text) => toMachine(text),
+      pasteKey: () => pasteWhenTaken(),
       image: (blob, name) => sender.send([{ path: name, file: new File([blob], name, { type: blob.type }) }], { quiet: true }),
       offered: (ref) => !!incoming.files && String(incoming.files.batch) === ref,
     },
     files: { rows: (ref) => (incoming.files && String(incoming.files.batch) === ref ? topLevel(incoming.files.list) : null), download: (path, label, name) => incoming.download(path, label, name), busy: () => incoming.running },
     tools: {
-      sendText: (text) => { const r = client ? client.sendClipboardText(text) : 'offline'; clipDiag.sentText(text.length, r); if (r === 'sent') clipboard.wire.deviceText(text); return r; },
+      sendText: (text) => { const r = toMachine(text); if (r === 'sent') clipboard.wire.deviceText(text); return r; },
       typeText: async (text) => !!client && client.connected && (await client.typeText(text)),
       pickPhoto: () => sender.pickPhoto(), pickFiles: () => sender.pickFiles(), pickFolder: () => sender.pickFolder(), pasteImage: () => pasteImageKey(), sendFiles: (files) => sender.sendFiles(files), autoPaste: { on: () => autoPaste, set: (on) => { autoPaste = !!on; saveAutoPaste(autoPaste); note(t(autoPaste ? 'rs.js.photo_autopaste_on' : 'rs.js.photo_autopaste_off'), 2200); } },
     },
@@ -281,10 +299,19 @@ function RemoteSession(rootEl) {
     syms.forEach((s) => client.sendKeyEvent(true, s));
     [...syms].reverse().forEach((s) => client.sendKeyEvent(false, s));
   }
-  function sendClip(text) {
+  /** Text into the machine's clipboard: from now on that is what it holds. Says so only when it did not go. */
+  function toMachine(text) {
     const r = client ? client.sendClipboardText(text) : 'offline';
-    note(t('rs.js.clip_' + r));
+    clipDiag.sentText(text.length, r);
+    if (r === 'sent') machineCopy.replaced(); else note(t('rs.js.clip_' + r));
+    return r;
   }
+  /** The paste key, once the machine has taken the new list (else it pastes what it had before). byKey: the person holds the keys (pc-keys.js), else a whole Ctrl+V. */
+  async function pasteWhenTaken(byKey = false, since = 0) {
+    if ((await pasteGate.wait(since)) === 'refused') return note(t('rs.js.clip_refused'), 4000);
+    if (byKey) keys.pressPaste(); else chord('ctrl+v');
+  }
+  function pasteText(text, byKey) { if (toMachine(text) === 'sent') pasteWhenTaken(byKey); }
   /** The volume of the sound output (percent of the list, kept on this device): the gain of the audio output. */
   function setVolume(pct) {
     saveVolume(localStorage, pct);
@@ -297,10 +324,17 @@ function RemoteSession(rootEl) {
     try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed')); }
     if (ui.setMicLive) ui.setMicLive(!!a.micOn);
   }
+  /** Sound as the person left it: on, unless switched off (a browser that wants a gesture first plays from the next tap or key on, stream-audio.js). A new connection starts with nothing, so each one is told. */
+  function startSound(c) {
+    if (!settingsOf(spec.kind).sound || !c.audio || !c.audio.supported) return;
+    c.audio.setVolume(volumeToGain(loadVolume(localStorage)));
+    if (wantSound) c.audio.enable().then(() => c.audio.connected(), (e) => note(e && e.message ? e.message : t('rs.js.set_failed'), 3600));
+  }
   async function toggleSound() {
     if (!client) return;
     const a = client.audio;
     if (!a.supported) return note(t('rs.js.no_audio'));
+    wantSound = !a.wanted;
     if (a.wanted) { a.disable(); } else { await a.enable(); }
     keepSetting('sound', !!a.wanted);
   }
@@ -386,7 +420,7 @@ function RemoteSession(rootEl) {
   }
   for (const n of [kbPlain, kbRich]) {
     n.addEventListener('input', onKbInput); n.addEventListener('focus', kbChanged); n.addEventListener('blur', kbChanged);
-    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { setKbValue(kbInput, ''); kbSync.clear(); } } });
+    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { if (e.key === 'Backspace' && kbValue(kbInput) && !rows.sticky.any()) return;          /* the field shows what is taken back: its input event tells how much (a correction of the keyboard counts on that text) */ e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { setKbValue(kbInput, ''); kbSync.clear(); } } });
   }
   kbRich.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); } });      // an image from the keyboard goes as a file
   function setInputMode(m) { inputMode = normalizeInputMode(m); saveInputMode(localStorage, inputMode); applyInputMode(); note(t(INPUT_MODE_TEXT[inputMode]), 2000); }
@@ -395,36 +429,50 @@ function RemoteSession(rootEl) {
   function textFieldTapped() {
     if (!phone || !autoKb) return;
     if (stopWatch) stopWatch();
-    if (document.activeElement === kbInput) return;
-    if (cursor.ibeam) { kbInput.blur(); kbInput.focus(); return; }
-    stopWatch = watchForTextField({ isIbeam: () => cursor.ibeam, active: () => !!client && client.connected && document.activeElement !== kbInput, open: () => kbInput.focus() });
+    if (kbShown()) return;
+    if (cursor.ibeam) { openKeyboard(); return; }
+    stopWatch = watchForTextField({ isIbeam: () => cursor.ibeam, active: () => !!client && client.connected && !kbShown(), open: openKeyboard });
   }
-  function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); } }
+  function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); rows.used(); } }
+  /* the keyboard of the device: Android closes it with the back gesture and leaves the focus in the field, so a focus alone would not open it again */
+  let area = null;
+  const kbShown = () => document.activeElement === kbInput && (!area || !area.seen || area.open());
+  function openKeyboard() { kbInput.blur(); kbInput.focus(); }
+  function toggleKeyboard() { if (kbShown()) kbInput.blur(); else openKeyboard(); }
+  if (phone) {
+    area = followVisibleArea({ root: rootEl, onKeyboard: (open) => { if (open && area) area.seen = true; rootEl.classList.toggle('kb-open', open); if (!open && document.activeElement === kbInput) kbInput.blur(); kbChanged(); } });
+  }
 
   rows.onToggle = () => frame.syncBand();
 
-  /* ---------- the keyboard of a computer ---------- */
-  frame.stage.addEventListener('keydown', (e) => {
-    if (!client || !client.connected || e.isComposing) return;
-    const sym = MODS[e.code] || NAMED[e.key] || (e.key.length > 0 && [...e.key].length === 1 ? charKeysym(e.key) : 0);
-    if (!sym) return;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') return;    // the paste event brings the text itself
-    e.preventDefault();
-    if (!held.has(e.code)) held.set(e.code, sym);
-    client.sendKeyEvent(true, held.get(e.code));
-  });
-  frame.stage.addEventListener('keyup', (e) => {
-    const sym = held.get(e.code);
-    if (sym === undefined || !client) return;
-    e.preventDefault(); held.delete(e.code); client.sendKeyEvent(false, sym);
-  });
+  /* ---------- the keyboard of a computer (pc-keys.js): a hidden field in the stage has the focus, so dead keys, AltGr and input methods work ---------- */
+  const pcField = el('textarea', 'rs-kbin'); pcField.setAttribute('aria-label', t('rs.js.device_keyboard')); pcField.setAttribute('autocomplete', 'off'); pcField.setAttribute('autocapitalize', 'off'); pcField.setAttribute('autocorrect', 'off');
+  pcField.spellcheck = false; pcField.tabIndex = -1; pcField.inputMode = 'none';
+  frame.stage.append(pcField);
+  const focusStage = frame.stage.focus.bind(frame.stage);
+  frame.stage.focus = () => { if (phone) focusStage(); else pcField.focus({ preventScroll: true }); };          // whoever gives the picture the keys gives them to the field
+  frame.stage.addEventListener('focus', () => { if (!phone) pcField.focus({ preventScroll: true }); });
+  const takeTyped = () => { const text = pcField.value; pcField.value = ''; if (text && client && client.connected) keys.typed(text); };
+  pcField.addEventListener('input', (e) => { if (!e.isComposing) takeTyped(); });
+  pcField.addEventListener('compositionend', takeTyped);
+  const inPicture = (e) => e.target === pcField || e.target === frame.stage;
+  frame.stage.addEventListener('keydown', (e) => { if (inPicture(e) && client && client.connected && keys.down(e) === 'stop') e.preventDefault(); });
+  frame.stage.addEventListener('keyup', (e) => { if (inPicture(e) && client && keys.up(e)) e.preventDefault(); });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
   const gesture = () => { incoming.retry(); };
   addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
-  addEventListener('blur', () => incoming.away()); document.addEventListener('visibilitychange', () => { if (document.hidden) incoming.away(); });
-  for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => incoming.copied(), true);
-  frame.stage.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); return; } const text = e.clipboardData && e.clipboardData.getData('text'); if (!client) return; e.preventDefault(); clipboard.wire.paste({ read: async () => ({ text }), send: (x) => { sendClip(x); chord('ctrl+v'); } }); });
-  frame.stage.addEventListener('blur', () => { if (client) client.releaseAll(); held.clear(); rows.releaseMods(); });
+  addEventListener('blur', () => { incoming.away(); machineCopy.away(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { incoming.away(); machineCopy.away(); } });
+  for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { incoming.copied(); machineCopy.away(); }, true);
+  frame.stage.addEventListener('paste', (e) => {
+    if (!inPicture(e) || !client) return;
+    e.preventDefault();
+    const dt = e.clipboardData, files = dt && dt.files ? [...dt.files] : [], plain = (dt && dt.getData('text/plain')) || '';
+    const kind = classifyPaste({ types: dt ? [...dt.types] : [], files, plain });
+    if (machineCopy.holds({ kind, plain })) { keys.pressPaste(); return; }          // the machine has it already, with its formatting: nothing is written over it
+    if (kind === 'files') { sender.sendFiles(files, { pasteAfter: true }); return; }
+    clipboard.wire.paste({ read: async () => ({ text: kind === 'text' ? plain : '' }), send: (text) => pasteText(text, true), problem: () => note(t('clipdiag.noText'), 2600) });
+  });
+  frame.stage.addEventListener('focusout', (e) => { if (e.relatedTarget === pcField || e.relatedTarget === frame.stage) return; if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); });
   frame.stage.addEventListener('contextmenu', (e) => e.preventDefault());
   const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   frame.stage.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
@@ -471,18 +519,31 @@ function RemoteSession(rootEl) {
   let keepTimer = 0;
   function refitLater() { clearTimeout(keepTimer); keepTimer = setTimeout(fit, KEEPS_AFTER_MS + 100); }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize(); }).observe(frame.stage);
-  document.addEventListener('visibilitychange', () => { if (client) client.setPaused(document.hidden); if (!document.hidden) { scheduleSize(); shown.schedule(); } });
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (client) client.setPaused(document.hidden);
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    scheduleSize(); shown.schedule(); comeBack(hiddenAt ? Date.now() - hiddenAt : 0); hiddenAt = 0;
+  });
+  addEventListener('online', () => { if (client && !client.connected) comeBack(0); });
+  /** The page is visible again (a locked phone, another app, a laptop that slept): is the line still there? A lost one is taken up at once instead of after the next pause (0.37, onPageVisible). */
+  function comeBack(away) {
+    if (!client || !everConnected || intentional || fatal) return;
+    if (client.connected) { if (client.probe(away) !== 'reconnect') return; client.disconnect(true); }
+    else if (Date.now() - startedAt < 10000 && !lostForGood) return;          // it is just connecting
+    freshTries = 0; start();
+  }
   addEventListener('pagehide', () => { rows.releaseMods(); incoming.dispose(); if (client) client.disconnect(true); });
 
   /* ---------- opening and keeping the session ---------- */
   async function start() {
     const gen = ++generation;
-    clearTimeout(retryTimer);
+    clearTimeout(retryTimer); startedAt = Date.now(); lostForGood = false;
     fatal = false; intentional = false;
     if (!(await StreamClient.supported())) return frame.message(t('app.errNoDecoder'), [back()]);
     if (!keptAsked && !everConnected && !resume.usable() && !isExtra(location.search)) {      // (a window of a session, or the first page after it was closed, takes the kept one without a question)      // a kept session of this person: take it back or start new (kept-take.js)
       keptAsked = true;
-      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), auto: autoTake, say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
+      const r = await offerKept({ door, connId: spec.id, failedText: t('rs.js.kept_failed'), auto: autoTake, reloaded: (() => { try { return sessionStorage.getItem('rs.here.' + spec.id) === '1'; } catch { return false; } })(), sleep, say: (x) => note(x, 4000), open: (ticket) => { if (gen === generation) open('ticket=' + encodeURIComponent(ticket), 'resumed'); },
         ask: (c) => new Promise((res) => frame.message(t(c.watched ? 'rs.js.kept_watched' : 'rs.js.kept_text', { device: c.item.device || '?', n: minutesSince(c.item.since, Date.now()) }), [{ label: t('rs.js.kept_take'), primary: true, run: () => { frame.message(t('app.connecting'), [], true); res('take'); } }, { label: t('rs.js.kept_new'), run: () => res('new') }])) });
       if (gen !== generation || r === 'taken') return;
     }
@@ -510,7 +571,7 @@ function RemoteSession(rootEl) {
   function open(query, how) {
     const was = client;
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
-    const c = client = new StreamClient(wsUrl(), 'de', { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
+    const c = client = new StreamClient(wsUrl(), spec.layout, { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
     display = c.getDisplay();
     display.showCursor(true);          // the pointer of the remote machine is drawn by the page: the browser's own one is hidden over the picture
     display.oncursor = (canvas, hx, hy) => { cursor = cursorInfo(canvas, hx, hy); };
@@ -530,18 +591,19 @@ function RemoteSession(rootEl) {
     c.onsession = (o) => { if (client === c) resume.offered(o.token, o.keep); };
     c.onpicture = () => { if (client === c) resume.confirm(); };          // the machine is really there: from now on a broken line takes this session back (resume.js)
     c.onresumefailed = () => { if (client !== c) return; clipboard.wire.sessionEnded(); resume.refused(); setTimeout(() => start(), 0); };
-    c.onclipboard = (text) => { clipboard.wire.machineText(text); incoming.textArrived(); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (!r.ok) incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
-    c.onclipnote = (n) => { if (client === c) clipDiag.serverNote(n); };
-    c.onclipimage = (format, bytes) => { if (client === c) incoming.onImage(format, bytes); };
-    c.onclipfiles = (batch, files) => { if (client === c) incoming.onFiles(batch, files); };
+    c.onclipboard = (text) => { clipboard.wire.machineText(text); incoming.textArrived(); machineCopy.text(text, { focused: document.hasFocus() }); copyToDevice(text).then((r) => { clipDiag.vmText(text.length, r); if (r.ok) machineCopy.written('text'); else incoming.waitText(text); }).catch(() => incoming.waitText(text)); };
+    c.onclipnote = (n) => { if (client === c) { clipDiag.serverNote(n); pasteGate.note(n); } };
+    c.onclipimage = (format, bytes) => { if (client === c) { machineCopy.image({ focused: document.hasFocus() }); incoming.onImage(format, bytes); } };
+    c.onclipfiles = (batch, files) => { if (client === c) { machineCopy.files(files.length, { focused: document.hasFocus() }); incoming.onFiles(batch, files); } };
     c.onfilestate = (st) => { if (client === c) incoming.onState(st); };
     c.onstatechange = (st) => {
       if (client !== c) return;
-      if (st === 3) { spentLogin.clear(); if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
+      if (st === 3) { spentLogin.clear(); freshTries = 0; pasteGate.connected(); machineCopy.replaced(); startSound(c); try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ } if (everConnected) { reconnectedAt = Date.now(); incoming.reconnected(how === 'resumed'); }  reconnecting = false; frame.msg.release('reconnect'); everConnected = true; connectedAt = Date.now(); frameSeen = !!(display && display.drawnOnce); fixedAsked = false; followed = false; gate = new SizeGate({ settleMs: 250 }); resume.connected(); desk.connected(); frame.hideMessage(); fit(); refitLater(); scheduleSize(); shown.reset(); shown.schedule(1500); c.audio.setVolume(volumeToGain(loadVolume(localStorage))); clipDiag.connected(); c.audio.connected(); c.setPaused(document.hidden); if (!panel.hasFocus()) frame.stage.focus(); agentBar.start(); }
       else if (st === 5 && !intentional && !fatal && everConnected) {
         rows.releaseMods(); resume.lost(); stopWindowBar(); reconnecting = true; frame.msg.hold('reconnect', t('rs.js.reconnecting'));
         if (resume.usable()) retryTimer = setTimeout(() => start(), resume.nextDelay());
-        else { reconnecting = false; clipboard.wire.sessionEnded(); frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }
+        else if (!spec.ask && freshTries < FRESH_WAITS.length) { clipboard.wire.sessionEnded(); resume.reset(); retryTimer = setTimeout(() => start(), FRESH_WAITS[freshTries++]); }          // too long away for the kept session: a new sign-in, a few times
+        else { lostForGood = true; reconnecting = false; clipboard.wire.sessionEnded(); frame.msg.release('reconnect'); frame.message(t('rs.js.lost'), [{ label: t('app.reconnect'), run: () => start(), primary: true }, back()]); }
       }
     };
     c.onerror = (err) => onError(c, err);

@@ -69,9 +69,9 @@ export function deniedHint(kind) {
  */
 export async function readDeviceText({ nav = globalThis.navigator, win = globalThis.window, onHint = () => {} } = {}) {
   const st = await queryState(nav, win), kind = browserKind((nav && nav.userAgent) || '');
-  if (!st.secure) return { problem: tk('clipperm.hintInsecure'), fallback: true, state: st };
-  if (!st.hasApi || !st.canRead) return { problem: tk('clipperm.hintNoRead'), fallback: true, state: st };
-  if (st.read === 'denied') return { problem: deniedHint(kind), fallback: true, state: st };
+  if (!st.secure) return { problem: tk('clipperm.hintInsecure'), fallback: true, refused: true, state: st };
+  if (!st.hasApi || !st.canRead) return { problem: tk('clipperm.hintNoRead'), fallback: true, refused: true, state: st };
+  if (st.read === 'denied') return { problem: deniedHint(kind), fallback: true, refused: true, state: st };
   const hint = beforeReadHint(st, kind);
   if (hint) onHint(hint);
   try {
@@ -79,7 +79,7 @@ export async function readDeviceText({ nav = globalThis.navigator, win = globalT
     return { text: text || '', state: st, ...(text ? {} : { problem: tk('clipdiag.noText'), fallback: false }) };
   } catch (e) {
     const name = (e && e.name) || '';
-    return { problem: name === 'NotAllowedError' || name === 'SecurityError' ? deniedHint(kind) : tk('clipperm.readFailed'), fallback: true, detail: name, state: st };
+    return { problem: name === 'NotAllowedError' || name === 'SecurityError' ? deniedHint(kind) : tk('clipperm.readFailed'), fallback: true, refused: true, detail: name, state: st };
   }
 }
 

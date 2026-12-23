@@ -50,6 +50,11 @@ public sealed class SessionPageTests
         Assert.Contains("class=\"workspace\"", html);
         Assert.Contains("href=\"/connections\"", html);
         Assert.Contains($"data-id=\"{id}\"", html);
+        Assert.Contains("data-layout=\"de\"", html);
+        // the microphone may be asked for on the page of a session and nowhere else; the rest stays forbidden
+        Assert.Equal("camera=(), microphone=(self), geolocation=(), payment=(), usb=()", response.Headers.GetValues("Permissions-Policy").Single());
+        var list = await kit.Client.SendAsync(kit.Get("/connections", person.Token));
+        Assert.Contains("microphone=()", list.Headers.GetValues("Permissions-Policy").Single());
         Assert.Contains("data-icons=", html);                  // the session script draws its icons from the base's sprite
         Assert.DoesNotContain(Password, html);
         Assert.Contains($"data-person=\"{person.Id}\"", html);          // the clipboard history is named after the person (decision 39)

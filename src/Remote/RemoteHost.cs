@@ -74,11 +74,28 @@ public static class RemoteHost
         builder.Services.AddSingleton<VaultAddress>();
         AddSessions(builder.Services);
         var app = builder.Build();
+        app.Use(AllowMicrophone);
         app.UseBase();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });       // the two sockets of a session (SessionDoors)
         app.MapBase();
         SessionDoors.Map(app);
         return app;
+    }
+
+    /// <summary>
+    /// The pages of a session may ask for the microphone (it is sent to the remote machine when the person switches it on; the browser asks the person first). The base forbids it for every page and has no option for it
+    /// yet: stopgap until <c>BaseAppOptions</c> has one (CODE-07). Only this one word of the header changes, and only for these pages; camera and the rest stay forbidden.
+    /// </summary>
+    private static Task AllowMicrophone(HttpContext ctx, RequestDelegate next)
+    {
+        if (ctx.Request.Path.StartsWithSegments("/session"))
+            ctx.Response.OnStarting(static state =>
+            {
+                var h = ((HttpContext)state).Response.Headers;
+                h["Permissions-Policy"] = h["Permissions-Policy"].ToString().Replace("microphone=()", "microphone=(self)", StringComparison.Ordinal);
+                return Task.CompletedTask;
+            }, ctx);
+        return next(ctx);
     }
 
     /// <summary>

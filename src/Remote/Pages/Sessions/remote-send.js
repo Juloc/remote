@@ -4,9 +4,9 @@
  * (client.limits); the server checks everything again.
  * ===================================================================== */
 import { t } from './i18n.js';
-import { el, sleep } from './session-core.js';
+import { el } from './session-core.js';
 import { LIMITS, bmpFromImage, itemsFromFiles, planSend, progressText } from './clip-send.js';
-import { PASTE_DELAY_MS, afterImage, canReadImage, imageFromClipboardItems } from './photo-paste.js';
+import { afterImage, canReadImage, imageFromClipboardItems } from './photo-paste.js';
 
 /** @param {{getClient: () => any, say: (text:string)=>void, autoPaste?: () => boolean, pasteKey?: () => Promise<void> | void, progress: (text:string|null, cancel?: {label:string, run:()=>void}) => void, sent?: (file: File) => void}} o  sent: a picture of this device went to the machine */
 export function createSender(o) {
@@ -15,19 +15,20 @@ export function createSender(o) {
   const show = (text) => o.progress(text, { label: t('rs.js.send.cancel'), run: () => { if (abort) abort.abort(); } });
   const hide = () => { o.progress(null); abort = null; };
 
-  /** quiet: the picture comes from the history itself and is not told again. */
-  async function send(list, { quiet = false } = {}) {
+  /** quiet: the picture comes from the history itself and is not told again; pasteAfter: the person pressed Ctrl+V, so the machine pastes once it has them. */
+  async function send(list, { quiet = false, pasteAfter = false } = {}) {
     const client = o.getClient();
     if (!client || !client.connected) { o.say(t('rs.js.send.not_connected')); return false; }
     if (abort) { o.say(t('rs.js.send.busy')); return false; }
     // files (File) or entries { path, file | dir } of a folder (clip-send.js)
     const items = (list || []).map((f) => (f && (f.file || f.dir) ? f : f && f.size !== undefined ? { path: f.webkitRelativePath || f.name, file: f } : null)).filter(Boolean);
     if (!items.length) return false;
-    if (items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) && !items[0].path.includes('/')) return sendImage(client, items[0].file, quiet);
+    if (items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) && !items[0].path.includes('/')) return sendImage(client, items[0].file, quiet, pasteAfter);
     const plan = planSend(items, client.limits || LIMITS);
     if (!plan.ok) { if (plan.error) o.say(plan.error); return false; }
     const ctl = abort = new AbortController();
     const many = plan.list.length > 1, folder = plan.list.some((i) => i.path.includes('/') || i.kind === 3);
+    const began = Date.now();
     let before = 0;
     try {
       for (let i = 0; i < plan.list.length; i++) {
@@ -40,13 +41,14 @@ export function createSender(o) {
       }
     } catch (e) { if (!ctl.signal.aborted) o.say(t('rs.js.send.error', { msg: e.message })); return false; }
     finally { hide(); }
+    if (pasteAfter && o.pasteKey) { await o.pasteKey(began, true); return true; }
     o.say(folder ? t('rs.js.send.sent_folder') : many ? t('rs.js.send.sent_files') : t('rs.js.send.sent_file'));
     return true;
   }
 
-  async function sendImage(client, file, quiet) {
+  async function sendImage(client, file, quiet, pasteAfter) {
     if (file.size > LIMITS.imageBytes) { o.say(t('rs.js.send.image_too_big', { mb: LIMITS.imageBytes / 1048576 })); return false; }
-    const ctl = abort = new AbortController();
+    const ctl = abort = new AbortController(), began = Date.now();
     try {
       show(t('rs.js.send.image_converting'));
       const { blob } = await bmpFromImage(file);
@@ -57,7 +59,7 @@ export function createSender(o) {
     finally { hide(); }
     if (!quiet) o.sent?.(file);
     // the picture is in the machine's clipboard: pasted there at once (the switch, as in 0.37), or left for the person
-    if (o.pasteKey && afterImage(o.autoPaste ? o.autoPaste() : true) === 'paste') { await sleep(PASTE_DELAY_MS); await o.pasteKey(); o.say(t('rs.js.send.image_pasted')); }
+    if (o.pasteKey && (pasteAfter || afterImage(o.autoPaste ? o.autoPaste() : true) === 'paste')) { await o.pasteKey(began, pasteAfter); o.say(t('rs.js.send.image_pasted')); }
     else o.say(t('rs.js.send.image_in_clipboard'), 3500);
     return true;
   }
@@ -93,5 +95,5 @@ export function createSender(o) {
   }
   /** Whether this browser can pick a folder (Chrome, Edge, Firefox, Safari; on a phone where the system allows it). */
   const canPickFolder = () => typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype;
-  return { send, sendFiles: (files) => send(itemsFromFiles(files)), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), pickFolder: () => pick({ folder: true }), canPickFolder, pasteImage, busy: () => !!abort };
+  return { send, sendFiles: (files, how) => send(itemsFromFiles(files), how), pickFiles: () => pick(), pickPhoto: () => pick({ accept: 'image/*', multiple: false }), pickFolder: () => pick({ folder: true }), canPickFolder, pasteImage, busy: () => !!abort };
 }

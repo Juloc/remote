@@ -33,7 +33,7 @@ export function saveTouch(cfg, storage = localStorage) {
 const VIEW_STEP = 1.25;       // one press of a zoom button on the picture itself
 
 /**
- * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onView?: () => void, storage?: Storage}} o
+ * @param {{getK: () => number, setK: (k:number) => void, resetK: () => void, stage: HTMLElement, view: HTMLElement, getClient: () => any, getDisplay: () => any, say: (text:string)=>void, onClicked?: ()=>void, panBy?: (dy:number)=>number, onView?: () => void, storage?: Storage}} o
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
@@ -71,7 +71,7 @@ export function attachTouch(o) {
       case 'hover': { const q = remoteXY(a.x, a.y); send(q.x, q.y); break; }
       case 'click': {
         const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y), right = a.button === 'right';
-        send(q.x, q.y); await sleep(10); send(q.x, q.y, !right, right); await sleep(35); send(q.x, q.y); break;
+        send(q.x, q.y); await sleep(10); send(q.x, q.y, !right, right); await sleep(35); send(q.x, q.y); if (o.onClicked) o.onClicked(); break;
       }
       case 'press': { const q = a.where === 'pointer' ? padPoint() : remoteXY(a.x, a.y); send(q.x, q.y); send(q.x, q.y, true); dragging = true; break; }
       case 'move':
@@ -82,7 +82,9 @@ export function attachTouch(o) {
       case 'scroll': {
         const d = o.getDisplay();
         if (cfg.mode === 'tablet' && d) wheel.step = scrollStep(cfg.scrollSpeed, d.getScale() * view.z);
-        const n = wheel.add(a.dx, a.dy); if (!n.v && !n.h) break;
+        // with the keyboard open the picture itself moves first, what is left scrolls the machine
+        const rest = o.panBy && a.fdy ? o.panBy(a.fdy) : 1;
+        const n = wheel.add(a.dx, a.dy * rest); if (!n.v && !n.h) break;
         const q = remoteXY(a.x, a.y);
         // one notch per message: the remote machine counts one notch for each, whatever the value (measured in JulOS)
         for (let i = 0; i < Math.min(Math.abs(n.v), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, n.v > 0 ? -120 : 120, 0));

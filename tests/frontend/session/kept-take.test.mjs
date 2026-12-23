@@ -59,3 +59,17 @@ test('flow: start new ends the kept one', async () => {
   assert.equal(await offerKept(f.d), 'new');
   assert.deepEqual(f.calls[1], ['POST', '/api/remote/kept/end', { id: 'h1' }]);
 });
+test('an own session that waits comes back without a question; one still watched is waited for after a reload, and asked about in a second tab', async () => {
+  const f = flow([k({ own: true })], 'never asked', { ok: true, data: { ticket: 'T3' } });
+  f.d.ask = async () => assert.fail('asked');
+  assert.equal(await offerKept(f.d), 'taken');
+  assert.equal(f.calls[1][2].confirm, false);
+  let asked = 0, slept = 0;
+  const g = flow([k({ own: true, unwatchedSince: null })], 'take', { ok: true, data: { ticket: 'T4' } });
+  Object.assign(g.d, { reloaded: true, sleep: async () => { slept++; }, ask: async () => { asked++; return 'take'; } });
+  assert.equal(await offerKept(g.d), 'taken');
+  assert.equal(slept, 4); assert.equal(asked, 1);
+  slept = 0; g.d.reloaded = false;
+  await offerKept(g.d);
+  assert.equal(slept, 0); assert.equal(asked, 2);
+});

@@ -147,6 +147,8 @@ export class KeyRows {
   destroy() { this.live = false; this.sticky.releaseAll(); }
   /** After a reconnect or when the session goes: nothing may stay held on the remote machine. */
   releaseMods(force = false) { this.sticky.releaseAll(force); }
+  /** A key of the device or a tap on the picture went out: a modifier meant for one key is let go. */
+  used() { this.sticky.consume(); }
   enqueue(fn) { this.chain = this.chain.then(fn).catch(() => {}); return this.chain; }
   /** The grid above the bottom row is open or folded (kept in this browser). */
   setExpanded(on) { this.expanded = !!on; if (!on) this.editing = false; saveExpanded(this.expanded, this.storage); this.paint(); this.onToggle(this.expanded); }

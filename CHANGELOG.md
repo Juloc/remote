@@ -3,6 +3,10 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: sound is on after connecting and after a broken line, unless you switched it off; the microphone can be switched on again.
+- Fixed: Ctrl+V keeps what you copied on the remote computer (formatting, files, pictures), waits until the computer has the new text, pastes cells of Excel and Word as text and files at once. A held Ctrl stays held. Accents and AltGr characters arrive whole.
+- Fixed: on a phone the keyboard no longer covers the keys, opens again after the back gesture, leaves more room for the picture, and Ctrl or Alt is let go after the next key; with the keyboard open the picture can be moved by hand.
+- Changed: your own session comes back without a question after a reload or a switch, and at once when you unlock the phone or open the laptop.
 
 - Added: Remote offers what fits. A right click (a long press on a phone) in a terminal shows a menu for what is there: download or copy a file to another server, open a web address, paste a marked text into another terminal; on a phone the key row follows the program in front (terminal, writing, browser, files); a password question is noticed again after a wrong password, and what you paste there never enters the clipboard history.
 - Changed: the vault has one simpler view on phone and computer: the entries for this computer first, one unfolded with large buttons (password, user, 2FA code, copy, more), a PIN pad when locked and a lock button on top; when a password is asked for, one suggestion floats over the picture instead of the row of pills.

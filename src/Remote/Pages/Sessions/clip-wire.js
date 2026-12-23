@@ -76,11 +76,13 @@ export function createClipWire(o) {
     deviceImage: (blob, name) => addImage(blob, DEVICE, name),
     /**
      * The one paste: the device's clipboard when the page may read it and it holds text, else the newest entry of the history. Never both.
-     * read() resolves {text?, problem?} (clipperm.js); send(text) gives the device's text to the machine; problem(key): nothing to paste at all.
+     * read() resolves {text?, problem?, refused?} (clipperm.js); send(text) gives the device's text to the machine; problem(key): nothing to paste at all; refused(key): the device could not be read.
      */
-    async paste({ read, send, problem }) {
+    async paste({ read, send, problem, refused }) {
       const r = await read();
       if (r.text) { this.deviceText(r.text); send(r.text); return 'device'; }
+      // the browser refused or cannot read: what the device holds is unknown, so nothing old is put in; the person is told why and picks
+      if (r.refused) { refused?.(r.problem); return 'refused'; }
       const newest = history.list()[0];
       if (!newest) { problem?.(r.problem); return 'nothing'; }
       await insert(newest);
