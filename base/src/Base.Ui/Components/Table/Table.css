@@ -349,7 +349,7 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
 .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text:not(.wrap), .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
 .table-panel.v-tiles .table.rich tr.t-row td.c-title .mk { --s: 36px; display: grid; margin: 0 0 var(--s3); }
-.table-panel.v-tiles .table.rich tr.t-row :is(td.c-col, .t-sub-m) { overflow: hidden; color: var(--text-2); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
+.table-panel.v-tiles .table.rich tr.t-row :is(td.c-col, .t-sub-m) { margin: 0; padding: 0; overflow: hidden; color: var(--text-2); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
 .table-panel.v-tiles .table.rich tr.t-row > td.c-act { position: absolute; z-index: 1; top: var(--s2); right: var(--s2); display: block; }
 .table-panel.v-tiles .table.rich tr.t-row .t-acts { display: inline-flex; }
 .table-panel.v-tiles .table.rich tr.t-row .t-acts > a.btn:not(.quiet), .table-panel.v-tiles .table.rich tr.t-row .t-acts .t-gap { display: none; }

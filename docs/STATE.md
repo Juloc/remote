@@ -50,6 +50,7 @@ Last update: security review of the vault (below), after vault step 5 (editing, 
 
 ## Now (23 Dec 2026, late afternoon): the candidate 0.4.0-dev.1
 
+- **0.4.0-dev.1** goes into `dev` with a dev tag: everything below, all keys and the ways out (`docs/KEYS.md`), microphone and clean sound, the picture passed through. Second look beside 0.37: end of `docs/GAPS-0.37.md`. Upgrade and way back: `docs/ROLLBACK-0.4.0.md`. Not deployed.
 - **Goal of the owner:** at least as good as JulOS 0.37 on the PC and the phone (`docs/GAPS-0.37.md`), then the old JulOS is switched off. Open there: 19 (full screen, clipboard, microphone inside a window of the desk: base branch `feat/desk-frame-remote`, the JulOS chat) and 25 (share a terminal with an AI, later).
 - **In it since 0.3.0:** everything of "Unreleased" in the changelog: sound and paste as before, tabs (`SessionsPage`, base `FrameTabs`), tiles, colour and label (`ServerMark`), the program bar with pins, the phone's keyboard and height, terminals that come back for ten minutes, side panel, clipboard history, two file lists, vault view.
 - **Base:** the copy is from the branch `feat/remote-tabs` (2.0.1-dev.79 with decisions 960, 962, 963 and the address of worklets); lift to the tag as soon as the train has it. An app does not style (KIT-07): a look goes into base.
