@@ -52,9 +52,9 @@ public sealed class ReadStartFacts : Service<None, StartFacts>
     protected override async ValueTask<Result<StartFacts>> Run(Call<None> c)
     {
         var rows = await c.Sql.QueryAsync(
-            "select u.connection_id, u.opened_at, p.taken_at from last_used u left join last_pictures p on p.user_id = u.user_id and p.connection_id = u.connection_id where u.user_id = $1 order by u.opened_at desc limit 50",
-            static r => (Id: r.GetGuid(0), At: r.GetFieldValue<DateTimeOffset>(1), Taken: r.IsDBNull(2) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(2)), c.Ct, c.UserId);
-        return new StartFacts([.. rows.Select(r => (r.Id, r.At))], rows.Where(r => r.Taken is not null).ToDictionary(r => r.Id, r => r.Taken!.Value.ToUnixTimeSeconds()));
+            "select connection_id, u.opened_at, p.taken_at from (select connection_id, opened_at from last_used where user_id = $1) u full join (select connection_id, taken_at from last_pictures where user_id = $1) p using (connection_id) order by u.opened_at desc nulls last",
+            static r => (Id: r.GetGuid(0), At: r.IsDBNull(1) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(1), Taken: r.IsDBNull(2) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(2)), c.Ct, c.UserId);
+        return new StartFacts([.. rows.Where(r => r.At is not null).Select(r => (r.Id, r.At!.Value))], rows.Where(r => r.Taken is not null).ToDictionary(r => r.Id, r => r.Taken!.Value.ToUnixTimeSeconds()));
     }
 }
 

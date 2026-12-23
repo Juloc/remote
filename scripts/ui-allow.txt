@@ -24,6 +24,8 @@ class	src/Remote/Pages/Connections/StartView.cs	st-pic
 class	src/Remote/Pages/Connections/StartView.cs	st-rest
 class	src/Remote/Pages/Connections/StartView.cs	st-tile
 class	src/Remote/Pages/Sessions/SessionPage.cs	rs-session
+class	src/Remote/Pages/Settings/PictureSettingsPage.cs	form-actions
+class	src/Remote/Pages/Settings/SettingsPage.cs	form-actions
 class	src/Remote/Pages/Settings/SettingsPage.cs	vt-device
 class	src/Remote/Pages/Settings/SettingsPage.cs	vt-needs-script
 css	src/Remote/Assets/app.css	.btn.mrow:has(.menu-value)

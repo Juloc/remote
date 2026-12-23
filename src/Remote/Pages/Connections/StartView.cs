@@ -8,7 +8,7 @@ namespace Remote.Connections;
 /// The start of Remote (the approved look, part 5): the machine used last stands large with its last picture and "Continue", the others small beside it (from six on in two columns); on a phone the large one and rows below. A click anywhere on a
 /// tile opens the session, a right click (or the "⋯") holds the rest. A machine without a picture shows its mark large. A stopgap with its own sheet (ConnectionsPage.css): the base has no tile with a picture yet (CODE-07).
 /// </summary>
-internal sealed class StartView(IReadOnlyList<ConnectionRow> rows, IReadOnlyDictionary<Guid, DateTimeOffset> opened, IReadOnlyDictionary<Guid, long> pictures, IReadOnlyList<HostRow> free) : IComponent
+internal sealed class StartView(IReadOnlyList<ConnectionRow> rows, IReadOnlyDictionary<Guid, DateTimeOffset> opened, IReadOnlyDictionary<Guid, long> pictures, IReadOnlyList<HostRow> free, int total) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -23,8 +23,9 @@ internal sealed class StartView(IReadOnlyList<ConnectionRow> rows, IReadOnlyDict
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
-        if (free.Count == 0) return;
+        if (free.Count == 0 && total <= rows.Count) return;
         h.Open(Tag.Div); h.Class("st-free"u8);
+        if (total > rows.Count) new LinkButton("/connections?view=list", "rs.all_machines", ButtonKind.Neutral) { IconName = "list", Words = [("count", total.ToString(CultureInfo.InvariantCulture))] }.Write(ref h);
         foreach (var m in free) new LinkButton("/connections/new?host=" + m.Id.ToString("D"), "rs.new_here_named", ButtonKind.Neutral) { IconName = Ic.Plus, Words = [("name", m.Name)] }.Write(ref h);
         h.Close(Tag.Div);
     }

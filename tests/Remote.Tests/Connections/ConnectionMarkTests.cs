@@ -40,7 +40,7 @@ public sealed class ConnectionMarkTests
         var person = await kit.AddPersonAsync("Test Member", "member");
         var id = (await kit.App.Services.GetRequiredService<ConnectionBook>().SaveAsync(JulOsAccess.Own(person.Id), Pc(), default)).Value.Id;
 
-        var list = await (await kit.Client.SendAsync(kit.Get("/connections", person.Token))).Content.ReadAsStringAsync();
+        var list = await (await kit.Client.SendAsync(kit.Get("/connections?view=list", person.Token))).Content.ReadAsStringAsync();
         Assert.Contains("view=tiles", list);
         Assert.Contains("data-l=\"TD\"", list);
         Assert.DoesNotContain("v-tiles", list);

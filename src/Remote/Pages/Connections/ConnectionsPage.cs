@@ -87,6 +87,9 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         return c.Request.Cookies[ViewCookie] is ViewList or ViewTiles ? c.Request.Cookies[ViewCookie]! : ViewStart;
     }
 
+    /// <summary>How many tiles the start shows; the others are in the list (PERF-04: the page stays small).</summary>
+    private const int StartShown = 12;
+
     /// <summary>The start look: not the list or the tiles, and nothing searched (a search shows the list).</summary>
     private bool IsStart => _view == ViewStart && _query.Length == 0;
 
@@ -99,11 +102,13 @@ public sealed class ConnectionsPage(ListConnections read, RecentConnections open
         if (last is not null) { rows.Remove(last); rows.Insert(0, last); }
         if (rows.Count == 0 && _list.Machines.Count == 0)
         {
-            page.Add(new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new?start=1", "rs.new"));
+            page.Add(new EmptyState(Ic.Monitor, "rs.empty.title", "rs.empty.text", "/connections/new", "rs.new"));
             page.Add(new El(Tag.Div, Quick).Class("form-actions"));
             return;
         }
-        page.Add(new StartView(rows, at, _facts.Pictures, _list.Machines));
+        var all = rows.Count;
+        if (all > StartShown) rows.RemoveRange(StartShown, all - StartShown);
+        page.Add(new StartView(rows, at, _facts.Pictures, _list.Machines, all));
         page.Add(new ActionBar(null, null, new LinkButton("/connections?view=list", "rs.view.list", ButtonKind.Quiet) { IconName = "list" }, new LinkButton("/connections/new?start=1", "rs.add_machine", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true });
     }
 

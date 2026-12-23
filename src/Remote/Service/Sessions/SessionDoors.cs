@@ -49,7 +49,7 @@ public static class SessionDoors
     {
         if (await EnterAsync(ctx, socket: false) is not var (scope, caller)) return;
         var still = await LastPictures.ReadAsync(scope.Sql, ctx.RequestServices.GetRequiredService<RowSecret>(), caller.UserId, id, ctx.RequestAborted);
-        if (still is null) { await HttpErrors.WriteAsync(ctx, Error.NotFound("session.no_picture", "There is no picture.")); return; }
+        if (still is null) { await HttpErrors.WriteAsync(ctx, Error.NotFound()); return; }
         ctx.Response.ContentType = still.Type;
         ctx.Response.ContentLength = still.Bytes.Length;
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";

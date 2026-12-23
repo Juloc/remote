@@ -24,6 +24,7 @@ public sealed class SettingsPage(VaultAddress vault) : Page
         page.Title("settings.title").Layout("columns");
         page.Add(new SettingsAreas());                 // a phone lists the areas here (UI-12); a computer has them in the menu
         page.Add(AppearanceCard.For(_caller, Form, "/settings"));
+        page.Add(new Card("rs.pictures", new Muted("rs.pictures_sub"), new El(Tag.Div, new LinkButton("/settings/pictures", "rs.pictures_change", ButtonKind.Quiet) { IconName = Ic.Edit }).Class("form-actions")));
         // the settings of the vault on this device live in the browser (decision 9): a card for the script to fill, and the sentence that says so for a page without script (PAGE-01)
         if (vault.Sources.FirstOrDefault() is { } origin)
         {
