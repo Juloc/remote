@@ -154,6 +154,7 @@ public sealed class ScreenProtocolTests
         Assert.Equal([30, 2, 1], message[..3]);
         Assert.Equal("VAAPI Intel iHD", System.Text.Encoding.UTF8.GetString(message, 3, message.Length - 3));
         Assert.Equal([30, 1, 0], ScreenProtocol.Encoder(VideoCodec.H264, false, "")[..3]);
+        Assert.Equal([30, 1, 2], ScreenProtocol.Encoder(VideoCodec.H264, false, "", fullRange: true)[..3]);
     }
 
     [Theory]

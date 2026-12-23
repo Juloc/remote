@@ -80,10 +80,12 @@ function hevcString(bytes, from) {
  * Die Konfiguration fuer VideoDecoder.configure() zu einem Codec-Text. software: H.264 ausdruecklich in Software dekodieren (Versuch fuer
  * "Schnellste Reaktion", Schalter pd.softdec): manche Hardware-Dekodierer halten Bilder zurueck. H.265 bleibt immer bei der Hardware.
  */
-export function decoderConfig(codec, software = false) {
+export function decoderConfig(codec, software = false, fullRange = false) {
   if (codec.startsWith('hvc1') || codec.startsWith('hev1')) return { codec, hevc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', optimizeForLatency: true };
   const config = { codec, avc: { format: 'annexb' }, optimizeForLatency: true };
   if (software) config.hardwareAcceleration = 'prefer-software';
+  // the pictures of an RDP server (RDPGFX) use the whole range and their stream does not say so
+  if (fullRange) config.colorSpace = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: true };
   return config;
 }
 

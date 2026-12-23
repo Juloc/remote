@@ -19,7 +19,7 @@ public sealed record ScreenSize(int Width, int Height) : ScreenEvent;
 public sealed record ScreenPicture(int Sequence, bool IsKey, byte[] Data, VideoCodec Codec = VideoCodec.H264) : ScreenEvent;
 
 /// <summary>Welcher Kodierer gerade arbeitet (nach jedem Neuaufbau); der Browser zeigt es in seinen Zahlen.</summary>
-public sealed record ScreenEncoderInfo(VideoCodec Codec, bool Hardware, string Name) : ScreenEvent;
+public sealed record ScreenEncoderInfo(VideoCodec Codec, bool Hardware, string Name, bool FullRange = false) : ScreenEvent;
 
 /// <summary>Der ferne Rechner hat Text kopiert.</summary>
 public sealed record ScreenClipboardText(string Text) : ScreenEvent;
@@ -657,7 +657,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _events.Writer.TryWrite(new ScreenSize(_gfxSize.Width, _gfxSize.Height));
         }
 
-        _events.Writer.TryWrite(new ScreenEncoderInfo(VideoCodec.H264, false, "Server (RDPGFX)"));
+        _events.Writer.TryWrite(new ScreenEncoderInfo(VideoCodec.H264, false, "Server (RDPGFX)", FullRange: true));
         _log?.LogInformation("RDPGFX: die H.264-Bilder des Servers werden durchgereicht ({Version}, {Width} x {Height})", _gfx?.Version, _gfxSize.Width, _gfxSize.Height);
     }
 

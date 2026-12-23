@@ -1013,7 +1013,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                         length = ScreenProtocol.WriteSize(buffer, size.Width, size.Height);
                         break;
                     case ScreenEncoderInfo info:
-                        await SendOnceAsync(ws, ScreenProtocol.Encoder(info.Codec, info.Hardware, info.Name), ct).ConfigureAwait(false);
+                        await SendOnceAsync(ws, ScreenProtocol.Encoder(info.Codec, info.Hardware, info.Name, info.FullRange), ct).ConfigureAwait(false);
                         continue;
                     case ScreenClipboardImage image:
                         await SendOnceAsync(ws, ScreenProtocol.Image(image.Format, image.Data), ct).ConfigureAwait(false);

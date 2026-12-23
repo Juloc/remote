@@ -601,6 +601,8 @@ function RemoteSession(rootEl) {
   });
   /* a copy of the machine that this device refused (no focus, no gesture) waits and is offered again at the next gesture of the person; copying elsewhere or leaving drops it (clip-incoming.js, as 0.37) */
   const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };
+  /* back from elsewhere: what lies here now came before anything that is copied on the machine from here on (only where the browser lets the page look without asking) */
+  addEventListener('focus', () => { deviceNow(textSig).then((d) => { if (d && document.hasFocus()) order.look(d.sig); }); });
   addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
   addEventListener('blur', () => { incoming.away(); early.left(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { incoming.away(); early.left(); } });
   for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { incoming.copied(); order.copiedHere(); }, true);

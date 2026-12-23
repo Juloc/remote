@@ -27,7 +27,7 @@ namespace Remote.Integrations.Display;
 ///  10 Ergebnis       nummer(4) code(1: 0 ok, 1 zu gross, 2 nicht erlaubt, 3 keine Zwischenablage in der VM, 4 sonst) Text ...
 ///  11 Sitzung       sekunden(2) Token (ASCII)   (gleich nach dem Verbinden, wenn der Server Sitzungen erhaelt: so lange wartet die Sitzung ohne Browser; mit dem Token kommt der Browser zurueck, Adresse resume=)
 ///  12 Nicht wieder  (das Token ist unbekannt, abgelaufen oder fremd: der Browser baut neu auf)
-///  30 Kodierer      codec(1: 1 H.264, 2 H.265) flags(1: Bit0 = GPU) Name (UTF-8) ...   (nach jedem Neuaufbau des Kodierers; nur zum Anzeigen)
+///  30 Kodierer      codec(1: 1 H.264, 2 H.265) flags(1: Bit0 = GPU, Bit1 = Farben im vollen Bereich 0 bis 255) Name (UTF-8) ...   (nach jedem Neuaufbau des Kodierers; nur zum Anzeigen)
 ///  40 Nachbesserung x(2) y(2) breite(2) hoehe(2) PNG ...   (dieses Rechteck verlustfrei, steht still; der Browser legt es ueber das Video)
 ///  41 Nachbesserung weg anzahl(2) dann je Rechteck x(2) y(2) breite(2) hoehe(2)   (dort hat sich der Bildschirm wieder geaendert: Ueberlagerung entfernen)
 ///  50 Lebenszeichen moeglich  version(1)   (einmal gleich nach dem Verbinden: der Server beantwortet 50 des Browsers; erst danach schickt ein neuer Browser Pings, ein alter ignoriert die Nachricht)
@@ -310,13 +310,14 @@ public static class ScreenProtocol
         return result;
     }
 
-    public static byte[] Encoder(VideoCodec codec, bool hardware, string name)
+    /// <summary>fullRange: the colours of the pictures use 0 to 255 (H.264 of an RDP server, MS-RDPEGFX 3.3.8.3); its stream does not say so, and a browser then takes 16 to 235 and shows black and white too strong.</summary>
+    public static byte[] Encoder(VideoCodec codec, bool hardware, string name, bool fullRange = false)
     {
         var text = System.Text.Encoding.UTF8.GetBytes(name.Length > 120 ? name[..120] : name);
         var result = new byte[3 + text.Length];
         result[0] = ToBrowserEncoder;
         result[1] = (byte)codec;
-        result[2] = hardware ? (byte)1 : (byte)0;
+        result[2] = (byte)((hardware ? 1 : 0) | (fullRange ? 2 : 0));
         text.CopyTo(result, 3);
         return result;
     }

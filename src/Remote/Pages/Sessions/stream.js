@@ -385,7 +385,7 @@ export class StreamClient {
         this.setState(5);
         break;
       case IN.encoder:
-        this.encoder = { codec: v.getUint8(1) === 2 ? 'H.265' : 'H.264', hardware: (v.getUint8(2) & 1) !== 0, name: new TextDecoder().decode(new Uint8Array(buffer, 3)) };
+        this.encoder = { codec: v.getUint8(1) === 2 ? 'H.265' : 'H.264', hardware: (v.getUint8(2) & 1) !== 0, fullRange: (v.getUint8(2) & 2) !== 0, name: new TextDecoder().decode(new Uint8Array(buffer, 3)) };
         this.stats.encoder = `${this.encoder.name} (${this.encoder.codec}${this.encoder.hardware ? ', GPU' : ''})`;
         break;
       case IN.refine:
@@ -510,7 +510,7 @@ export class StreamClient {
     if (hevc && !this.hevcOk) { this.stats.dropped++; this.ack(sequence); return; }
     if (isKey) {
       const codec = this.codecOf(data, hevc);
-      if (!this.decoder || this.decoder.state === 'closed' || codec !== this.codec || (!hevc && this.decoderSoft !== this.wantsSoftware())) {
+      if (!this.decoder || this.decoder.state === 'closed' || codec !== this.codec || (!hevc && this.decoderSoft !== this.wantsSoftware()) || this.decoderFull !== !!this.encoder?.fullRange) {
         try { this.openDecoder(codec, sequence - 1); } catch { this.decoderFailed(); return; }
       }
     }
@@ -574,7 +574,8 @@ export class StreamClient {
       error: () => { if (this.decoder === d) this.decoderFailed(); },
     });
     const software = !codec.startsWith('hvc1') && !codec.startsWith('hev1') && this.wantsSoftware();
-    d.configure(decoderConfig(codec, software));
+    const full = !!this.encoder?.fullRange;
+    d.configure(decoderConfig(codec, software, full)); this.decoderFull = full;
     this.decoder = d; this.codec = codec; this.hevc = !codec.startsWith('avc'); this.decoderSoft = software;
   }
 

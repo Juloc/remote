@@ -8,6 +8,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Added: the menu "Clipboard" with a search, where each entry was copied, a pin, the direction, and a way to give a text to another open computer.
 - Added: go on with a session on your phone or PC, notes of a connection, draw the picture again.
 - Changed: a terminal no longer shows the key of a computer it knows; only a new or changed one is told.
+- Added: a terminal shows its last picture on the start page too; the switch for pictures in the settings covers both.
+- Fixed: a text copied here earlier no longer wins over a file you copied on the computer afterwards.
+- Fixed: with pictures passed on from the computer (H.264 of xrdp 0.10.7 or Windows) dark was too dark and light too light.
 - Fixed: newer Intel graphics cards broke off with H.265 after the first picture, and from then on the processor made all pictures. H.265 now works on them, and if it ever fails, H.264 on the graphics card takes over before the processor does.
 - Fixed: in JulOS on a phone "Open" of a computer and the switch to another open one work; Back leads to the list.
 - Added: files and folders copied on one computer can be pasted on another with Ctrl+V, as long as both are open; before, an older text was pasted.
