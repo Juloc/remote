@@ -458,7 +458,7 @@ function TerminalSession(rootEl) {
       p.everConnected = true; p.reconnecting = false; p.dropped = false; stopTries(p);
       p.keep = !!i && i.keep === 'tmux'; p.reattach.reset();
       frame.msg.release(key); frame.hideMessage(); paneHide(p); p.wait.hidden = true;
-      if (p === focusPane()) { if (i && i.fingerprint) note(t('rs.js.host_key') + ' ' + i.fingerprint, 6000); if (!panel.hasFocus()) p.view.focus(); }
+      if (p === focusPane()) { if (!panel.hasFocus()) p.view.focus(); }
       agentBar.start(); tellDesk(); return;
     }
     if (state === 'connecting') { p.reconnecting = p.everConnected; if (!p.dropped) frame.msg.hold(key, t('rs.js.connecting')); return; }     // a reattach has its own line

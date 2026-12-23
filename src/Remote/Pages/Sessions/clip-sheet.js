@@ -34,8 +34,8 @@ export function buildClipSheet(a) {
   function origin(e) {
     const o = e.from, computer = o && o.kind !== 'device' && o.name;
     const tag = el('span', computer ? 'og m cat-' + colourOf(o.conn, a.markOf?.(o.conn)?.colour) : 'og', computer ? labelOf(o.name, a.markOf?.(o.conn)?.label) : '');
-    tag.title = computer ? o.name : t(o ? 'rs.js.clip_from_device' : 'rs.js.clip_all_devices');
-    if (!computer) tag.append(sign(!o ? 'pin' : a.phone?.() ? 'phone' : 'laptop'));
+    tag.title = computer ? o.name : t('rs.js.clip_from_device');
+    if (!computer) tag.append(sign(a.phone?.() ? 'phone' : 'laptop'));
     return tag;
   }
 
@@ -45,7 +45,7 @@ export function buildClipSheet(a) {
     let lead, words;
     if (entry.kind === 'image' && (entry.preview || entry.blob)) { lead = el('img', 'xshot'); lead.src = urlOf(entry.id, entry.preview || entry.blob); lead.alt = ''; } else { lead = el('span', 'xk ' + (entry.kind === 'text' ? 'text' : entry.kind === 'image' ? 'im' : 'file')); lead.append(sign(entry.kind === 'text' ? 'text' : entry.kind === 'image' ? 'image' : 'file')); }
     if (entry.kind === 'text') { words = el('span', 'cut grow', entry.text === null ? t('rs.js.clip_unreadable') : entry.text.slice(0, 300).replace(/\s+/g, ' ')); if (entry.text !== null) words.title = entry.text.slice(0, 2000); } else words = el('span', 'cut grow', entry.name || t('rs.js.clip_picture'));
-    go.append(lead, words, origin(pinned ? {} : entry));
+    go.append(lead, words, ...(pinned ? [] : [origin(entry)]));
     go.disabled = entry.kind === 'text' && entry.text === null;
     go.addEventListener('click', async () => {
       const p = await a.insert(entry);
@@ -126,7 +126,7 @@ export function buildClipSheet(a) {
   /** A photo that went to the machine is pasted there at once (kept on this device). */
   function photoRow() {
     const x = a.tools.autoPaste; if (!x || a.phone?.()) return [];          // the phone's sheet has the same switch below
-    const b = el('button', 'mr'), sw = el('span', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch');
+    const b = el('button', 'mr'), sw = el('span', 'csw'); b.type = 'button'; b.setAttribute('role', 'switch');
     const marks = () => { b.setAttribute('aria-checked', String(x.on())); sw.classList.toggle('on', x.on()); };
     b.append(sign('image'), el('span', 'cut grow', t('rs.js.sm.auto_photo')), sw); b.addEventListener('click', () => { x.set(!x.on()); marks(); }); marks(); return [b];
   }
