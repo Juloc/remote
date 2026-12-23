@@ -145,6 +145,10 @@ export function buildPhoneBars(frame, a) {
     const sg = el('div', 'sg'); sg.style.margin = '0';
     for (const g of lastGroups) {
       sg.append(el('p', 'plabel', String(g.name).slice(0, 60)));
+      if (!g.windows.length && g.appId) {          // pinned, not running
+        const b = el('button', 'btn mrow'); b.type = 'button'; b.append(icon('plus'), document.createTextNode(t('rs.js.bar_start')));
+        b.addEventListener('click', () => { winSheet.close(); a.taskbar.launch(g.appId); }); sg.append(b);
+      }
       for (const w of g.windows.slice(0, 20)) {
         const row = el('div', 'winrow');
         const main = el('button', 'btn mrow'); main.type = 'button'; main.style.flex = '1 1 auto';

@@ -47,7 +47,7 @@ export function createAgentBar(o) {
   const maxOf = () => (wb.state.mode === 'apps' ? { maximize: true } : {});
   function render(st) {
     if (!st.available) return o.ui().renderWindows([], st);
-    const groups = groupWindows(st.windows, st.apps, o.phone() ? [] : pins.ids, winPrev); winPrev = groups.map((g) => g.key);
+    const groups = groupWindows(st.windows, st.apps, pins.ids, winPrev); winPrev = groups.map((g) => g.key);
     o.ui().renderWindows(groups, st);
   }
   const taskbar = {

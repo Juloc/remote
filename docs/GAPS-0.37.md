@@ -4,29 +4,29 @@ The owner, 23 Dec 2026: the old JulOS is switched off only when Remote is at lea
 
 | # | Where | What the old one does and Remote does not | State |
 |---|---|---|---|
-| 1 | both | Sound is on after connecting, also after a broken line, unless switched off (`app.js` startAudio) | built |
+| 1 | both | Sound is on after connecting, also after a broken line, unless switched off (`app.js` startAudio) | seen |
 | 2 | both | The microphone may be used at all: base's header forbids it (`microphone=()`) | built (stopgap for the session pages; the option is asked of the base) |
-| 3 | PC | Ctrl+V only presses the key when the machine holds the newer copy; formatting, files and pictures copied there survive (`paste-rules.js` vmHolds) | built |
-| 4 | PC | Ctrl+V waits until the machine took the new clipboard, else the text before is pasted (PasteGate) | built |
+| 3 | PC | Ctrl+V only presses the key when the machine holds the newer copy; formatting, files and pictures copied there survive (`paste-rules.js` vmHolds) | seen |
+| 4 | PC | Ctrl+V waits until the machine took the new clipboard, else the text before is pasted (PasteGate) | seen |
 | 5 | PC | Cells of Excel and Word are pasted as text, files are sent and then pasted (classifyPaste) | built |
-| 6 | PC | A held Ctrl goes on after a paste (Ctrl held, V, S saves) | built |
-| 7 | PC | Characters come from a text field: dead keys and AltGr work | built |
-| 8 | both | An own session comes back without a question after a reload or a switch (`kept.js` decide) | built |
+| 6 | PC | A held Ctrl goes on after a paste (Ctrl held, V, S saves) | seen |
+| 7 | PC | Characters come from a text field: dead keys and AltGr work | seen |
+| 8 | both | An own session comes back without a question after a reload or a switch (`kept.js` decide) | seen |
 | 9 | phone | The page gets smaller when the keyboard opens (`interactive-widget=resizes-content`; the visible area on an iPhone) | built (stopgap); the JulOS frame needs the base |
-| 10 | phone | A keyboard closed with the back gesture comes back with one tap; the key closes it too | built |
-| 11 | phone | A modifier is released after the next key or tap | built |
+| 10 | phone | A keyboard closed with the back gesture comes back with one tap; the key closes it too | seen |
+| 11 | phone | A modifier is released after the next key or tap | seen |
 | 12 | phone | With the keyboard open the picture can be moved by hand | built |
-| 13 | phone | Backspace and corrections of the keyboard do not remove wrong letters | built |
+| 13 | phone | Backspace and corrections of the keyboard do not remove wrong letters | seen |
 | 14 | both | Paste says why the clipboard of the device could not be read instead of pasting something old | built |
 | 15 | both | Terminals try for ten minutes and at once when the page is visible again | built |
 | 16 | phone | Swiping, corrections and dictation in the terminal (own text field, `terminal-session.js` externalKeyboard) | built |
 | 17 | both | One click on a connection opens it (the name opens the form today); "Continue" and the last used ones come first | built |
 | 18 | both | All programs of the machine can be started (the list is cut at 80); search | built |
 | 19 | both | In the JulOS window: full screen, clipboard and microphone (`allow` of the frame) | open, base |
-| 20 | phone | More height for the picture: 56 px of bars instead of 160 | open |
-| 21 | both | Switching between machines without a page load; the one just left stays in the list | built (FrameTabs of the base) |
+| 20 | phone | More height for the picture: 56 px of bars instead of 160 | seen: 676 of 780 px for the picture, 664 in the old one |
+| 21 | both | Switching between machines without a page load; the one just left stays in the list | seen |
 | 22 | PC | A tab number of a closed terminal is free again | built |
-| 23 | PC | Full screen can be only the picture | built |
-| 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | open |
+| 23 | PC | Full screen can be only the picture | seen |
+| 24 | PC | Programs of the machine in the taskbar: close with the middle button, menu, pinned ones | built |
 | 25 | both | A terminal can be shared with an AI | open, later |
 | 26 | both | The layout of the browser's keys follows the connection (today always German) | built |
