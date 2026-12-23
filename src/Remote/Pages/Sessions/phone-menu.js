@@ -78,7 +78,7 @@ export function drawMenu(c) {
         const box = el('div', 'mnum');
         const [ms, fps, kbps, level] = p.numbers();
         const parts = linkNumbers({ ms, fps, kbps }, { terminal: c.terminal, t, num: (n, d) => n.toLocaleString(undefined, { maximumFractionDigits: d }) }).split(' · ').filter(Boolean);
-        box.hidden = !parts.length;
+        if (!parts.length) { const s = el('span'); s.append(el('b', '', '\u00a0')); box.append(s); }          // the row keeps its height until the first number comes
         for (const x of parts) { const [n, ...unit] = x.split(' '); const s = el('span', level === 'ok' ? '' : 'slow'); s.append(el('b', '', n), document.createTextNode(unit.join(' '))); box.append(s); }
         box.dataset.live = 'numbers';
         out.push(box); break;

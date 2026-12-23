@@ -158,8 +158,9 @@ export function createSidePanel({ root, frame, phone, onLeave, storage }) {
     h.addEventListener('pointermove', (e) => { if (y0 !== null && e.clientY - y0 > PULL_PX) { y0 = null; close(); } });
     for (const ev of ['pointerup', 'pointercancel']) h.addEventListener(ev, () => { y0 = null; });
   }
-  // Escape belongs to the machine unless the focus is in the panel
+  // on a phone Escape belongs to the machine unless the focus is in the panel; on a computer the panel is a menu like the others and takes the key first
   node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.current() && !phone() && !document.querySelector('dialog[open]')) { e.preventDefault(); e.stopPropagation(); close(); } }, { capture: true });
   addEventListener('resize', paint);
   // a menu closes by a press outside it (the words of the bar keep it: they toggle it themselves) and by Escape
   document.addEventListener('pointerdown', (e) => { if (state.current() && !phone() && !node.contains(e.target) && !e.target.closest?.('dialog, .xst, .rs-top') && ![...anchorNodes.values()].some((b) => b.contains(e.target))) close(); }, { capture: true });
