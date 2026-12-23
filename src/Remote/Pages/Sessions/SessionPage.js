@@ -334,7 +334,10 @@ function RemoteSession(rootEl) {
     if (!client || !client.audio) return;
     const a = client.audio;
     micKeeper.forget();
-    try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) { note(e && e.message ? e.message : t('rs.js.set_failed'), 6000); }
+    try { if (a.micOn) a.stopMic(); else await a.startMic(); } catch (e) {
+      note(e && e.message ? e.message : t('rs.js.set_failed'), 6000);
+      if (phone) diagAudio.open();          // the message line of a phone cuts the sentence: the check says it whole, with the way to allow it
+    }
   }
   /** The microphone (mic-keeper.js): off until the person switches it on, off again when nobody has seen the page for long, on again by itself after a line that broke for a moment. */
   const micKeeper = new MicKeeper({ off: () => { if (client && client.audio.micOn) { client.audio.stopMic(); note(t('rs.js.mic_hidden'), 8000); } } });

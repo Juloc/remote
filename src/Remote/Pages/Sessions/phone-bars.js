@@ -41,9 +41,10 @@ export function buildPhoneBars(frame, a) {
   const micLive = el('button', 'btn micl'); micLive.type = 'button'; micLive.hidden = true; micLive.title = t('rs.js.mic_stop'); micLive.setAttribute('aria-label', t('rs.js.mic_stop'));
   micLive.append(icon('volume'), el('span', '', t('rs.js.mic_on')));
   micLive.addEventListener('click', () => { if (a.micStop) a.micStop(); });
-  bar.append(backBtn, ricon, pill, msgwrap, micLive, winBtn, moreBtn);
-  const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars);
-  const paintInfo = () => { infoRow.hidden = !(a.perf && a.perf.on()); };
+  bar.append(backBtn, ricon, pill, msgwrap, winBtn, moreBtn);
+  const infoRow = el('div', 'rinfo phinfo'); infoRow.append(a.info.node, a.info.bars, micLive);
+  // the thin row under the bar: what the person chose to see of the line, and the sign of the microphone as long as it is on (in the bar itself it pushed the menu off the screen)
+  const paintInfo = () => { const on = !!(a.perf && a.perf.on()); infoRow.hidden = !on && micLive.hidden; a.info.node.hidden = !on; };
   paintInfo();
   const chips = el('div', 'phchips'); chips.hidden = true;
   frame.top.append(bar, infoRow);
@@ -231,7 +232,7 @@ export function buildPhoneBars(frame, a) {
     typing(on) { typing = on; showKeys(); },
     menu,
     renderWindows, showWindows,
-    setMicLive: (on) => { frame.msg.release('mic'); micLive.hidden = !on; frame.syncBand(); },          // the message line of the computer's bands holds it there
+    setMicLive: (on) => { frame.msg.release('mic'); micLive.hidden = !on; paintInfo(); frame.syncBand(); },          // the message line of the computer's bands holds it there
     /** The performance display was switched (the ⋮ sheet): the info line under the bar follows. */
     paintInfo: () => { paintInfo(); frame.syncBand(); },
     toggleMenu: () => toggle(menu, fillMenu),
