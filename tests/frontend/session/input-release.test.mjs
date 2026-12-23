@@ -37,3 +37,8 @@ test('a sign made with Shift here is typed without Shift there, and Shift is hel
   assert.deepEqual(sent, [down, up, down, [5, 0x1a, 2], [5, 0x1a, 0], up, down]); assert.ok(c.held.has(0x2a << 1));
   c.sendKeyEvent(false, shift); sent.length = 0; c.sendKeyEvent(true, at('|')); assert.deepEqual(sent, [[6, 0, 124]]);
 });
+
+test('a sign the US layout of xrdp has no key for is named to the page; nothing is said for Windows or another layout', () => {
+  const make = (o) => { const said = []; const c = Object.assign(Object.create(StreamClient.prototype), { flushMove() {}, noteInput() {}, send() {}, mods: {}, held: new Set(), heldKeysyms: new Set(), shortcutKeys: new Map(), layout: 'qwerty', last: {}, usLayout: true, typesOnKeys: true, onunknownsign: (x) => said.push(x), ...o }); for (const ch of '€a|²') { c.sendKeyEvent(true, ch.codePointAt(0)); c.sendKeyEvent(false, ch.codePointAt(0)); } return said; };
+  assert.deepEqual(make({}), ['€', '²']); assert.deepEqual(make({ typesOnKeys: false }), []); assert.deepEqual(make({ usLayout: false }), []);
+});

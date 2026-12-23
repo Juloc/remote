@@ -88,7 +88,7 @@ internal static class SessionFrame
             .Set(Attr.Data("id"), c.Id.ToString()).Set(Attr.Data("person"), person.ToString()).Set(Attr.Data("kind"), c.Kind).Set(Attr.Data("name"), c.Name)
             .Set(Attr.Data("colour"), ConnectionMark.ColourOf(c).ToString(System.Globalization.CultureInfo.InvariantCulture)).Set(Attr.Data("label"), ConnectionMark.LabelOf(c))
             .Set(Attr.Data("ask"), typed ? "1" : "0").Set(Attr.Data("settings"), settings ? "1" : "0").Set(Attr.Data("user"), c.User).Set(Attr.Data("domain"), c.Domain)
-            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("layout"), KeyboardLayouts.ClientKey(c.Layout)).Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)
+            .Set(Attr.Data("resolution"), c.Resolution).Set(Attr.Data("layout"), KeyboardLayouts.ClientKey(c.Layout)).Set(Attr.Data("us"), c.Layout == "en-us" ? "1" : "0").Set(Attr.Data("sound"), c.Sound ? "1" : "0").Set(Attr.Data("performance"), c.Performance ? "1" : "0").Set(Attr.Data("program"), c.Program).Set(Attr.Data("work-dir"), c.WorkDir)
             .Set(Attr.Data("machine"), c.HostId is null ? "0" : "1");       // only whether a machine of JulOS stands behind it: the window bar asks its agent
         if (string.IsNullOrEmpty(vault)) return new SpriteRoot(frame);
         var host = c.Address.Length > 0 ? c.Address : row.MachineHost ?? row.MachineName ?? "";

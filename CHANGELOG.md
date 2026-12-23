@@ -3,6 +3,10 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Added: files and folders copied on one computer can be pasted on another with Ctrl+V, as long as both are open; before, an older text was pasted.
+- Changed: a file copied on the computer is saved with one press on the line that tells it.
+- Fixed: a connection with the US keyboard layout to a Linux desktop says when a sign such as € cannot be typed, instead of dropping it.
+- Fixed: a pinch zooms only the picture, never the page around it.
 - Fixed: a session in a narrow window of a computer takes the keys as soon as it is in front.
 - Added: in JulOS each open computer can be its own group in the taskbar, with the names and pictures of its programs (needs the JulOS version that shows groups).
 - Fixed: signs such as | @ { } typed with Shift (a US keyboard) reach a Linux desktop as they are.

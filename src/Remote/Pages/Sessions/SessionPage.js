@@ -8,7 +8,7 @@ import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { createDeskLink } from './desk-link.js';
 import { sessionList } from './session-peers.js';
 import { el, sleep, allowButton, OWN_NETWORK, readSpec, postTicket, loginForm, trustWarning, newSid, door } from './session-core.js';
-import { buildSessionFrame } from './session-frame.js';
+import { buildSessionFrame, keepPageSize } from './session-frame.js';
 import { cursorInfo, watchForTextField } from './cursor-info.js';
 import { fitPicture, toRemote } from './fit.js';
 import { SizeGate, waitsForFirstFrame, remoteSize, loadK, saveK, defaultK, clampK, zoomPercent, stepK, kForPercent, loadQuality, saveQuality, KEEPS_AFTER_MS, SETTLE_MS, sameArea, keepsItsSize, tookSize, seenPart, viewSize, ViewReport, ticketRequest } from './sizegate.js';
@@ -36,7 +36,8 @@ import { fmtNumber } from './i18n.js';
 import { readDeviceText, copyToDevice } from './clipperm.js';
 import { createIncoming } from './clip-incoming.js';
 import { deviceNow, pngFromBytes, saveBlob, signatureOf, startDownload, writeImage } from './clip-device.js';
-import { ClipOrder, EarlyWrite, copies, fileSig, itemSig, textSig } from './clip-order.js';
+import { ClipOrder, EarlyWrite, copies, fileSig, itemSig, sameClip, textSig } from './clip-order.js';
+import { createFilePeer, newerElsewhere } from './clip-files.js';
 import { serverMsg } from './i18n-errors.js';
 import { KbSync } from './kb-input.js';
 import { loginStep, isLoginError, asksUser } from './login.js';
@@ -44,7 +45,7 @@ import { attachTouch } from './touch-session.js';
 import { KeyRows, syncKeys } from './key-rows.js';
 import { createSender } from './remote-send.js';
 import { loadAutoPaste, saveAutoPaste } from './photo-paste.js';
-import { filesFromTransfer } from './clip-send.js';
+import { filesFromTransfer, planSend } from './clip-send.js';
 import { dropZone } from './file-drag.js';
 import { coverPage } from './cover.js';
 import { followLayout, hasKeys } from './layout-follow.js';
@@ -83,7 +84,7 @@ function RemoteSession(rootEl) {
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21)
   const layoutQuery = matchMedia(MEDIA_QUERY);
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
-  const frame = buildSessionFrame(rootEl, { phone });
+  const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
   const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null
   let inBack = false;                          // another tab is in front: this one pauses its picture and is silent, but stays connected
   const unseen = () => document.hidden || inBack;
@@ -109,7 +110,11 @@ function RemoteSession(rootEl) {
   /* what the machine copied besides text: a picture, files (clip-incoming.js), shown in the clipboard sheet; the state lives here, so it outlives a reconnect */
   const incoming = createIncoming({
     getClient: () => client, say: (text, ms) => note(text, ms), refresh: () => clipboard.sheet.refresh(),
-    keep: (item) => (item.kind === 'image' ? clipboard.wire.machineImage(item.blob) : clipboard.wire.machineFiles(item.list, item.batch)),
+    keep: (item) => (item.kind === 'image' ? clipboard.wire.machineImage(item.blob) : clipboard.wire.machineFiles(item.list, item.batch).then(async (e) => {
+      const d = e && await deviceNow(textSig);          // what this device held then is older than these files, on whatever computer it is pasted
+      if (d && d.sig) filePeer.offered(e.id, d.sig);
+    })),
+    offer: (text, act) => offerLine(text, act),
     progress: (text, cancel) => (text === null ? frame.msg.release('xfer') : frame.msg.hold('xfer', text, cancel)),
     convert: pngFromBytes, startDownload, saveBlob, writeImage: async (blob) => { await writeImage(blob); order.delivered(await signatureOf(blob)); },
     fresh: async (blob) => order.machineCopied(await signatureOf(blob)) === 'new', moved: async () => { const d = await deviceNow(textSig); return d ? order.look(d.sig) : 'unknown'; },
@@ -187,7 +192,7 @@ function RemoteSession(rootEl) {
       keyboard: () => toggleKeyboard(),
       // the one paste: the device's clipboard, else the newest of the history; never both
       pastetext: () => clipboard.wire.paste({
-        read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => pasteOwn(textSig(text), () => pasteText(text)), problem: (key) => { if (key) note(t(key), 4000); },
+        read: () => readDeviceText({ onHint: (h) => note(t(h)) }), send: (text) => pasteHere(textSig(text), () => pasteText(text), () => pasteWhenTaken()), problem: (key) => { if (key) note(t(key), 4000); },
         refused: (key) => { panel.open('clip'); if (key) note(t(key), 6500); },
       }),
       clip: () => panel.toggle('clip'),
@@ -265,6 +270,7 @@ function RemoteSession(rootEl) {
       pasteKey: () => pasteWhenTaken(),
       image: (blob, name) => sender.send([{ path: name, file: new File([blob], name, { type: blob.type }) }], { quiet: true }),
       offered: (ref) => !!incoming.files && String(incoming.files.batch) === ref,
+      fetchFiles: (entry) => pullFiles(entry),
     },
     files: { rows: (ref) => (incoming.files && String(incoming.files.batch) === ref ? topLevel(incoming.files.list) : null), download: (path, label, name) => incoming.download(path, label, name), busy: () => incoming.running },
     tools: {
@@ -326,6 +332,41 @@ function RemoteSession(rootEl) {
   }
   /** This device's clipboard is pasted into the machine: it goes there first when it is the newest of both, else only the key is pressed. */
   function pasteOwn(sig, send, press = () => pasteWhenTaken()) { if (order.paste(sig) === 'send') send(); else press(); }
+  /** A line with one button for a while: what it offers is done with one press. */
+  let offerTimer = 0;
+  function offerLine(text, act, ms = 9000) {
+    const off = () => { clearTimeout(offerTimer); frame.msg.release('offer'); };
+    off(); frame.msg.hold('offer', text, { label: act.label, run: () => { off(); act.run(); } });
+    offerTimer = setTimeout(off, ms);
+  }
+  /** Files copied on another computer: they come through the page that holds its session and are pasted here (clip-files.js). */
+  let pulling = null, pulled = null;
+  const filePeer = createFilePeer({
+    person: rootEl.dataset.person || '', ticket: (path) => incoming.ticketFor(path),
+    held: (id) => { const e = clipboard.history.list().find((x) => x.id === id); return e && e.here && e.kind === 'files' && incoming.files && String(incoming.files.batch) === e.ref ? incoming.files.list : null; },
+  });
+  async function pullFiles(entry) {
+    if (pulled && pulled.id === entry.id && sameClip(pulled.sig, order.machine)) { keys.pressPaste(); return; }          // they lie there already
+    if (pulling) { note(t('rs.js.send.busy')); return; }
+    const stop = pulling = new AbortController(), name = entry.name, from = entry.from.name;
+    try {
+      const list = await filePeer.list(entry.id);
+      if (!list) { note(t('rs.js.clip_pull_gone', { from }), 5000); return; }
+      const files = list.filter((f) => !f.dir), plan = planSend(files.map((f) => ({ path: f.name, file: { size: Math.max(f.size, 0) } })), (client && client.limits) || undefined);
+      if (files.length && !plan.ok) { note(plan.error, 5000); return; }
+      const items = await filePeer.fetch(entry.id, list, { signal: stop.signal, step: (f, i) => frame.msg.hold('pull', t('rs.js.clip_pulling', { name: files.length > 1 ? `${i + 1}/${files.length}` : name, from }), { label: t('rs.js.send.cancel'), run: () => stop.abort() }) });
+      frame.msg.release('pull');
+      if (await sender.send(items, { pasteAfter: true })) pulled = { id: entry.id, sig: itemSig(items) };
+    } catch { if (!stop.signal.aborted) note(t('rs.js.clip_pull_failed', { from }), 5000); }
+    finally { pulling = null; frame.msg.release('pull'); }
+  }
+  /** Pastes what this device holds, unless files of another computer are newer. When that is not certain this device wins, and the files are one press away. */
+  function pasteHere(sig, send, press) {
+    const e = newerElsewhere({ list: clipboard.history.list(), conn: spec.id, sig, known: { sig: order.device, at: order.seenAt }, at: filePeer.deviceAt, same: sameClip, textSig });
+    if (e.entry && e.sure) { order.look(sig); pullFiles(e.entry); return; }
+    pasteOwn(sig, send, press);
+    if (e.entry) offerLine(t('rs.js.clip_pull_offer', { name: e.entry.name, from: e.entry.from.name }), { label: t('rs.js.paste'), run: () => pullFiles(e.entry) });
+  }
   function pasteText(text, byKey) { if (toMachine(text) === 'sent') pasteWhenTaken(byKey); }
   /** The volume of the sound output (percent of the list, kept on this device): the gain of the audio output. */
   function setVolume(pct) {
@@ -509,9 +550,9 @@ function RemoteSession(rootEl) {
       const { items, skipped } = await filesFromTransfer(dt);          // a folder comes with all that is in it
       if (skipped.length) note(t('rs.js.send.unreadable', { list: skipped.slice(0, 2).join(', ') }));
       const one = items.length === 1 && items[0].file && /^image\//.test(items[0].file.type) ? items[0].file : null;
-      if (items.length) pasteOwn(one ? await signatureOf(one) : itemSig(items), () => sender.send(items, { pasteAfter: true }), press);
-    } else if (kind === 'text') pasteOwn(textSig(plain), () => { clipboard.wire.deviceText(plain); pasteText(plain, true); }, press);
-    else if (order.machine) press();
+      if (items.length) pasteHere(one ? await signatureOf(one) : itemSig(items), () => sender.send(items, { pasteAfter: true }), press);
+    } else if (kind === 'text') pasteHere(textSig(plain), () => { clipboard.wire.deviceText(plain); pasteText(plain, true); }, press);
+    else if (order.machine || newerElsewhere({ list: clipboard.history.list(), conn: spec.id, sig: null, known: { sig: null, at: 0 }, at: () => null, same: sameClip, textSig }).entry) pasteHere(null, press, press);
     else clipboard.wire.paste({ read: async () => ({ text: '' }), send: () => {}, problem: () => note(t('clipdiag.noText'), 2600) });
   });
   frame.stage.addEventListener('focusout', (e) => { if (e.relatedTarget === pcField || e.relatedTarget === frame.stage) return; if (client) client.releaseAll(); keys.clear(); rows.releaseMods(); });
@@ -631,7 +672,7 @@ function RemoteSession(rootEl) {
     if (how === 'resumed') askedArea = null;          // the machine may stand at the size of another window or device
     const was = client;
     if (was) { was.onstatechange = was.onerror = null; was.disconnect(true); }
-    const c = client = new StreamClient(wsUrl(), spec.layout, { keysyms: spec.kind === 'vnc', display: display || undefined, resumed: how === 'resumed' });
+    const c = client = new StreamClient(wsUrl(), spec.layout, { keysyms: spec.kind === 'vnc', us: spec.us, display: display || undefined, resumed: how === 'resumed' });
     c.audio.onchange = () => micChanged(c);
     c.audio.onmicwait = () => { if (client === c) note(t('rs.js.mic_wait'), 6000); };          // nothing on the machine records yet: the person hears of it instead of talking to nobody
     display = c.getDisplay();
@@ -661,6 +702,7 @@ function RemoteSession(rootEl) {
       if (await early.finish(text)) { order.delivered(sig); clipDiag.vmText(text.length, { ok: true, how: 'api' }); return; }
       try { const r = await copyToDevice(text); clipDiag.vmText(text.length, r); if (r.ok) order.delivered(sig); else incoming.waitText(text); } catch { incoming.waitText(text); }
     };
+    c.onunknownsign = (sign) => { if (client === c) note(t('rs.js.sign_unknown', { sign }), 6000); };
     c.onclipnote = (n) => { if (client === c) { clipDiag.serverNote(n); pasteGate.note(n); } };
     c.onclipimage = (format, bytes) => { if (client === c) { early.drop(); incoming.onImage(format, bytes); } };
     c.onclipfiles = (batch, files) => { if (client !== c) return; early.drop(); const own = !!incoming.files; if (order.machineCopied(fileSig(files)) === 'new' || own || !files.length) incoming.onFiles(batch, files); };

@@ -8,7 +8,7 @@ import { t, fmtNumber, getLang } from './i18n.js';
 import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el, allowButton, OWN_NETWORK } from './session-core.js';
-import { buildSessionFrame } from './session-frame.js';
+import { buildSessionFrame, keepPageSize } from './session-frame.js';
 import { TerminalView } from './terminal.js';
 import { readDeviceText } from './clipperm.js';
 import { createUploader } from './term-upload.js';
@@ -48,7 +48,7 @@ function TerminalSession(rootEl) {
   deskTitle(spec.name);       // the window of the desk is named like the connection (decision 21); the shell title is added when it changes
   const layoutQuery = matchMedia(MEDIA_QUERY);
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
-  const frame = buildSessionFrame(rootEl, { phone });
+  const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
   const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null; a terminal goes on in the back
   const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)

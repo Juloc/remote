@@ -7,6 +7,7 @@
  *   {do:'clipboard+paste', text}      the machine's clipboard, then Ctrl+V
  *   {do:'image+paste', blob, name}    remote-send.js: sendFiles of this one picture (it pastes by itself when the person has that on)
  *   {do:'files+paste', from, ref}     the files fetched from that session into this machine's clipboard, then pasted
+ *   {do:'files+fetch', entry}         files another page's session offers: fetched through that page, then pasted
  *   {do:'none', why}                  why: 'empty' | 'no_session' | 'no_bytes' | 'gone' | 'other_page' | 'same_machine' | 'path'
  * ===================================================================== */
 import { pasteName, quotePaths } from './term-paste.js';
@@ -41,7 +42,7 @@ export function plan(entry, target) {
   }
   if (entry.kind !== 'files') return none('empty');
   if (entry.gone) return none('gone');
-  if (!entry.here) return none('other_page');          // only the page that holds the session can fetch them
+  if (!entry.here) return terminal ? none('other_page') : { do: 'files+fetch', entry: entry.id };          // only the page that holds the session can fetch them: it is asked (clip-files.js)
   const source = { from: entry.from.conn, ref: entry.ref };
   if (!terminal) return { do: 'files+paste', ...source };
   return entry.from.conn === target.conn ? none('same_machine') : { do: 'upload', into: 'cwd', thenType: 'path', ...source };

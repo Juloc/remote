@@ -202,6 +202,7 @@ export class StreamClient {
   constructor(url, layout = 'de', opts = {}) {
     this.url = url;
     this.keysyms = !!opts.keysyms;
+    this.usLayout = !!opts.us; this.typesOnKeys = false; this.onunknownsign = null;          // xrdp with the US layout has no key for these signs and drops them: the page says so
     this.heldKeysyms = new Set();   // gedrueckte Keysyms (VNC), damit sie beim Fokusverlust losgelassen werden koennen
     this.display = opts.display || new StreamDisplay();   // opts.display: beim stillen Wiederaufnehmen bleibt die Ansicht mit dem letzten Bild stehen
     this.resumed = !!opts.resumed;
@@ -399,7 +400,8 @@ export class StreamClient {
       case IN.image: if (this.onclipimage && buffer.byteLength > 2) this.onclipimage(v.getUint8(1), new Uint8Array(buffer, 2)); break;
       case IN.files: this.incomingFiles(v, buffer); break;
       case IN.fileState: this.incomingFileState(v, buffer); break;
-      case IN.clipNote: if (this.onclipnote && buffer.byteLength >= 7) this.onclipnote({ ready: (v.getUint8(1) & 1) !== 0, files: (v.getUint8(1) & 2) !== 0, acks: (v.getUint8(1) & 4) !== 0, note: v.getUint8(2), count: v.getInt32(3) }); break;
+      case IN.clipNote: if (buffer.byteLength >= 7) this.typesOnKeys = (v.getUint8(1) & 9) === 1;          // ready, and cannot lock file lists: xrdp
+        if (this.onclipnote && buffer.byteLength >= 7) this.onclipnote({ ready: (v.getUint8(1) & 1) !== 0, files: (v.getUint8(1) & 2) !== 0, acks: (v.getUint8(1) & 4) !== 0, note: v.getUint8(2), count: v.getInt32(3) }); break;
       case IN.limits: if (buffer.byteLength >= 13) this.limits = { fileBytes: Number(v.getBigInt64(1)), files: v.getUint16(9), entries: v.getUint16(11) }; break;
       case IN.result: {
         const id = v.getUint32(1), code = v.getUint8(5), text = serverMsg(new TextDecoder().decode(new Uint8Array(buffer, 6)));
@@ -672,6 +674,7 @@ export class StreamClient {
     const german = this.layout === 'de' ? GERMAN_KEYS[char] : undefined;
     if (!pressed) return;
     if (german) { this.withoutShift(() => this.tapLayoutKey(german)); return; }
+    if (this.usLayout && this.typesOnKeys && cp > 0x7e && this.onunknownsign) this.onunknownsign(char);
     this.noteInput();
     const type = () => { for (const unit of char) { for (let i = 0; i < unit.length; i++) { this.send(Uint8Array.of(OUT.unicode, unit.charCodeAt(i) >> 8, unit.charCodeAt(i) & 255)); } } };
     if (char.toLowerCase() !== char.toUpperCase()) type(); else this.withoutShift(type);

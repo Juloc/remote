@@ -27,7 +27,7 @@ test('the table of the other cases', () => {
   assert.deepEqual(plan(files, term), { do: 'none', why: 'same_machine' });
   assert.deepEqual(plan(files, pic), { do: 'files+paste', from: 'c1', ref: 'r' });
   assert.deepEqual(plan({ ...files, gone: true }, pic), { do: 'none', why: 'gone' });
-  assert.deepEqual(plan({ ...files, here: false }, pic), { do: 'none', why: 'other_page' });
+  assert.deepEqual(plan({ ...files, here: false }, pic), { do: 'files+fetch', entry: files.id });
   assert.deepEqual(plan(null, pic), { do: 'none', why: 'empty' });
   assert.deepEqual(plan(text('a'), null), { do: 'none', why: 'no_session' });
 });

@@ -53,6 +53,8 @@ export function createClipWire(o) {
     else if (p.do === 'files+paste') {
       // the bytes are on that machine: what it still holds in its clipboard is pasted there, anything else cannot be moved from here
       if (p.from === o.conn && a.offered?.(p.ref)) a.pasteKey(); else o.say('other_page');
+    } else if (p.do === 'files+fetch') {
+      if (a.fetchFiles) await a.fetchFiles(entry); else o.say('other_page');
     } else if (p.do === 'upload') {
       if (!p.file) { o.say('other_page'); return p; }
       const paths = await a.upload(p.file.blob, p.file.name);

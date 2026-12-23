@@ -31,7 +31,7 @@ const SETTLED_MS = 2000, BY_HAND_MS = 3000;
 const OLD_MS = 3000;
 
 export class ClipOrder {
-  constructor(now = () => Date.now()) { this.now = now; this.device = null; this.machine = null; this.newest = ''; this.sentAt = this.handAt = this.beganAt = -Infinity; }
+  constructor(now = () => Date.now()) { this.now = now; this.device = null; this.machine = null; this.newest = ''; this.sentAt = this.handAt = this.beganAt = this.seenAt = -Infinity; }
   /** The person pressed a key or a button in the session: a copy that follows may be theirs. */
   hand() { this.handAt = this.now(); }
   /** The machine tells a copy: 'new', or 'known' for what it holds already or held before this connection. The same content again is new only when the person has just done something there and it is not our own on its way back. */
@@ -43,7 +43,7 @@ export class ClipOrder {
     return 'new';
   }
   /** What the machine copied now lies here too. */
-  delivered(sig) { this.device = sig; }
+  delivered(sig) { this.device = sig; this.seenAt = this.now(); }
   /** This goes to the machine (told before it goes, since it may come back at once); whether from this device's clipboard or picked from the history, it is now the newest there. */
   sent(sig) { this.machine = sig; this.newest = 'machine'; this.sentAt = this.now(); }
   /** It did not arrive: what the machine holds is unknown. */
@@ -53,7 +53,7 @@ export class ClipOrder {
   /** What this device holds now: 'new' when it changed since it was last known, then it is the newest of both; else 'same'. */
   look(sig) {
     if (!sig || sameClip(sig, this.device)) return 'same';
-    this.device = sig;
+    this.device = sig; this.seenAt = this.now();          // since when this content is known here (clip-files.js)
     if (sameClip(sig, this.machine)) return 'same';
     this.newest = 'device';
     return 'new';

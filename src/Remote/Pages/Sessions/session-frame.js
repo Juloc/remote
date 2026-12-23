@@ -24,6 +24,18 @@ export function createMsgLine() {
   };
 }
 
+/**
+ * The page of a session never zooms, only its picture does: a pinch that begins beside the picture, the pinch of a touchpad (a wheel with Ctrl) and the one of Safari.
+ * touch-action alone is not enough for the last two.
+ */
+export function keepPageSize(win = window) {
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+  win.document.documentElement.style.touchAction = 'pan-x pan-y';
+  win.addEventListener('wheel', (e) => { if (e.ctrlKey) stop(e); }, { passive: false, capture: true });
+  win.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, { passive: false, capture: true });
+  for (const type of ['gesturestart', 'gesturechange']) win.addEventListener(type, stop, { passive: false, capture: true });
+}
+
 /** What the mouse (mouse.js) and the gestures (touch-ui.js) of the picture listen to on the stage; they prevent the browser's own answer to it. */
 export const STAGE_INPUT = ['mousedown', 'mouseup', 'mousemove', 'wheel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'contextmenu'];
 

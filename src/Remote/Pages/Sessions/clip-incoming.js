@@ -53,6 +53,8 @@ export function createIncoming(o) {
   const item = { image: null, imageUrl: '', files: null };            // what the machine offers: a picture, or { batch, list }
   let dl = null, newest = 0, pending = null, busy = false;            // dl: the download that runs { batch, label }; newest: the number of the last copy; pending: see pendingStep
   const changed = () => o.refresh();
+  let idle = [], queue = Promise.resolve();
+  const over = () => { dl = null; const now = idle; idle = []; for (const go of now) go(); };          // the next one may begin
 
   function clearImage() { if (item.imageUrl && o.revoke) o.revoke(item.imageUrl); item.image = null; item.imageUrl = ''; }
   let timer = null;
@@ -91,7 +93,9 @@ export function createIncoming(o) {
     clearImage(); item.files = { batch, list }; changed();
     const rows = topLevel(list), n = list.filter((f) => !f.dir).length;
     const what = rows.length === 1 && !rows[0].dir ? t('rs.js.clip_one_file', { name: rows[0].name }) : rows.length === 1 ? t('rs.js.clip_one_folder', { name: rows[0].name }) : t('rs.js.clip_many_files', { n });
-    o.say(t('rs.js.clip_files_offered', { what }), 5000);
+    const one = rows.length === 1 ? rows[0] : null, line = t(o.offer ? 'rs.js.clip_files_copied' : 'rs.js.clip_files_offered', { what });
+    if (o.offer) o.offer(line, { label: t('rs.js.clip_save'), run: () => download(one ? one.path : '', one ? one.name : what, one ? downloadName(one) : '') });          // one press saves it
+    else o.say(line, 5000);
   }
 
   /** The text copied on the machine could not be written to this device: it waits for a gesture (the sheet shows it meanwhile). */
@@ -134,8 +138,19 @@ export function createIncoming(o) {
     client.requestDownload(batch, path);
     return true;
   }
+  /** A ticket for one file, for another page that pastes it on its computer (clip-files.js): nothing is said here. One after the other, and never beside a download of the person. */
+  function ticketFor(path) {
+    const mine = queue.then(() => new Promise((give) => {
+      const client = o.getClient();
+      if (dl || !item.files || !client || !client.requestDownload) { give(null); return; }
+      dl = { batch: item.files.batch, quiet: give };
+      client.requestDownload(dl.batch, path);
+    }));
+    queue = mine.then(() => (dl && dl.quiet ? new Promise((go) => idle.push(go)) : null));
+    return mine;
+  }
   function cancelDownload() {
-    const d = dl; if (!d) return;
+    const d = dl; if (!d || d.quiet) return;
     dl = null; o.progress(null); changed();
     const client = o.getClient(); if (client && client.cancelDownload) client.cancelDownload(d.batch);
     o.say(t('rs.js.dl_cancelled'), 2400);
@@ -143,6 +158,7 @@ export function createIncoming(o) {
   /** The state of the download from the server (message 9): ready (the text is the ticket the browser collects), running, done, failed. */
   function onState(st) {
     if (!dl || st.batch !== dl.batch) return;
+    if (dl.quiet) { dl.quiet(st.state === 'ready' ? st.text : null); if (st.state === 'done' || st.state === 'failed') over(); return; }
     const label = dl.label;
     if (st.state === 'ready') { o.startDownload(st.text, dl.name); o.progress(t('rs.js.dl_running', { label }), { label: t('rs.js.send.cancel'), run: () => cancelDownload() }); }
     else if (st.state === 'running') o.progress(t('rs.js.dl_progress', { label, progress: progressText(st.done, st.total) }), { label: t('rs.js.send.cancel'), run: () => cancelDownload() });
@@ -162,7 +178,7 @@ export function createIncoming(o) {
    * a new session: the list of the old one is gone, and the line says so. A download that ran is over either way.
    */
   function reconnected(resumed) {
-    if (dl) { dl = null; o.progress(null); }
+    if (dl) { if (dl.quiet) dl.quiet(null); else o.progress(null); over(); }
     if (!resumed) o.keep?.({ kind: 'files', list: [] });
     const hadFiles = !!item.files, hadWaiting = !!pending && pendingStep(pending, 'gesture', now()).write;
     if (!resumed && hadFiles) { item.files = null; changed(); o.say(t('rs.js.clip_offer_lost'), 6000); return 'lost'; }
@@ -173,10 +189,10 @@ export function createIncoming(o) {
   }
 
   return {
-    get image() { return item.image; }, get imageUrl() { return item.imageUrl; }, get files() { return item.files; }, get running() { return !!dl; },
+    get image() { return item.image; }, get imageUrl() { return item.imageUrl; }, get files() { return item.files; }, get running() { return !!dl && !dl.quiet; },
     get pending() { return pending; },
     /** The page goes away: the picture's object URL is let go and nothing waits any more. */
     dispose() { setPending(null); clearImage(); item.files = null; },
-    onImage, onFiles, onState, textArrived, waitText, retry, away, copied, download, cancelDownload, saveImage, copyImage, reconnected,
+    onImage, onFiles, onState, ticketFor, textArrived, waitText, retry, away, copied, download, cancelDownload, saveImage, copyImage, reconnected,
   };
 }

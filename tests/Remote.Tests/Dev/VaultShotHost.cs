@@ -95,6 +95,13 @@ public sealed class VaultShotHost
                 };
                 desk = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Desktop", "rdp", Address: alone ? "127.0.0.1" : "", HostId: alone ? null : hostId, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
+            // REMOTE_DEV_RDP2 = "127.0.0.1:3391,user,password[,layout]": a second desktop by its address (files from one computer to the other, another keyboard layout)
+            Guid? desk2 = null;
+            if (Environment.GetEnvironmentVariable("REMOTE_DEV_RDP2") is { Length: > 0 } second)
+            {
+                var parts = second.Split(',');
+                desk2 = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Desktop 2", "rdp", Address: parts[0].Split(':')[0], Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2], Layout: parts.Length > 3 ? parts[3] : "de"), default)).Value.Id;
+            }
             // REMOTE_DEV_SSH = "127.0.0.1:2222,user,password" (a throwaway sshd on this machine): one more terminal connection; with REMOTE_DEV_RDP set it sits behind the same made-up machine (so the agent's windows and load show)
             if (Environment.GetEnvironmentVariable("REMOTE_DEV_SSH") is { Length: > 0 } sshTarget)
             {
@@ -102,7 +109,7 @@ public sealed class VaultShotHost
                 term = (await book.SaveAsync(access, new ConnectionInput(null, 0, "Test-Shell", "ssh", Address: alone || deskHost is null ? parts[0].Split(':')[0] : "", HostId: alone ? null : deskHost, Port: int.Parse(parts[0].Split(':')[1]), User: parts[1], Password: parts[2]), default)).Value.Id;
             }
             app.Services.GetRequiredService<VaultAddress>().Apply(new Dictionary<string, string> { [VaultSettingRules.Address] = JsonSerializer.Serialize(vaultOrigin) });
-            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, term }));
+            await File.WriteAllTextAsync(hostFile!, JsonSerializer.Serialize(new { port, cookie = Cookies.SessionName(new AppId(RemoteHost.AppIdValue), https: false), token, rdp, ssh, desk, desk2, term }));
             while (!File.Exists(stopFile!)) await Task.Delay(300);
         }
         finally
