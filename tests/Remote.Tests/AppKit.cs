@@ -20,8 +20,8 @@ internal sealed class AppKit : IAsyncDisposable
     /// <summary>The one name of the test database's setting. A test of its own that needs the database calls <see cref="Database"/> instead of reading a variable of its own.</summary>
     public const string DatabaseVariable = "BASE_TEST_DB";
 
-    /// <summary>The connection string of the test database; skips the test without one on a developer's machine and fails it in CI (TEST-01).</summary>
-    public static string Database() => TestDbGuard.Require(DatabaseVariable);
+    /// <summary>The connection string of the test database; skips the test without one on a developer's machine and fails it in CI (TEST-01). On a full runner of GitHub it took longer than the 15 s of the driver to answer a new connection (23 and 24 Dec 2026), so every connection waits up to 60 s, also the ones that make and drop the schema.</summary>
+    public static string Database() => new NpgsqlConnectionStringBuilder(TestDbGuard.Require(DatabaseVariable)) { Timeout = 60 }.ConnectionString;
 
     /// <summary>
     /// The app's hosted services that are background work (a scheduler, an importer, a poller: anything that does something by itself while the app runs). The app lists their classes here;
@@ -43,8 +43,7 @@ internal sealed class AppKit : IAsyncDisposable
         var admin = Database();
         var kit = new AppKit();
         await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {kit._schema}")) await cmd.ExecuteNonQueryAsync();
-        // Timeout: on a full runner of GitHub the database took longer than the 15 s of the driver to answer a new connection (four times on 23 Dec, a 500 or an exception in VaultAddressTests)
-        var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15, Timeout = 60 }.ConnectionString;
+        var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15 }.ConnectionString;
         kit._data = NpgsqlDataSource.Create(connection);
         kit.App = RemoteHost.Build([], b =>
         {
