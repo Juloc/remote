@@ -5,6 +5,7 @@
 import { el } from './session-core.js';
 import { sign } from './session-signs.js';
 import { CHOICES, HOLD_KEYS, F_KEYS, KEY_GRID, labelOf, linkNumbers } from './session-actions.js';
+import { fmtNumber } from './i18n.js';
 
 const TERMINAL_GRID = [['esc', 'esc', 'Esc'], ['tab', 'tab', 'Tab'], ['stab', 'shift+tab', 'rs.js.keyrows.l_shift_tab'], ['cc', 'ctrl+c', 'rs.js.keyrows.l_ctrl_c'], ['cd', 'ctrl+d', 'rs.js.keyrows.l_ctrl_d'], ['cz', 'ctrl+z', 'rs.js.keyrows.l_ctrl_z'], ['cl', 'ctrl+l', 'rs.js.keyrows.l_ctrl_l'], ['cr', 'ctrl+r', 'rs.js.keyrows.l_ctrl_r']];
 
@@ -91,7 +92,7 @@ export function drawMenu(c) {
       case 'switch': out.push(row(e.id === 'sound' && !p.on(e.id) ? 'voloff' : e.id === 'mic' && !p.on(e.id) ? 'micoff' : e.sign, text(e), () => { p.set(e.id, !p.on(e.id)); c.again(); }, { on: p.on(e.id) })); break;
       case 'seg': {
         out.push(lab(text(e), seg(names(e.id), p.value(e.id), (v) => set(e.id, v), text(e))));
-        if (e.id === 'finger') { const speed = p.value('speed'); if (speed !== undefined) out.push(lab(t('rs.js.ph.speed'), slider(speed, 0.6, 3, 0.1, (v) => p.set('speed', v), t('rs.js.ph.speed'), (v) => v.toFixed(1)))); }
+        if (e.id === 'finger') { const speed = p.value('speed'); if (speed !== undefined) out.push(lab(t('rs.js.ph.speed'), slider(speed, 0.6, 3, 0.1, (v) => p.set('speed', v), t('rs.js.ph.speed'), (v) => fmtNumber(v, 1)))); }
         break;
       }
       case 'chips': out.push(chips(p.choices(e.id), p.value(e.id), (v) => set(e.id, v))); break;

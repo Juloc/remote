@@ -34,23 +34,23 @@ export function loadShort(load, t, num = null) {
   });
 }
 
-/** The exact rows: [{ id, label, text, percent }]; every disk by itself, with its place when there are several. */
+/** The exact rows: [{ id, label, part, hint, text, percent }] (part: the place of a disk, small behind its name; hint: what the short name leaves out); every disk by itself, with its place when there are several. */
 export function loadRows(load, { t, num }) {
   if (!load) return [];
   const rows = [];
   if (typeof load.cpu === 'number') {
     const cores = load.cores ? t(load.cores === 1 ? 'rs.js.ld.core' : 'rs.js.ld.cores', { n: load.cores }) : '';
-    rows.push({ id: 'cpu', label: load.cpuMean ? t('rs.js.ld.cpu_mean') : 'CPU', text: [cores, load.cpu + ' %'].filter(Boolean).join(' · '), percent: load.cpu });
+    rows.push({ id: 'cpu', label: 'CPU', hint: load.cpuMean ? t('rs.js.ld.cpu_mean') : '', text: [cores, load.cpu + ' %'].filter(Boolean).join(' · '), percent: load.cpu });
   }
   if (load.ram) rows.push({ id: 'ram', label: 'RAM', text: `${sizeText(load.ram.used, load.ram.total, { t, num })} · ${load.ram.percent} %`, percent: load.ram.percent });
-  for (const d of load.disks) rows.push({ id: 'disk', label: t('rs.js.ld.disk_long') + (load.disks.length > 1 || d.name !== '/' ? ' ' + d.name : ''), text: `${sizeText(d.used, d.total, { t, num })} · ${d.percent} %`, percent: d.percent });
+  for (const d of load.disks) rows.push({ id: 'disk', label: t('rs.js.ld.disk'), part: load.disks.length > 1 || d.name !== '/' ? d.name : '', text: `${sizeText(d.used, d.total, { t, num })} · ${d.percent} %`, percent: d.percent });
   return rows;
 }
 
 const TONE = { ok: '', warn: 'amb', danger: 'red' };
 export const toneOf = (percent) => TONE[barLevel(percent)];
 /** All of it as lines of text (a title, the name of the button for a screen reader). */
-export const loadTitle = (load, o) => loadRows(load, o).map((r) => `${r.label}: ${r.text}`).join('\n');
+export const loadTitle = (load, o) => loadRows(load, o).map((r) => `${r.hint || r.label}${r.part ? ' ' + r.part : ''}: ${r.text}`).join('\n');
 
 /**
  * The load in the bar of a computer: a sign, the name, the size and its bar (the base's inline Meter, a b-meter that follows data-value and data-text). Called again with the next reading it changes only the figures, in their place;
@@ -90,8 +90,8 @@ export function rowsNode(load, o) {
   const box = el('div', 'ldl');
   for (const r of loadRows(load, o)) {
     const row = el('div', 'meter-row' + ({ warn: ' warn', danger: ' danger' }[barLevel(r.percent)] || '')), head = el('div', 'meter-head'), bar = el('span', 'meter'), fill = el('i', 'mfill');
-    row.setAttribute('role', 'meter'); row.setAttribute('aria-label', r.label); row.setAttribute('aria-valuemin', '0'); row.setAttribute('aria-valuemax', '100'); row.setAttribute('aria-valuenow', String(r.percent)); row.setAttribute('aria-valuetext', r.text);
-    const label = el('span', 'meter-label', r.label); label.prepend(sign(r.id));
+    row.setAttribute('role', 'meter'); row.setAttribute('aria-label', (r.hint || r.label) + (r.part ? ' ' + r.part : '')); row.setAttribute('aria-valuemin', '0'); row.setAttribute('aria-valuemax', '100'); row.setAttribute('aria-valuenow', String(r.percent)); row.setAttribute('aria-valuetext', r.text);
+    const label = el('span', 'meter-label', r.label); label.prepend(sign(r.id)); if (r.part) label.append(el('small', '', r.part)); if (r.hint) row.title = r.hint;
     head.append(label, el('span', 'meter-text', r.text));
     fill.style.setProperty('--v', r.percent + '%'); bar.append(fill); row.append(head, bar); box.append(row);
   }

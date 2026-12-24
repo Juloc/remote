@@ -55,8 +55,10 @@
 .rs2 .ldb i.amb { --c: var(--warn); }
 .rs2 .ldb i.red { --c: var(--danger); }
 .rs2 .is-old { opacity: .45; }
-.rs2 .ldl { display: grid; gap: 14px; min-width: 250px; padding: 10px 12px 14px; }          /* the exact sizes: rows of Meter */
-.rs2 .ldl .meter-head { align-items: center; }
+.rs2 .ldl { display: grid; gap: 12px; min-width: 250px; padding: 8px 12px 12px; }          /* the exact sizes: rows of Meter */
+.rs2 .ldl > .meter-row { gap: 6px; margin: 0; }          /* the gap of the list is the room between them */
+.rs2 .ldl .meter-head { align-items: center; line-height: 20px; }
+.rs2 .ldl .meter-label small { color: var(--text-2); font-size: 12px; font-weight: 500; }
 .rs2 .ldl .meter-label { display: inline-flex; align-items: center; gap: 8px; }
 .rs2 .ldl .meter-label .xi { width: 19px; height: 19px; color: var(--m-c); }
 :where(.pcrow) .xsig { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }

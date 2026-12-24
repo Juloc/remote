@@ -1196,7 +1196,6 @@ rs.js.sm.signs = Nur Zeichen
 rs.js.sm.show_at_top = Oben zeigen
 rs.js.sm.numbers_top = Zahlen oben
 rs.js.ld.disk = Platte
-rs.js.ld.disk_long = Festplatte
 rs.js.ld.of = {used} von {total}
 rs.js.ld.short = {used} / {total}
 rs.js.ld.core = 1 Kern

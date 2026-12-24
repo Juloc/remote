@@ -1196,7 +1196,6 @@ rs.js.sm.signs = Signs only
 rs.js.sm.show_at_top = At the top
 rs.js.sm.numbers_top = Numbers at the top
 rs.js.ld.disk = Disk
-rs.js.ld.disk_long = Disk
 rs.js.ld.of = {used} of {total}
 rs.js.ld.short = {used} / {total}
 rs.js.ld.core = 1 core
