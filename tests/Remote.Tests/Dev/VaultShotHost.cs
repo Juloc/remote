@@ -62,6 +62,8 @@ public sealed class VaultShotHost
         try
         {
             await RemoteHost.StartAsync(app);
+            // REMOTE_DEV_HUB="http://127.0.0.1:5298": a desk of its own (a throwaway JulOS) may frame the pages and gets the bar and the sessions told; nothing is asked there
+            if (Environment.GetEnvironmentVariable("REMOTE_DEV_HUB") is { Length: > 0 } desktop) await app.Services.GetRequiredService<Base.Web.HubSettingsStore>().SaveAsync(desktop, "made-up-client", "made-up-secret", enabled: true);
             var users = app.Services.GetRequiredService<UserStore>();
             var sessions = app.Services.GetRequiredService<SessionStore>();
             var user = await users.CreateAsync("Test Member", "!no-password-matches-this", "made-up-secret", confirmed: true, [], ["admin"], replacePending: false);

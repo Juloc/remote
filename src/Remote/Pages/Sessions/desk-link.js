@@ -28,7 +28,7 @@ export function createDeskLink(o, win = window) {
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
     const rich = has('groups');
-    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind, rich, mark: rich ? deskGroup({ colour: o.colour, label: o.label, terminal: o.kind === 'ssh' }).mark : null, live: rich ? o.ui().barState?.() : null });
+    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind, rich, mark: rich ? deskGroup({ colour: o.colour, label: o.label, terminal: o.kind === 'ssh' }).mark : null, live: rich ? o.ui().barState?.() : null, width: win.innerWidth || 0 });
     const s = JSON.stringify(tools);
     if (s === barSig) return;
     barSig = s; d.bar(tools);

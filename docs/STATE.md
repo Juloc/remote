@@ -52,6 +52,7 @@ Last update: security review of the vault (below), after vault step 5 (editing, 
 
 ## Now (23 Dec 2026, night): 0.4.0-dev.2, the look of the approved drawing
 
+- **0.4.0-dev.5** (base v2.0.1-dev.89): looked at in windows of a real JulOS dev.38 (throwaway, `REMOTE_DEV_HUB` of `VaultShotHost`; the tools stand in `~/.local/share/remote-test`): the load in the title bar at 1150, 1000, 700 and 560 px, its sizes at a press, a second session in a window of its own, no row of a phone in a narrow window, "+" once.
 - **0.4.0-dev.4** (base v2.0.1-dev.87): the load of the machine in the bar of its session (54), no two machines with the same letters (53). Looked at with a made-up agent and over a terminal, 1440 and 375 px; not in the title bar of a real JulOS.
 - **0.4.0-dev.3** (base v2.0.1-dev.84): the second tab of a terminal, a second session in a window of JulOS, the last known list while JulOS is away (52), a machine that vanished is noticed (`SilentLine`, about 25 s; set and tested as options, not tried by pulling a plug).
 

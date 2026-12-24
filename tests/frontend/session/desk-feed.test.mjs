@@ -1,7 +1,7 @@
 // What a session tells the JulOS desk and what it takes back (no browser): node --test tests/frontend.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deskWindows, acceptAsk, sessionId, windowId, programId, feedSignature, launchable, MAX_WINDOWS } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
+import { barTools, deskWindows, acceptAsk, sessionId, windowId, programId, feedSignature, launchable, MAX_WINDOWS } from '../../../src/Remote/Pages/Sessions/desk-feed.js';
 
 const groups = [
   { key: 'class:xfce4-terminal', name: 'Terminal', windows: [{ id: 101, title: 'Terminal', active: true, minimized: false }] },
@@ -71,4 +71,17 @@ test('launch: only a program the agent named, for the current session', () => {
   assert.equal(acceptAsk({ action: 'launch', session: 'c.2', app: 'class:xterm' }, current), null, 'a window class alone cannot be started');
   assert.equal(acceptAsk({ action: 'launch', session: 'c.1', app: 'thunar.desktop' }, current), null, 'an old session');
   assert.equal(acceptAsk({ action: 'launch', session: 'c.2', app: '../x' }, current), null);
+});
+
+test('the load of the machine: each number with its own colour; a narrow window shows the menus as signs, so the numbers stay', () => {
+  const live = { load: [{ id: 'cpu', label: 'CPU', percent: 23, tone: '' }, { id: 'disk', label: 'Platte', percent: 95, tone: 'bad' }], loadTitle: 'all of it', numbers: '5 ms' };
+  const bar = (width, numbers = '5 ms') => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'ssh', rich: true, live: { ...live, numbers }, width });
+  const wide = bar(1600), narrow = bar(700);
+  assert.deepEqual(wide.filter((x) => x.end).map((x) => [x.id, x.text, x.tone]), [['load-cpu', 'CPU 23 %', undefined], ['load-disk', 'Platte 95 %', 'bad'], ['numbers', '5 ms', undefined]]);
+  assert.ok(wide.every((x) => x.text)); assert.deepEqual(narrow.filter((x) => !x.text).map((x) => x.id), ['net', 'keys', 'term', 'files', 'clip']);
+  assert.ok(narrow.filter((x) => !x.text).every((x) => x.label && !('text' in x)));
+  assert.deepEqual(bar(560).filter((x) => x.end).map((x) => x.id), ['load-cpu', 'load-disk'], 'very narrow: the load stays longest');
+  // the numbers change all the time: the words do not come and go with them
+  for (let w = 700; w < 1600; w += 20) assert.equal(!!bar(w)[1].text, !!bar(w, '1.045 ms')[1].text);
+  assert.ok(barTools({ t: (k) => k, name: 'Box', state: 'ok', kind: 'ssh', rich: false, live, width: 300 }).every((x) => x.text && !x.end), 'an older desk gets what it knows');
 });

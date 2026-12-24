@@ -180,7 +180,7 @@ export function buildComputerBars(frame, a) {
   const barState = () => {
     const s = a.info.sample(), bad = s.level === 'bad';
     const { load: now, old } = a.info.load();
-    return { load: loadShort(now, t).map((x) => `${x.label} ${x.percent} %`).join(' · '), loadTitle: loadTitle(now, { t, num }).replaceAll('\n', ', '), loadTone: old || !now ? '' : loadShort(now, t).some((x) => toneOf(x.percent) === 'red') ? 'bad' : loadShort(now, t).some((x) => toneOf(x.percent)) ? 'warn' : '', numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
+    return { load: loadShort(now, t).map((x) => ({ ...x, tone: old ? '' : { amb: 'warn', red: 'bad' }[toneOf(x.percent)] || '' })), loadTitle: loadTitle(now, { t, num }).replaceAll('\n', ', '), numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
   };
   const over = () => frame.top.scrollWidth > frame.top.clientWidth + 1;
   function fit() {
@@ -223,7 +223,7 @@ export function buildComputerBars(frame, a) {
     openTool(id, x) {
       deskX = Math.max(4, Math.min(Math.round(x), innerWidth - 300));
       if (id === 'session') { switcher({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
-      if (id === 'load') { showLoad({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
+      if (id.startsWith('load')) { showLoad({ x: deskX, y: root.getBoundingClientRect().top + 4 }); return true; }
       if (id === 'numbers') id = 'net';
       if (!buttons.has(id)) return false;
       show(id);
