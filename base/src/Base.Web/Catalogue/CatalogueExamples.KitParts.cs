@@ -197,6 +197,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Large amount", "The amount a form is about: a large field with its figures at the end and the currency beside it, and a phone shows the keys for figures.", typeof(FormControl))]
+    private static IComponent LargeAmountExample()
+    {
+        // show
+        return new FormControl("amount", "catalog.kp.amount", FormState.Empty, start: "24.90").Amount("€");
+        // end
+    }
+
     [Example("Lists", "Meter with a threshold mark", "A meter with a thin mark at a value (a limit, where the colour turns). The mark is a class of whole percent from 0 to 100, so no style; a value outside the bar sits at its end.", typeof(Meter))]
     private static IComponent KitMeterMarkExample()
     {
@@ -210,7 +218,7 @@ internal static partial class CatalogueExamples
 
     private sealed record MeterMachine(string Name, double Used, int All, int? Cpu);
 
-    [Example("Lists", "Meter in one line", "The words at the left and the bar right of them in fixed columns (Meter with Inline), so the bars of several rows stand under one another; at most 32 px high. WarnAt and DangerAt (percent) pick the tone, an own Tone wins. A null value is an empty bar and a dash. In a box narrower than 150 px the percent stands in the place of the words (InlineSize Narrow asks for it), InlineSize Bar is the bar alone, upright, for a row of keys. The words stand in title and in the name; a table's second line on a phone has only the words. A script writes a new value with two attributes on the element and nothing else: data-value (percent 0 to 100, empty for no value) and data-text (the words); the bar, the percent, the title, the name and the tone follow (element b-meter, c/Meter.js).", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
+    [Example("Charts", "Meter in one line", "Words and bar in one line (Meter with Inline): WarnAt and DangerAt pick the tone, null is a dash, InlineSize the narrow or upright form. A script writes data-value (percent) and data-text on the element.", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
     private static IComponent KitMeterInlineExample()
     {
         // show
@@ -227,9 +235,7 @@ internal static partial class CatalogueExamples
             new El(Tag.Div, new Meter(62, 100) { Inline = true, InlineSize = MeterSize.Narrow, LabelText = "Memory", WarnAt = 75 }).Class("card"),
             new El(Tag.Div,
                 new Meter(23, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Processor" },
-                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 },
-                new Meter((double?)null, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Disk" }).Class("cluster")).Class("stack");
-        // an app's script: element.dataset.value = "42"; element.dataset.text = "13.4 / 32 GB";
+                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 }).Class("cluster")).Class("stack");
         // end
     }
 
