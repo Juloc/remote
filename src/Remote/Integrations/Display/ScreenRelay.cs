@@ -40,6 +40,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     // Das Ziel hat die Sitzung selbst beendet (ohne Grund, oder weil eine andere Verbindung sie genommen hat, etwa ein zweites Geraet direkt an xrdp):
     // der Browser holt sie nicht von selbst zurueck, sonst nehmen sich zwei Geraete die Sitzung immer wieder gegenseitig weg.
     public const int ErrorEndedAtTarget = 778;
+    private static readonly TimeSpan TakenWithin = TimeSpan.FromSeconds(60);          // a sign-in the person types by hand is in it
 
     // Die Person hat die Sitzung auf einem anderen Geraet beendet (dort "Neue Sitzung"): auch hier nicht von selbst neu verbinden.
     public const int ErrorEndedElsewhere = 779;
@@ -730,10 +731,24 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             return last;            // ein Fehler beim Verbinden, oder wir selbst haben die Sitzung beendet
         }
 
-        var reason = live.Stream.EndReason;
+        var reason = live.Stream.EndReason ?? (GivenToANewer(live) ? RdpErrorInfo.TakenOver : null);
         return reason is null || reason == RdpErrorInfo.TakenOver
             ? ScreenProtocol.Error(ErrorEndedAtTarget, reason ?? "Die Sitzung wurde am Ziel beendet.")
             : ScreenProtocol.Error(ErrorConnectFailed, reason);
+    }
+
+    /// <summary>
+    /// Whether the person has just opened another session to the same desktop as the same user. A Linux machine (xrdp) has one desktop per user: it gives it to the newer connection and cuts the older one without a word, which read
+    /// like a broken line. Asked only when the machine gave no reason of its own.
+    /// </summary>
+    private bool GivenToANewer(Live live)
+    {
+        static (string, int, string) Desk(Live l) => l.Target.Vnc is { } vnc ? (vnc.Host, vnc.Port, "") : (l.Target.Options.Host, l.Target.Options.Port, l.Target.Options.UserName);
+        var now = _time.GetUtcNow();
+        lock (_keptGate)
+        {
+            return _kept.Values.Any(o => !ReferenceEquals(o, live) && !o.Ended && o.Owner == live.Owner && o.StartedAt >= live.StartedAt && now - o.StartedAt < TakenWithin && Desk(o) == Desk(live));
+        }
     }
 
     // Kein Browser mehr: die Sitzung pausiert, Ereignisse werden verworfen, nach "keepFor" (oder wenn die App-Sitzung weg ist) endet sie.

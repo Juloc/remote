@@ -274,6 +274,7 @@ public sealed class ScreenRelayKeepTests
 
         var error = await first.UntilAsync(m => m[0] == ScreenProtocol.ToBrowserError, cts.Token);
         Assert.Equal(ScreenRelay.ErrorEndedAtTarget, (error[1] << 8) | error[2]);
+        Assert.Equal(RdpErrorInfo.TakenOver, System.Text.Encoding.UTF8.GetString(error[3..]));          // the page then says so, not "the line broke"
         await run1.WaitAsync(Wait);
         Assert.Equal(0, relay.DetachedCount);                       // nichts zu erhalten: die Sitzung am Ziel hat jetzt das zweite Geraet
 
