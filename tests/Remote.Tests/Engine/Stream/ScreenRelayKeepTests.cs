@@ -24,7 +24,7 @@ public sealed class ScreenRelayKeepTests
     }
 
     private static ScreenTarget Target(string host, string? slot = "u:c:s1") =>
-        new(new RdpOptions { Network = TestNetwork.Loose, Host = host, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600 }, slot);
+        new(new RdpOptions { Network = TestNetwork.Loose, Host = host, Port = int.TryParse(Environment.GetEnvironmentVariable("REMOTE_TEST_RDP_PORT"), out var port) ? port : 3389, UserName = "ubuntu", Password = "ubuntu", Width = 1024, Height = 600, CertificateWasKnown = static () => true }, slot);          // a throwaway target: Remote signs in at none it does not know
 
     // ---- ein WebSocket-Paar im Speicher ----
 
@@ -110,15 +110,18 @@ public sealed class ScreenRelayKeepTests
 
         public async Task<byte[]> UntilAsync(Func<byte[], bool> match, CancellationToken ct)
         {
+            var said = "";
             while (await ReadAsync(ct) is { } message)
             {
                 if (match(message))
                 {
                     return message;
                 }
+
+                if (message[0] == ScreenProtocol.ToBrowserError) said = $" Der Server sagte {(message[1] << 8) | message[2]}: {System.Text.Encoding.UTF8.GetString(message[3..])}";
             }
 
-            throw new InvalidOperationException("Die Leitung schloss, ohne dass die erwartete Nachricht kam.");
+            throw new InvalidOperationException("Die Leitung schloss, ohne dass die erwartete Nachricht kam." + said);
         }
 
         public Task SendAsync(params byte[] message) => Client.SendAsync(message, WebSocketMessageType.Binary, true, CancellationToken.None);
