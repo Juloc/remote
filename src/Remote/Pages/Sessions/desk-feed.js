@@ -125,6 +125,8 @@ export function acceptAsk(ask, current) {
  * A guess on the safe side: the desk itself measures and lets go of what does not fit. */
 export const roomOf = (tools, terminal) => 120 + tools.reduce((n, x) => n + 18 + (x.icon ? 25 : 0) + (x.meter === undefined ? 0 : 60) + (x.pill ? 56 : 0) + 6.7 * (x.id === 'numbers' ? (terminal ? 7 : 30) : Array.from(x.text || '').length), 0);
 
+/** What the desk leaves out first when the title bar gets full (the smallest number); the processor has none and stays. */
+const GIVE = { disk: 1, ram: 2 };
 const SIGN_OF = { cpu: 'cpu', ram: 'memory', disk: 'disk' };
 
 /**
@@ -132,7 +134,8 @@ const SIGN_OF = { cpu: 'cpu', ram: 'memory', disk: 'disk' };
  * to switch, then Connection, Keys, Screen (a terminal: Terminal), Sound (only RDP), Files and Clipboard. A press opens the page's own menu under the tool.
  * A desk with groups (rich) also draws the mark, the numbers at the right, the sign for the keys, the microphone and what is on its way (base.desk.bar of the base, the approved plan part 1).
  * A desk that can 'tray' draws the menus in one set-in bar with the open one raised, one that can 'meter' the load as sizes with their bars (docs/DECISIONS.md 58); without them it gets what it knows.
- * @param a { tray, meter, t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off', rich, mark, live: { load: [{ id, label, percent, tone }], loadTitle, numbers, tone, keys, mic, sound, part }, width: of the window }
+ * One that can 'give' folds alone, because only it can measure.
+ * @param a { tray, meter, give, t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off', rich, mark, live: { load: [{ id, label, percent, tone }], loadTitle, numbers, tone, keys, mic, sound, part }, width: of the window }
  */
 export function barTools(a) {
   const t = a.t, live = a.live || {}, on = (v) => (v ? { on: true } : {});
@@ -144,12 +147,13 @@ export function barTools(a) {
   const tools = [
     { id: 'session', pill: true, ...(a.rich && a.mark ? { mark: a.mark } : { dot: state }), text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
     ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, ...known(icon[m.id]), text: t(m.text), label: t(m.text), ...more[m.id], ...(a.tray ? { tray: 'menu', ...(live.open === m.id ? { open: true } : {}) } : {}) })),
-    ...(a.rich ? (live.load || []) : []).map((x) => ({ id: 'load-' + x.id, end: true, ...(a.meter ? { icon: SIGN_OF[x.id], text: cut(x.text), meter: x.percent } : { text: cut(`${x.label} ${x.percent} %`) }), label: cut(live.loadTitle), ...(x.tone ? { tone: x.tone } : {}) })),
+    ...(a.rich ? (live.load || []) : []).map((x) => ({ id: 'load-' + x.id, end: true, ...(a.meter ? { icon: SIGN_OF[x.id], text: cut(x.text), meter: x.percent, ...(a.give && GIVE[x.id] ? { give: GIVE[x.id] } : {}) } : { text: cut(`${x.label} ${x.percent} %`) }), label: cut(live.loadTitle), ...(x.tone ? { tone: x.tone } : {}) })),
     ...(a.rich && live.numbers && (!a.meter || live.tone) ? [{ id: 'numbers', end: true, text: cut(live.numbers), label: t('rs.js.sm.numbers'), ...(live.tone ? { tone: live.tone } : {}) }] : []),
   ];
   // the numbers go first when the desk's title bar gets full; the owner wants to see them, so a narrow window shows the menus as signs
   const terminal = a.kind === 'ssh', full = (list) => a.rich && a.width && roomOf(list, terminal) > a.width;
-  if (!full(tools)) return tools;
+  // a desk that can 'give' measures and folds by itself: it gets everything, with the order in which it goes
+  if ((a.meter && a.give) || !full(tools)) return tools;
   // the load with its bars: the disk goes first, then the memory (both stand in the menu), then the words; the processor stays
   if (a.meter) {
     let list = tools;

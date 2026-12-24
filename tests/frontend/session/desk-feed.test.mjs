@@ -95,3 +95,10 @@ test('a desk that can tray and meter: one bar of menus with the open one marked,
   const slim = bar(560); assert.deepEqual(slim.filter((x) => x.end).map((x) => x.id), ['load-cpu']); assert.ok(slim.filter((x) => x.tray).every((x) => !x.text && x.label));
   assert.ok(barTools({ t: (k) => k, name: 'Box', state: 'ok', kind: 'rdp', rich: true, live, width: 2000 }).every((x) => x.tray === undefined && x.meter === undefined && x.open === undefined), 'a desk that does not name them gets none of it');
 });
+test('a desk that can give folds alone: it gets everything, however narrow, with the order in which it goes', () => {
+  const load = [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }, { id: 'ram', label: 'RAM', percent: 45, text: '9,5 / 21 GB' }, { id: 'disk', label: 'Platte', percent: 81, text: '118 / 147 GB' }];
+  const bar = (more, width = 300) => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'rdp', rich: true, tray: true, meter: true, live: { load, loadTitle: 'all', numbers: '17 ms', tone: '' }, width, ...more });
+  const all = bar({ give: true }); assert.deepEqual(all, bar({ give: true }, 3000));
+  assert.deepEqual(all.filter((x) => x.end).map((x) => [x.id, x.give]), [['load-cpu', undefined], ['load-ram', 2], ['load-disk', 1]]); assert.ok(all.filter((x) => x.tray).every((x) => x.text));
+  assert.ok(bar({}, 3000).every((x) => x.give === undefined), 'only for a desk that names it'); assert.ok(bar({}).length < all.length, 'for any other we fold ourselves');
+});
