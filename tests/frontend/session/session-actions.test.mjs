@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SIGNS } from '../../../src/Remote/Pages/Sessions/session-signs.js';
 import { readFileSync } from 'node:fs';
 import { MENUS, menusOf, entriesOf, linkNumbers, KEY_GRID, CHOICES, HOLD_KEYS } from '../../../src/Remote/Pages/Sessions/session-actions.js';
 
@@ -25,14 +26,14 @@ test('what a page cannot do is left out, with its heading and its line', () => {
 });
 
 test('every text and every sign of the list exists', () => {
-  const de = read('Texts/de.txt'), en = read('Texts/en.txt'), signs = read('Pages/Sessions/session-signs.js');
+  const de = read('Texts/de.txt'), en = read('Texts/en.txt');
   const keyOf = (k) => (k.startsWith('rs.') ? k : 'rs.o.' + k.toLowerCase());
   const has = (k) => [de, en].every((f) => f.includes('\n' + keyOf(k) + ' =') || f.includes('\n' + k + ' ='));
   const texts = [...Object.values(MENUS).map((m) => m.text), ...KEY_GRID.map((k) => k[2]), ...HOLD_KEYS.map((k) => k[1]), ...Object.values(CHOICES).flat().map((c) => c[1])];
   const used = Object.values(MENUS).map((m) => m.sign);
   for (const menu of Object.keys(MENUS)) for (const device of ['pc', 'phone']) for (const x of entriesOf(menu, { kind: 'rdp', device })) { if (x.text) texts.push(x.text); if (x.sign) used.push(x.sign); }
   for (const k of texts.filter((k) => k.startsWith('rs.') || k.startsWith('term.'))) assert.ok(has(k), 'text ' + k);
-  for (const s of used) assert.match(signs, new RegExp('^  ' + s + ": '", 'm'), 'sign ' + s);
+  for (const s of used) assert.ok(SIGNS.includes(s), 'sign ' + s);
 });
 
 test('the numbers, long and short', () => {

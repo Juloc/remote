@@ -1,13 +1,13 @@
 /* =====================================================================
  * The bar of a session on a PC (the approved look, part 1): one flat row - the machine's mark and name with the list to switch, then a sign and a word for Connection, Keys, Screen (a terminal: Terminal), Sound, Files and Clipboard,
- * the message line in the free room, the numbers of the link at the right and the cross. Narrow: the numbers shorten, then all words go (the signs keep their places), then only the sign of the connection, then the name is cut.
+ * in one set-in bar (variant B, chosen 24 Dec), the message line in the free room, the load of the machine as sizes with bars, full screen and the end. Narrow: fitRow below.
  * What the menus hold is the shared list (session-actions.js), drawn by pc-menu.js; the handlers are bar-handlers.js. Clipboard, the files of a terminal and the vault are the panels of side-panel.js, which stand under their word as menus.
  * Below the picture the programs of the machine stay as they were (bar-programs.js). Texts only as textContent (SEC-05).
  * ===================================================================== */
 import { el, door } from './session-core.js';
 import { sign } from './session-signs.js';
 import { menusOf, linkNumbers } from './session-actions.js';
-import { loadShort, loadTitle, toneOf, columns, rowsNode } from './load-view.js';
+import { loadShort, loadTitle, toneOf, paintMeters, rowsNode } from './load-view.js';
 import { createPop, createPopups, menuItem, place } from './pc-pop.js';
 import { createMenu, button, iconButton, row } from './pc-menu.js';
 import { barHandlers } from './bar-handlers.js';
@@ -20,12 +20,14 @@ export const loadNumbers = (storage) => { try { return storage.getItem(NUMBERS) 
 export const saveNumbers = (storage, v) => { try { storage.setItem(NUMBERS, v); } catch { /* this page only */ } };
 
 /**
- * How the row is made to fit (no DOM of its own): over() says whether it is still too wide; step(name) applies one step. The order is the plan's.
+ * How the row is made to fit (no DOM of its own): over() says whether it is still too wide; step(name) applies one step, back(name) takes it away again. The processor stays longest of the load, a name is whole or away (decision 58).
  * @returns the steps taken
  */
-export function fitRow(over, step) {
+export function fitRow(over, step, back = () => {}) {
   const taken = [];
-  for (const s of ['short', 'signs', 'lean', 'sign', 'cutname']) { if (!over()) break; step(s); taken.push(s); }
+  for (const s of ['no-names', 'under', 'no-disk', 'no-ram', 'signs', 'tight', 'no-meter', 'no-title']) { if (!over()) break; step(s); taken.push(s); }
+  // what went away may have made room: the bar beside its size again, then the names, as far as they fit
+  for (const s of ['under', 'no-names']) if (taken.length > 2 && taken.includes(s)) { back(s); if (over()) { step(s); break; } taken.splice(taken.indexOf(s), 1); }
   return taken;
 }
 
@@ -43,12 +45,12 @@ export function buildComputerBars(frame, a) {
   // ---- the row
   const name = button('xname', '', () => switcher(name));
   name.setAttribute('aria-haspopup', 'menu'); name.setAttribute('aria-expanded', 'false'); name.title = t('rs.js.sm.switch');
-  name.append(markOf(a.colour, a.label, a.kind, 22), el('b', 'cut', a.name), sign('down', 's'));
-  const words = el('div', 'xwds'); words.setAttribute('role', 'menubar');
+  name.append(markOf(a.colour, a.label, a.kind, 28), el('b', 'cut', a.name), sign('down', 's'));
+  const words = el('div', 'xwds capsule'); words.setAttribute('role', 'menubar');
   const menus = menusOf({ kind: a.kind });
   const buttons = new Map();
   for (const m of menus) {
-    const b = button('xwd', '', null);
+    const b = button('xwd capsule-item', '', null);
     b.dataset.menu = m.id; b.setAttribute('role', 'menuitem'); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.title = t(m.text); b.setAttribute('aria-label', t(m.text));
     b.append(sign(m.sign), el('span', '', t(m.text)));
     if (m.id === 'files') b.append(el('i', 'pc'));
@@ -77,18 +79,20 @@ export function buildComputerBars(frame, a) {
     openId = 'load'; load.setAttribute('aria-expanded', 'true');
   }
   function paintLoad() {
-    const { load: now, old } = a.info.load(), short = loadShort(now, t), title = loadTitle(now, { t, num }), sig = JSON.stringify([short, title]);
+    const { load: now, old } = a.info.load(), short = loadShort(now, t, num), title = loadTitle(now, { t, num }), sig = JSON.stringify([short, title]);
     load.classList.toggle('is-old', old);
     if (sig === loadSig) return;
     loadSig = sig;
     const was = load.hidden; load.hidden = !short.length;
-    load.replaceChildren(...short.map((x) => el('span', toneOf(x.percent), `${x.label} ${x.percent} %`)), columns(short));
-    load.title = title; load.setAttribute('aria-label', title);
+    const anew = paintMeters(load, short);
+    load.setAttribute('aria-label', title);
     if (loadRows) { if (now) loadRows.replaceChildren(rowsNode(now, { t, num })); else pop.close(); }
-    if (was !== load.hidden) fit();
+    if (anew || was !== load.hidden) fit();
   }
+  const full = iconButton('full', t('rs.js.fullscreen'), () => a.fullscreen(), 'full');
+  document.addEventListener('fullscreenchange', () => full.firstElementChild?.replaceWith(sign(document.fullscreenElement ? 'fullexit' : 'full')), { signal });
   const cross = iconButton('x', t('rs.js.sm.close'), () => a.leave(), 'close');
-  const controls = el('div', 'xctl'); controls.append(cross); controls.hidden = !!a.inDesk;
+  const controls = el('div', 'xctl'); controls.append(full, cross); controls.hidden = !!a.inDesk;
   frame.top.append(name, words, msgwrap, load, stat, controls);
   const cat = 'cat-' + (Number(a.colour) % 10 || 0);
   frame.top.classList.add(cat); root.classList.add(cat, 'cat-line');
@@ -97,7 +101,7 @@ export function buildComputerBars(frame, a) {
   const panelOf = (id) => (id === 'clip' ? 'clip' : id === 'files' ? 'files' : '');
   const anythingOpen = () => pop.isOpen() || !!a.panel.current();
   function mark(id) {
-    openId = id;
+    openId = id; if (inTitle) a.toDesk?.();
     for (const [key, b] of buttons) if (!panelOf(key)) b.setAttribute('aria-expanded', String(key === id));
     if (!id) for (const [key, b] of buttons) if (panelOf(key) && a.panel.current() !== panelOf(key)) b.setAttribute('aria-expanded', 'false');
   }
@@ -152,7 +156,7 @@ export function buildComputerBars(frame, a) {
   function setNumbers(v) { mode = v; saveNumbers(localStorage, v); paint(); fit(); }
   function paintNumbers() {
     const s = a.info.sample(), bad = s.level === 'bad';
-    stat.className = 'xst ' + colour(s.level);
+    stat.className = 'xst ' + colour(s.level); stat.hidden = s.level === 'ok' || !s.level;          // the line is quiet while it is well (its numbers stand in "Connection"); a slow or lost one says so
     const text = bad ? t('rs.js.sm.lost') : linkNumbers(s, { short: cut > 0, terminal, t, num });
     stat.title = bad ? text : linkNumbers(s, { terminal, t, num });
     if (mode === 'signs' && !bad) {
@@ -180,20 +184,23 @@ export function buildComputerBars(frame, a) {
   const barState = () => {
     const s = a.info.sample(), bad = s.level === 'bad';
     const { load: now, old } = a.info.load();
-    return { load: loadShort(now, t).map((x) => ({ ...x, tone: old ? '' : { amb: 'warn', red: 'bad' }[toneOf(x.percent)] || '' })), loadTitle: loadTitle(now, { t, num }).replaceAll('\n', ', '), numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
+    return { open: openId, load: loadShort(now, t, num).map((x) => ({ ...x, tone: old ? '' : { amb: 'warn', red: 'bad' }[toneOf(x.percent)] || '' })), loadTitle: loadTitle(now, { t, num }).replaceAll('\n', ', '), numbers: bad ? t('rs.js.sm.lost') : mode === 'signs' ? '' : linkNumbers(s, { terminal, t, num }), tone: bad ? 'bad' : s.level === 'warn' ? 'warn' : '', keys: !!(a.keysTaken?.() || a.rows.sticky.any()), mic: !!a.sound.micOn?.(), sound: a.sound.on ? !!a.sound.on() : undefined, part: a.transfer?.()[0]?.share || 0 };
   };
   const over = () => frame.top.scrollWidth > frame.top.clientWidth + 1;
   function fit() {
     if (inTitle) return;
-    cut = 0; frame.top.classList.remove('signs', 'lean', 'sign', 'cutname', 'tiny');
+    cut = frame.top.clientWidth < 900 ? 1 : 0; frame.top.classList.remove('no-names', 'under', 'no-disk', 'no-ram', 'signs', 'tight', 'no-meter', 'no-title', 'said');
     paintNumbers();
-    frame.top.classList.toggle('tiny', frame.top.clientWidth < 440);
-    fitRow(over, (s) => { if (s === 'short') { cut = 1; paintNumbers(); } else frame.top.classList.add(s); });
+    fitRow(over, (s) => frame.top.classList.add(s), (s) => frame.top.classList.remove(s));
+    // a message that would be cut takes the place of the load while it stands; the menus never move for it
+    if ([...frame.msg.node.children].some((x) => x.scrollWidth > x.clientWidth + 1)) frame.top.classList.add('said');
   }
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
   watch?.observe(frame.top);
+  const saying = typeof MutationObserver === 'function' ? new MutationObserver(() => fit()) : null;
+  saying?.observe(frame.msg.node, { childList: true });
   const timer = setInterval(paint, 1000);
-  signal.addEventListener('abort', () => { watch?.disconnect(); clearInterval(timer); });
+  signal.addEventListener('abort', () => { watch?.disconnect(); saying?.disconnect(); clearInterval(timer); });
   a.rows.onPaint = () => { paint(); menu?.refresh(); };
   paint(); fit();
 

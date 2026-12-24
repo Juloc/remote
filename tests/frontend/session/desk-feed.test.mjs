@@ -85,3 +85,13 @@ test('the load of the machine: each number with its own colour; a narrow window 
   for (let w = 700; w < 1600; w += 20) assert.equal(!!bar(w)[1].text, !!bar(w, '1.045 ms')[1].text);
   assert.ok(barTools({ t: (k) => k, name: 'Box', state: 'ok', kind: 'ssh', rich: false, live, width: 300 }).every((x) => x.text && !x.end), 'an older desk gets what it knows');
 });
+test('a desk that can tray and meter: one bar of menus with the open one marked, the load as sizes with bars', () => {
+  const live = { open: 'keys', load: [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }, { id: 'ram', label: 'RAM', percent: 45, text: '9,5 / 21 GB' }, { id: 'disk', label: 'Platte', percent: 81, text: '118 / 147 GB', tone: 'warn' }], loadTitle: 'all', numbers: '17 ms', tone: '' };
+  const bar = (width, more = {}) => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'rdp', rich: true, tray: true, meter: true, live: { ...live, ...more }, width });
+  const wide = bar(2000), menus = wide.filter((x) => x.tray === 'menu');
+  assert.equal(menus.length, 6); assert.deepEqual(menus.filter((x) => x.open).map((x) => x.id), ['keys']);
+  assert.deepEqual(wide.filter((x) => x.end).map((x) => [x.id, x.icon, x.text, x.meter, x.tone]), [['load-cpu', 'cpu', '23 %', 23, undefined], ['load-ram', 'memory', '9,5 / 21 GB', 45, undefined], ['load-disk', 'disk', '118 / 147 GB', 81, 'warn']]);
+  assert.ok(bar(2000, { tone: 'warn' }).some((x) => x.id === 'numbers'), 'a slow line shows its numbers');
+  const slim = bar(560); assert.deepEqual(slim.filter((x) => x.end).map((x) => x.id), ['load-cpu']); assert.ok(slim.filter((x) => x.tray).every((x) => !x.text && x.label));
+  assert.ok(barTools({ t: (k) => k, name: 'Box', state: 'ok', kind: 'rdp', rich: true, live, width: 2000 }).every((x) => x.tray === undefined && x.meter === undefined && x.open === undefined), 'a desk that does not name them gets none of it');
+});

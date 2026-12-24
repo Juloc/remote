@@ -28,7 +28,7 @@ export function createDeskLink(o, win = window) {
   const sendBar = () => {
     if (!has('bar') || typeof d.bar !== 'function') return;
     const rich = has('groups');
-    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind, rich, mark: rich ? deskGroup({ colour: o.colour, label: o.label, terminal: o.kind === 'ssh' }).mark : null, live: rich ? o.ui().barState?.() : null, width: win.innerWidth || 0 });
+    const tools = barTools({ t: o.t, name: o.name, state, kind: o.kind, rich, tray: rich && has('tray'), meter: rich && has('meter'), mark: rich ? deskGroup({ colour: o.colour, label: o.label, terminal: o.kind === 'ssh' }).mark : null, live: rich ? o.ui().barState?.() : null, width: win.innerWidth || 0 });
     const s = JSON.stringify(tools);
     if (s === barSig) return;
     barSig = s; d.bar(tools);
@@ -52,7 +52,7 @@ export function createDeskLink(o, win = window) {
     session = ''; told = []; front = ''; sig = ''; apps = new Map();
   };
   if (able) {
-    d.on('hello', (m) => { can = Array.isArray(m && m.can) ? m.can.filter((x) => ['session', 'bar', 'groups'].includes(x)) : []; apply(); sendBar(); tell(); });
+    d.on('hello', (m) => { can = Array.isArray(m && m.can) ? m.can.filter((x) => ['session', 'bar', 'groups', 'tray', 'meter'].includes(x)) : []; apply(); sendBar(); tell(); });
     d.on('remote', (m) => { const ok = acceptAsk(m, { session, windows: told, apps }); if (ok) o.act(ok.action, ok.action === 'launch' ? ok.app : ok.id ?? ok); });
     d.on('blur', () => { const ui = o.ui(); if (ui.pop) ui.pop.close(); });      // the desk put another window in front: our menus under its title bar close
     d.on('tool', (m) => { if (m && typeof m.id === 'string' && Number.isFinite(m.x)) o.ui().openTool && o.ui().openTool(m.id, m.x); });

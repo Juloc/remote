@@ -123,13 +123,16 @@ export function acceptAsk(ask, current) {
 
 /** About how wide the desk draws these tools beside its own keys, in px (words of 13.5 px, a sign of 19 px, the padding of ProgramBar). The numbers count with their full length, so the words do not come and go with them.
  * A guess on the safe side: the desk itself measures and lets go of what does not fit. */
-export const roomOf = (tools, terminal) => 120 + tools.reduce((n, x) => n + 18 + (x.icon ? 25 : 0) + (x.pill ? 56 : 0) + 6.7 * (x.id === 'numbers' ? (terminal ? 7 : 30) : Array.from(x.text || '').length), 0);
+export const roomOf = (tools, terminal) => 120 + tools.reduce((n, x) => n + 18 + (x.icon ? 25 : 0) + (x.meter === undefined ? 0 : 60) + (x.pill ? 56 : 0) + 6.7 * (x.id === 'numbers' ? (terminal ? 7 : 30) : Array.from(x.text || '').length), 0);
+
+const SIGN_OF = { cpu: 'cpu', ram: 'memory', disk: 'disk' };
 
 /**
  * The tools of the bar as the desk draws them in the title bar (base.desk.bar): plain data, fixed icon names, text only. The same entries as the bar of the page, in its order (session-actions.js): the machine's name with the list
  * to switch, then Connection, Keys, Screen (a terminal: Terminal), Sound (only RDP), Files and Clipboard. A press opens the page's own menu under the tool.
  * A desk with groups (rich) also draws the mark, the numbers at the right, the sign for the keys, the microphone and what is on its way (base.desk.bar of the base, the approved plan part 1).
- * @param a { t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off', rich, mark, live: { load: [{ id, label, percent, tone }], loadTitle, numbers, tone, keys, mic, sound, part }, width: of the window }
+ * A desk that can 'tray' draws the menus in one set-in bar with the open one raised, one that can 'meter' the load as sizes with their bars (docs/DECISIONS.md 58); without them it gets what it knows.
+ * @param a { tray, meter, t, name, kind: 'rdp'|'vnc'|'ssh', state: 'ok'|'warn'|'off', rich, mark, live: { load: [{ id, label, percent, tone }], loadTitle, numbers, tone, keys, mic, sound, part }, width: of the window }
  */
 export function barTools(a) {
   const t = a.t, live = a.live || {}, on = (v) => (v ? { on: true } : {});
@@ -140,13 +143,19 @@ export function barTools(a) {
   const state = ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off';
   const tools = [
     { id: 'session', pill: true, ...(a.rich && a.mark ? { mark: a.mark } : { dot: state }), text: cut(a.name || ''), label: cut(t('rs.js.sm.switch') + ': ' + (a.name || '')), chevron: true },
-    ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, ...known(icon[m.id]), text: t(m.text), label: t(m.text), ...more[m.id] })),
-    ...(a.rich ? (live.load || []) : []).map((x) => ({ id: 'load-' + x.id, end: true, text: cut(`${x.label} ${x.percent} %`), label: cut(live.loadTitle), ...(x.tone ? { tone: x.tone } : {}) })),
-    ...(a.rich && live.numbers ? [{ id: 'numbers', end: true, text: cut(live.numbers), label: t('rs.js.sm.numbers'), ...(live.tone ? { tone: live.tone } : {}) }] : []),
+    ...menusOf({ kind: a.kind }).map((m) => ({ id: m.id, ...known(icon[m.id]), text: t(m.text), label: t(m.text), ...more[m.id], ...(a.tray ? { tray: 'menu', ...(live.open === m.id ? { open: true } : {}) } : {}) })),
+    ...(a.rich ? (live.load || []) : []).map((x) => ({ id: 'load-' + x.id, end: true, ...(a.meter ? { icon: SIGN_OF[x.id], text: cut(x.text), meter: x.percent } : { text: cut(`${x.label} ${x.percent} %`) }), label: cut(live.loadTitle), ...(x.tone ? { tone: x.tone } : {}) })),
+    ...(a.rich && live.numbers && (!a.meter || live.tone) ? [{ id: 'numbers', end: true, text: cut(live.numbers), label: t('rs.js.sm.numbers'), ...(live.tone ? { tone: live.tone } : {}) }] : []),
   ];
   // the numbers go first when the desk's title bar gets full; the owner wants to see them, so a narrow window shows the menus as signs
   const terminal = a.kind === 'ssh', full = (list) => a.rich && a.width && roomOf(list, terminal) > a.width;
   if (!full(tools)) return tools;
+  // the load with its bars: the disk goes first, then the memory (both stand in the menu), then the words; the processor stays
+  if (a.meter) {
+    let list = tools;
+    for (const id of ['load-disk', 'load-ram']) { list = list.filter((x) => x.id !== id); if (!full(list)) return list; }
+    return list.map(({ text, ...x }) => (x.tray || (x.icon && !x.end) ? x : { text, ...x }));
+  }
   const signs = tools.map(({ text, ...x }) => (x.icon && !x.end ? x : { text, ...x }));
   // still too narrow: the time of the line goes before the load of the machine; one that is lost says so
   return full(signs) && !live.tone ? signs.filter((x) => x.id !== 'numbers') : signs;

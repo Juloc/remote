@@ -208,6 +208,31 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    private sealed record MeterMachine(string Name, double Used, int All, int? Cpu);
+
+    [Example("Lists", "Meter in one line", "The words at the left and the bar right of them in fixed columns (Meter with Inline), so the bars of several rows stand under one another; at most 32 px high. WarnAt and DangerAt (percent) pick the tone, an own Tone wins. A null value is an empty bar and a dash. In a box narrower than 150 px the percent stands in the place of the words (InlineSize Narrow asks for it), InlineSize Bar is the bar alone, upright, for a row of keys. The words stand in title and in the name; a table's second line on a phone has only the words. A script writes a new value with two attributes on the element and nothing else: data-value (percent 0 to 100, empty for no value) and data-text (the words); the bar, the percent, the title, the name and the tone follow (element b-meter, c/Meter.js).", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
+    private static IComponent KitMeterInlineExample()
+    {
+        // show
+        static Meter Line(string label, double? used, int all, string? text) => new(used, all) { Inline = true, LabelText = label, Text = text, WarnAt = 75, DangerAt = 90 };
+        MeterMachine[] machines = [new("atlas", 21.4, 32, 23), new("boreas", 14.9, 16, 81), new("cirrus", 0, 64, null)];
+        Column<MeterMachine>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, MeterMachine m) => h.Text(m.Name)),
+            new("catalog.meter.memory", (ref Html h, MeterMachine m) => Line("Memory", m.Cpu is null ? null : m.Used, m.All, FormattableString.Invariant($"{m.Used} / {m.All} GB")).Write(ref h)) { Width = ColumnWidth.Medium },
+            new("catalog.meter.processor", (ref Html h, MeterMachine m) => Line("Processor", m.Cpu, 100, null).Write(ref h)) { Width = ColumnWidth.Medium },
+        ];
+        return new El(Tag.Div,
+            new Table<MeterMachine>(machines, columns, "catalog.empty.title") { LabelKey = "catalog.meter.label" },
+            new El(Tag.Div, new Meter(62, 100) { Inline = true, InlineSize = MeterSize.Narrow, LabelText = "Memory", WarnAt = 75 }).Class("card"),
+            new El(Tag.Div,
+                new Meter(23, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Processor" },
+                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 },
+                new Meter((double?)null, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Disk" }).Class("cluster")).Class("stack");
+        // an app's script: element.dataset.value = "42"; element.dataset.text = "13.4 / 32 GB";
+        // end
+    }
+
     [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross, a quiet pause mark), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
     private static IComponent KitMarksExample()
     {

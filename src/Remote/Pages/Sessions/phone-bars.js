@@ -110,6 +110,7 @@ export function buildPhoneBars(frame, a) {
     else {
       box.append(...drawMenu({ t, terminal, entries: entries(state.part), p: provider, done: shut, again: draw, page: (name, build) => { state.page = { title: name, build }; draw(); } }));
       if (state.part === 'term') box.prepend(...tabChips());
+      box.prepend(el('h2', 'pt', t(parts.find((m) => m.id === state.part).text)));          // the strip has signs only: the sheet says which part it is
       if (state.part === 'keys') box.append(...fitSection());
     }
     const known = state.part === 'net' && !state.page ? a.info.load().load : null;

@@ -182,6 +182,7 @@ media-row
 menu
 menu-badge
 menu-with-the-person-s-own-entries
+meter-in-one-line
 meter-with-a-threshold-mark
 money
 monotext
