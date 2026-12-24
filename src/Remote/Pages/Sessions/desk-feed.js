@@ -141,7 +141,7 @@ export function barTools(a) {
   const t = a.t, live = a.live || {}, on = (v) => (v ? { on: true } : {});
   // a desk before the groups draws only these and drops the whole bar for another name
   const old = ['keyboard', 'monitor', 'clipboard', 'folder', 'volume'], known = (name) => (a.rich || old.includes(name) ? { icon: name } : {});
-  const icon = { net: 'wifi', keys: 'keyboard', screen: 'monitor', term: 'terminal', sound: a.rich && live.sound === false ? 'volume-off' : 'volume', files: 'folder', clip: 'clipboard' };
+  const icon = { net: a.tray ? 'plug' : 'wifi', keys: 'keyboard', screen: 'monitor', term: 'terminal', sound: a.rich && live.sound === false ? 'volume-off' : 'volume', files: 'folder', clip: 'clipboard' };
   const more = !a.rich ? {} : { keys: on(live.keys), sound: live.mic ? { dot: 'rec' } : {}, files: live.part > 0 ? { part: Math.min(100, Math.round(live.part * 100)) } : {} };
   const state = ['ok', 'warn', 'off'].includes(a.state) ? a.state : 'off';
   const tools = [

@@ -89,6 +89,7 @@ test('a desk that can tray and meter: one bar of menus with the open one marked,
   const live = { open: 'keys', load: [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }, { id: 'ram', label: 'RAM', percent: 45, text: '9,5 / 21 GB' }, { id: 'disk', label: 'Platte', percent: 81, text: '118 / 147 GB', tone: 'warn' }], loadTitle: 'all', numbers: '17 ms', tone: '' };
   const bar = (width, more = {}) => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'rdp', rich: true, tray: true, meter: true, live: { ...live, ...more }, width });
   const wide = bar(2000), menus = wide.filter((x) => x.tray === 'menu');
+  assert.equal(menus[0].icon, 'plug', 'the sign of the page; an older desk knows only wifi');
   assert.equal(menus.length, 6); assert.deepEqual(menus.filter((x) => x.open).map((x) => x.id), ['keys']);
   assert.deepEqual(wide.filter((x) => x.end).map((x) => [x.id, x.icon, x.text, x.meter, x.tone]), [['load-cpu', 'cpu', '23 %', 23, undefined], ['load-ram', 'memory', '9,5 / 21 GB', 45, undefined], ['load-disk', 'disk', '118 / 147 GB', 81, 'warn']]);
   assert.ok(bar(2000, { tone: 'warn' }).some((x) => x.id === 'numbers'), 'a slow line shows its numbers');
