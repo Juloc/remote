@@ -95,8 +95,9 @@ export function buildSessionFrame(root, { phone }) {
   const sheets = el('div', 'rs-sheets'), perf = el('div', 'rs-perf'); perf.hidden = true;       // the performance line (statusbar.js), a thin row under the picture
   const main = el('div', 'rs-main'); main.append(stage);
   root.replaceChildren(top, main, perf, bot, sheets);
-  stage.append(view, overlay);
-  keepFromStage(overlay);
+  const pill = el('div', 'rs-pill'); pill.hidden = true; pill.setAttribute('role', 'status');
+  stage.append(view, pill, overlay);
+  keepFromStage(overlay); keepFromStage(pill);
   document.documentElement.classList.add('rs-live');            // the page works with script: the first state without it is hidden (PAGE-01)
   const msg = createMsgLine(() => api.phone);
   let bands = new AbortController();      // what the bands of one layout listen to on the document (aborted by reset, so a layout switch leaves no handler behind)
@@ -122,6 +123,12 @@ export function buildSessionFrame(root, { phone }) {
       overlay.hidden = false; overlay.classList.toggle('busy', busy);
       overlay.append(el('p', 'rs-msg', text));
       if (buttons.length) { const row = el('div', 'rs-actions'); for (const b of buttons) { const n = el('button', 'rs-btn' + (b.primary ? ' primary' : ''), b.label); n.type = 'button'; n.addEventListener('click', b.run); row.append(n); } overlay.append(row); }
+    },
+    /** A short word at the lower edge of the picture, gone again by itself (the page says when): the picture is being fitted. null takes it away. */
+    pill(text, button) {
+      pill.replaceChildren(); pill.hidden = !text; if (!text) return;
+      pill.append(el('span', '', text));
+      if (button) { const b = el('button', 'btn sm', button.label); b.type = 'button'; b.addEventListener('click', button.run); pill.append(b); }
     },
     hideMessage() { overlay.hidden = true; overlay.replaceChildren(); },
     /** The height of the bottom band, for the sheets that open above it. */

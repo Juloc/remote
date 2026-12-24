@@ -20,6 +20,9 @@
 .rs-view > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .rs-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4); background: var(--scrim); text-align: center; }
 .rs-overlay[hidden] { display: none; }
+.rs-stage > .rs-pill.rs-pill { position: absolute; left: 50%; top: auto; bottom: var(--s4); translate: -50% 0; z-index: 4; display: flex; align-items: center; gap: var(--s2); max-width: calc(100% - 2 * var(--s4)); padding: var(--s2) var(--s4); border-radius: var(--r-full); background: var(--surface); color: var(--text); box-shadow: var(--lift-2); font-size: var(--text-s); }      /* the picture is being fitted: short, at its lower edge */
+.rs-stage > .rs-pill.rs-pill[hidden] { display: none; }
+.rs-pill:has(.btn) { padding-right: var(--s2); }
 .rs-stage:has(> .term-host) > .rs-overlay { z-index: 45; }        /* the terminal (z 6) lies in the stage too: a status, an error and their buttons go over them */
 .rs-overlay.busy .rs-msg::before { content: ""; display: block; width: 1.5rem; height: 1.5rem; margin: 0 auto var(--s2); border: 2px solid var(--screen-dim); border-top-color: var(--screen-ink); border-radius: var(--r-full); animation: rs-spin 1s linear infinite; }
 @keyframes rs-spin { to { transform: rotate(360deg); } }

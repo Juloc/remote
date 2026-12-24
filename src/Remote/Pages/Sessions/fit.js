@@ -22,6 +22,12 @@ export function fitPicture({ stage, pic, dpr = 1, fixed = false, tb = null }) {
   return { scale, x: off.x * scale + lb.x, y: off.y * scale + lb.y };
 }
 
+/** Where the old picture (w x h) stands in a canvas of a new size until the first picture of that size comes: whole, in its own shape, in the middle. */
+export function keepShape(old, to) {
+  const s = Math.min(to.w / old.w, to.h / old.h), w = Math.round(old.w * s), h = Math.round(old.h * s);
+  return { x: Math.round((to.w - w) / 2), y: Math.round((to.h - h) / 2), w, h };
+}
+
 /**
  * The point of the remote machine under the pointer. rect is the box of the picture on the screen as the browser reports it (it already holds the margins, the scale and the zoom of the view),
  * pic its size in remote pixels. A point in a margin counts as the edge of the picture.

@@ -1,7 +1,7 @@
 // Where the picture lies and how the mouse maps back (no browser): node --test tests/frontend
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitPicture, toRemote, viewTransform } from '../../../src/Remote/Pages/Sessions/fit.js';
+import { keepShape, fitPicture, toRemote, viewTransform } from '../../../src/Remote/Pages/Sessions/fit.js';
 
 test('fit: the width of the stage decides the scale', () => {
   const f = fitPicture({ stage: { w: 960, h: 600 }, pic: { w: 1280, h: 800 }, dpr: 1 });
@@ -45,4 +45,10 @@ test('view: margins, pan and zoom make the wrapper transform; nothing makes none
   assert.equal(viewTransform({ x: 0, y: 0 }, { z: 1, x: 0, y: 0 }), '');
   assert.equal(viewTransform({ x: 10, y: 0 }, { z: 1, x: 0, y: 0 }), 'translate(10px, 0px)');
   assert.equal(viewTransform({ x: 10, y: 5 }, { z: 2, x: -4, y: 1 }), 'translate(6px, 6px) scale(2)');
+});
+
+test('the old picture keeps its shape in a canvas of another size', () => {
+  assert.deepEqual(keepShape({ w: 1600, h: 900 }, { w: 800, h: 900 }), { x: 0, y: 225, w: 800, h: 450 });
+  assert.deepEqual(keepShape({ w: 1600, h: 900 }, { w: 1600, h: 900 }), { x: 0, y: 0, w: 1600, h: 900 });
+  const p = keepShape({ w: 1200, h: 800 }, { w: 1900, h: 700 }); assert.ok(Math.abs(p.w / p.h - 1.5) < 0.01);
 });

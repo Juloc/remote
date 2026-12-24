@@ -3,6 +3,9 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: minimising a window in JulOS and bringing it back made the computer build its desktop anew. Now nothing changes: the connection stays and the picture is there at once.
+- Fixed: while the resolution changed the picture was stretched. It keeps its shape now, a short word says that it is being fitted, and if that fails you can try again. While you pull at a window nothing is asked of the computer.
+- Fixed: in a window of JulOS narrower than 1000 px the picture of a computer was soft; it is sharp now.
 - Changed: the look of 23 December: one flat bar with a sign and a word per menu, a start page with your computers as pictures, on a phone only the picture and one row of keys, everything in violet.
 - Added: the menu "Files": this device beside the computer, with what is on its way and what arrived. A desktop shows its files when you have a terminal connection to the same computer.
 - Added: the menu "Clipboard" with a search, where each entry was copied, a pin, the direction, and a way to give a text to another open computer.

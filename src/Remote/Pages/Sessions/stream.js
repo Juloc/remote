@@ -34,6 +34,7 @@
 import { RefineBatch } from './refine-batch.js';
 import { StreamAudio } from './stream-audio.js';
 import { StreamPerf, normalizeQuality, qualityOf } from './perf.js';
+import { keepShape } from './fit.js';
 import { codecMask, probeCodecs, probeSoftwareH264, codecStringOf, decoderConfig, CODEC_H264, CODEC_HEVC } from './codecs.js';
 import { t } from './i18n.js';
 import { flushesMove, MoveCoalescer } from './touch-pointer.js';
@@ -99,7 +100,8 @@ class StreamDisplay {
     this.element.append(this.canvas, this.overlay, this.cursorCanvas);
     this.width = 0; this.height = 0; this.scaleValue = 1; this.drawnOnce = false;
     this.cursorHot = { x: 0, y: 0 }; this.pointer = { x: 0, y: 0 }; this.cursorShown = false; this.softCursor = false;
-    this.onresize = null; this.oncursor = null; this.onfirstframe = null;
+    this.onresize = null; this.oncursor = null; this.onfirstframe = null; this.onfresh = null;
+    this.oldPart = null; this.fresh = false;
   }
   getElement() { return this.element; }
   getWidth() { return this.width; }
@@ -136,13 +138,18 @@ class StreamDisplay {
 
   resize(w, h) {
     if (w === this.width && h === this.height) return;
-    // Ein Canvas wird beim Aendern der Groesse leer. Das alte Bild bleibt gestreckt stehen, bis das erste Bild in der neuen Groesse da ist (kein Schwarzbild).
-    let old = null;
-    if (this.width && this.drawnOnce) { old = document.createElement('canvas'); old.width = this.canvas.width; old.height = this.canvas.height; old.getContext('2d').drawImage(this.canvas, 0, 0); }
+    // A canvas is empty after a change of its size. The old picture stays until the first one of the new size is there: in its own shape, never stretched, the rest in the colour of the stage.
+    let old = null; const from = this.oldPart || { x: 0, y: 0, w: this.width, h: this.height };          // changed twice without a picture between: only the part that is picture goes on
+    if (this.width && this.drawnOnce) { old = document.createElement('canvas'); old.width = from.w; old.height = from.h; old.getContext('2d').drawImage(this.canvas, -from.x, -from.y); }
     this.width = w; this.height = h;
-    this.canvas.width = w; this.canvas.height = h;
-    if (old) this.ctx.drawImage(old, 0, 0, old.width, old.height, 0, 0, w, h);
+    this.canvas.width = w; this.canvas.height = h; this.oldPart = null;
+    if (old) {
+      const at = this.oldPart = keepShape(from, { w, h });
+      this.ctx.fillStyle = this.element.parentElement ? getComputedStyle(this.element.closest('.rs-stage') || this.element).backgroundColor : '#000'; this.ctx.fillRect(0, 0, w, h);
+      this.ctx.imageSmoothingQuality = 'high'; this.ctx.drawImage(old, at.x, at.y, at.w, at.h);
+    }
     this.overlay.width = w; this.overlay.height = h; this.overlayEpoch++; this.refineBatch.clear();
+    this.fresh = true;          // the next picture is the first of this size
     if (this.onresize) this.onresize(w, h);
   }
 
@@ -561,7 +568,8 @@ export class StreamClient {
         const g = this.display;
         const sequence = frame.timestamp;
         if (frame.displayWidth !== g.width || frame.displayHeight !== g.height) g.resize(frame.displayWidth, frame.displayHeight);
-        g.ctx.drawImage(frame, 0, 0);
+        g.ctx.drawImage(frame, 0, 0); g.oldPart = null;
+        if (g.fresh) { g.fresh = false; if (g.onfresh) g.onfresh(g.width, g.height); }
         if (!g.drawnOnce && g.onfirstframe) g.onfirstframe();
         g.drawnOnce = true;
         frame.close();

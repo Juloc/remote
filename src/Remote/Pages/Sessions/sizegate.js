@@ -35,6 +35,42 @@ export const SETTLE_MS = 400;
 /** The same area, zoom and cut as when the size was asked for; the scale factor of the monitor is left out on purpose. */
 export const sameArea = (a, b) => !!a && !!b && Math.abs(a.w - b.w) <= 2 && Math.abs(a.h - b.h) <= 2 && a.k === b.k && a.cut === b.cut;
 
+/** Smaller than this no person works in a window: it is minimised (JulOS hides it, its frame then measures 0 x 0) or only just opening. */
+export const AREA_MIN_W = 160, AREA_MIN_H = 100;
+export const realArea = (a) => !!a && a.w >= AREA_MIN_W && a.h >= AREA_MIN_H;
+/** The area to reckon with: the one now, or the last real one while there is none. So a minimised window asks the machine for nothing, and coming back is no change at all. */
+export class LastArea {
+  constructor(first = { w: 1280, h: 800 }) { this.last = first; this.gone = false; }
+  of(now) { this.gone = !realArea(now); if (!this.gone) this.last = now; return this.last; }
+}
+
+/**
+ * Does the person pull at the window? A jump (snapped, maximised, an animation of the desk) is over within JUMP_MS, a pull changes the area for longer. A page never sees an edge being let go, but while a window is
+ * pulled no pointer comes into the page: so the first pointer (letGo) is the sign, or PULL_MS without a change.
+ */
+export const JUMP_MS = 350, PULL_MS = 1500;
+export class Pull {
+  constructor() { this.first = -Infinity; this.last = -Infinity; }
+  /** The area changed: how long it must stand still before the machine is asked. */
+  changed(now) { if (now - this.last > PULL_MS) this.first = now; this.last = now; return this.pulling() ? PULL_MS : SETTLE_MS; }
+  pulling() { return this.last - this.first > JUMP_MS; }
+  /** A pointer without a pressed button is in the page: true when that ended a pull (ask now). */
+  letGo() { const was = this.pulling(); this.first = this.last = -Infinity; return was; }
+}
+
+/**
+ * What the person is told while the machine changes its size: nothing for the first moment (most changes are over by then), then that the picture is being fitted, and after FAIL_MS that it did not work. A machine that never
+ * took a size (a Mac) says nothing: it keeps its own, that is no failure. show(state) gets 'wait', 'failed' or null.
+ */
+export const TELL_AFTER_MS = 350, FAIL_AFTER_MS = 8000;
+export class SizeWait {
+  constructor(show, { set = (f, ms) => setTimeout(f, ms), clear = (t) => clearTimeout(t) } = {}) { Object.assign(this, { show, set, clear }); this.timers = []; this.told = null; }
+  #tell(state) { if (this.told === state) return; this.told = state; this.show(state); }
+  asked(follows) { this.end(); if (follows) this.timers = [this.set(() => this.#tell('wait'), TELL_AFTER_MS), this.set(() => this.#tell('failed'), FAIL_AFTER_MS)]; }
+  /** The new picture is there, or the connection is gone (that has its own words). */
+  end() { for (const t of this.timers) this.clear(t); this.timers = []; this.#tell(null); }
+}
+
 /** The first seconds: the machine builds its first picture, and every size sent now restarts it. Until the first frame (or this long) nothing is sent. */
 export const FIRST_FRAME_WAIT_MS = 6000;
 export const waitsForFirstFrame = (now, connectedAt, frameSeen) => !frameSeen && now - connectedAt < FIRST_FRAME_WAIT_MS;

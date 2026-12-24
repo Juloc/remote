@@ -1,7 +1,7 @@
 // The size logic of the session (no browser): node --test tests/frontend. The gate cases are those of the JulOS 0.37 test (layoutlog.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SizeGate, SETTLE_MS, sameArea, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize, ticketRequest } from '../../../src/Remote/Pages/Sessions/sizegate.js';
+import { LastArea, Pull, PULL_MS, SizeWait, realArea, SizeGate, SETTLE_MS, sameArea, waitsForFirstFrame, clampK, defaultK, loadK, saveK, remoteSize, ticketRequest } from '../../../src/Remote/Pages/Sessions/sizegate.js';
 
 const last = { w: 1100, h: 2000 };
 
@@ -119,4 +119,30 @@ test('a very small window asks for a picture of its own shape, so nothing of it 
   }
   assert.deepEqual(remoteSize({ stage: { w: 1200, h: 700 } }), { w: 1200, h: 700 });
   assert.deepEqual(remoteSize({ stage: { w: 0, h: 0 } }), { w: 400, h: 300 });
+});
+
+test('area: a minimised window (0 x 0) or one just opening keeps the last real size, coming back is no change', () => {
+  const a = new LastArea(), full = { w: 1200, h: 700 };
+  assert.deepEqual(a.of(full), full); assert.equal(a.gone, false);
+  for (const none of [{ w: 0, h: 0 }, { w: 1200, h: 0 }, { w: 40, h: 30 }]) { assert.deepEqual(a.of(none), full); assert.equal(a.gone, true); }
+  assert.deepEqual(a.of({ w: 1200, h: 700 }), full); assert.equal(a.gone, false);
+  assert.equal(sameArea({ ...a.of({ w: 0, h: 0 }), k: 1, cut: '' }, { ...full, k: 1, cut: '' }), true);
+});
+test('area: a window that begins minimised asks for a usual size, not for the smallest', () => {
+  const s = remoteSize({ stage: new LastArea().of({ w: 0, h: 0 }) }); assert.ok(s.w >= 1024 && s.h >= 700);
+  assert.equal(realArea({ w: 390, h: 500 }), true);
+});
+test('pull: a jump waits a moment, a pull until it is let go', () => {
+  const p = new Pull();
+  for (let t = 1000; t <= 1240; t += 20) assert.equal(p.changed(t), SETTLE_MS);          // the animation of a snap
+  assert.equal(p.letGo(), false);
+  let wait = 0; for (let t = 5000; t <= 6000; t += 50) wait = p.changed(t);
+  assert.equal(wait, PULL_MS); assert.equal(p.letGo(), true); assert.equal(p.letGo(), false);
+});
+test('wait for the new picture: quiet at first, then a word, then a failure; a machine that keeps its size says nothing', () => {
+  const run = () => { const due = [], said = []; const w = new SizeWait((s) => said.push(s), { set: (f, ms) => due.push({ f, ms }) - 1, clear: (i) => { if (due[i]) due[i].f = () => {}; } }); return { w, due, said }; };
+  const a = run(); a.w.asked(true); a.w.end(); for (const d of a.due) d.f(); assert.deepEqual(a.said, []);
+  const b = run(); b.w.asked(true); b.due[0].f(); b.w.end(); b.due[1].f(); assert.deepEqual(b.said, ['wait', null]);
+  const c = run(); c.w.asked(true); for (const d of c.due) d.f(); assert.deepEqual(c.said, ['wait', 'failed']);
+  const d = run(); d.w.asked(false); assert.equal(d.due.length, 0);
 });
