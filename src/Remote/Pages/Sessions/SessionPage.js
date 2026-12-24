@@ -649,7 +649,10 @@ function RemoteSession(rootEl) {
   }
   // When the size really goes out is decided by the SizeGate (sizegate.js): only a real difference, settled, at most once a second, with a brake, and nothing before the first frame.
   let sizeTimer = 0;
-  const pull = new Pull(), sizeWait = new SizeWait((state) => frame.pill(state && t(state === 'wait' ? 'rs.js.size_wait' : 'rs.js.size_failed'), state === 'failed' ? { label: t('rs.js.size_again'), run: () => pushSize(true) } : null));
+  const pull = new Pull(), sizeWait = new SizeWait((state) => {
+    frame.pill(state === 'wait' ? t('rs.js.size_wait') : null);
+    if (state === 'failed') frame.msg.hold('size', t('rs.js.size_failed'), { label: t('rs.js.size_again'), run: () => { sizeWait.end(); pushSize(true); } }); else frame.msg.release('size');
+  });
   document.addEventListener('pointermove', (e) => { if (!e.buttons && pull.letGo()) scheduleSize(100); }, { capture: true, passive: true });
   /* What the machine's size was asked for: the area in the window, the zoom and the cut. The person moves and pulls the window often (the owner, 23 Dec 2026): as long as it moves only the picture is scaled, a new size is
      asked for when the area has stood still, and an area as before asks for nothing, also on another monitor with another scale factor. */
