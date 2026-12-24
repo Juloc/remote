@@ -52,6 +52,7 @@ Last update: security review of the vault (below), after vault step 5 (editing, 
 
 ## Now (23 Dec 2026, night): 0.4.0-dev.2, the look of the approved drawing
 
+- **0.4.0-dev.7**: a file from the machine no longer stands still now and then (`Outbox.Flush`, docs/LESSONS.md of 24 Dec; an endurance run left 27 messages lying in 4 million before, none in 18 million after).
 - **0.4.0-dev.6** (base v2.0.1-dev.91): a minimised window changes nothing (56), the picture is never stretched and the page says what it does (57). Tried in a real JulOS dev.38: 30 s minimised and back, the edge pulled with a stop in the middle.
 - **0.4.0-dev.5** (base v2.0.1-dev.89): looked at in windows of a real JulOS dev.38 (throwaway, `REMOTE_DEV_HUB` of `VaultShotHost`; the tools stand in `~/.local/share/remote-test`): the load in the title bar at 1150, 1000, 700 and 560 px, its sizes at a press, a second session in a window of its own, no row of a phone in a narrow window, "+" once.
 - **0.4.0-dev.4** (base v2.0.1-dev.87): the load of the machine in the bar of its session (54), no two machines with the same letters (53). Looked at with a made-up agent and over a terminal, 1440 and 375 px; not in the title bar of a real JulOS.

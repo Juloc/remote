@@ -3,6 +3,7 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+- Fixed: now and then a file or folder fetched from a computer stood still and gave up after half a minute.
 - Fixed: minimising a window in JulOS and bringing it back made the computer build its desktop anew. Now nothing changes: the connection stays and the picture is there at once.
 - Fixed: while the resolution changed the picture was stretched. It keeps its shape now, a short word says that it is being fitted, and if that fails you can try again. While you pull at a window nothing is asked of the computer.
 - Fixed: in a window of JulOS narrower than 1000 px the picture of a computer was soft; it is sharp now.

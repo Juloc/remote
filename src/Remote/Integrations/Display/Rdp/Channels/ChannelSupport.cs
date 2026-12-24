@@ -192,7 +192,9 @@ internal sealed class Outbox
             }
             finally
             {
-                Volatile.Write(ref _sending, 0);
+                // A full fence, not a volatile write: that one may still wait in this processor's store buffer while the queue is looked at again. Another thread that queued in this moment would see "somebody
+                // is sending" and go, this one would see an empty queue and go too, and the message lay there until the next one (a file from the machine stood still and gave up after 30 s).
+                Interlocked.Exchange(ref _sending, 0);
             }
         }
     }

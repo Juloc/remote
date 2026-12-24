@@ -66,3 +66,8 @@ What went wrong in this app, so it happens once (DOC-06). Three lines each: what
 - **What happened:** HEVC on Intel's low-power encoder failed at every picture after the first, which switched off the whole card, H.264 too. With that put right all calls succeeded, but the decoded picture was wrong (grey blocks, 8 to 28 dB).
 - **Why:** the driver says in its attributes what it demands (`VAConfigAttribPredictionDirection`: no P pictures; `VAConfigAttribEncHEVCFeatures`: AMP always on), and nobody asked; the test picture was one black key frame, and "OK" meant only that bytes came out.
 - **What prevents it now:** the attributes are read, the test codes a key frame and a picture after it, a failure counts for one codec only; a change to an encoder is checked by decoding its stream with another decoder and comparing it with the source.
+
+## 2026-12-24: a red test was a real fault, not a slow runner
+- **What happened:** the test of a file copied on the machine ran into its 20 s twice on GitHub and never here. In the app such a download would have stood still and given up after 30 s.
+- **Why:** the channel's queue (`Outbox.Flush`) said "nobody is sending" with a volatile write and then looked at the queue again; the processor may do these two in the other order, so two threads could each leave the message to the other.
+- **What prevents it now:** a full fence at that place and an endurance test of the queue. A flag that is written and then followed by a look at something another thread writes needs `Interlocked`, never `Volatile`; and a test that is red once in ten runs is read before it is run again.
