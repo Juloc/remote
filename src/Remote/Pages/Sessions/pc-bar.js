@@ -156,7 +156,7 @@ export function buildComputerBars(frame, a) {
   function setNumbers(v) { mode = v; saveNumbers(localStorage, v); paint(); fit(); }
   function paintNumbers() {
     const s = a.info.sample(), bad = s.level === 'bad';
-    stat.className = 'xst ' + colour(s.level); stat.hidden = s.level === 'ok' || !s.level;          // the line is quiet while it is well (its numbers stand in "Connection"); a slow or lost one says so
+    stat.className = 'xst ' + colour(s.level); const quiet = s.level === 'ok' || !s.level, turned = stat.hidden !== quiet; stat.hidden = quiet;          // the line is quiet while it is well (its numbers stand in "Connection"); a slow or lost one says so
     const text = bad ? t('rs.js.sm.lost') : linkNumbers(s, { short: cut > 0, terminal, t, num });
     stat.title = bad ? text : linkNumbers(s, { terminal, t, num });
     if (mode === 'signs' && !bad) {
@@ -164,9 +164,11 @@ export function buildComputerBars(frame, a) {
       for (let i = 1; i <= 4; i++) bars.append(el('i', i <= n ? 'h' + i : 'h' + i + ' off'));
       stat.replaceChildren(bars);
     } else if (stat.textContent !== text || stat.firstElementChild) stat.textContent = text;
+    return turned;
   }
   function paint() {
-    paintNumbers(); paintLoad();
+    const turned = paintNumbers(); paintLoad();
+    if (turned) fit();          // the line's numbers came or went: the room is another one
     buttons.get('keys')?.classList.toggle('held', !!(a.keysTaken?.() || a.rows.sticky.any()));
     const sound = buttons.get('sound');
     if (sound) {
