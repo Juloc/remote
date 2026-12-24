@@ -52,6 +52,7 @@ Last update: security review of the vault (below), after vault step 5 (editing, 
 
 ## Now (23 Dec 2026, night): 0.4.0-dev.2, the look of the approved drawing
 
+- **0.4.0-dev.4** (base v2.0.1-dev.87): the load of the machine in the bar of its session (54), no two machines with the same letters (53). Looked at with a made-up agent and over a terminal, 1440 and 375 px; not in the title bar of a real JulOS.
 - **0.4.0-dev.3** (base v2.0.1-dev.84): the second tab of a terminal, a second session in a window of JulOS, the last known list while JulOS is away (52), a machine that vanished is noticed (`SilentLine`, about 25 s; set and tested as options, not tried by pulling a plug).
 
 - **0.4.0-dev.2**: one flat bar with menus, the start with pictures, the phone's row and sheet, files on both sides, the clipboard with search, last pictures also of terminals (decisions 48 to 51). Its look are base parts (`SessionBar`, `SessionPhone`, `SessionFiles`, `SessionClipboard`, `StartTiles`), base branch `feat/remote-look-82`: lift to the tag as soon as the train has it.
