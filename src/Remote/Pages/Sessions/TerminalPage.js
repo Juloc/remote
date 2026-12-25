@@ -5,7 +5,7 @@
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
 import { t, fmtNumber, getLang } from './i18n.js';
-import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
+import { inDeskWindow, readDeskPage, deskTitle, noWayBack } from './desk-open.js';
 import { otherSessions, sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el, allowButton, OWN_NETWORK } from './session-core.js';
 import { buildSessionFrame, keepPageSize } from './session-frame.js';
@@ -60,6 +60,7 @@ function TerminalSession(rootEl) {
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
+  noWayBack();      // in a window of the desk the arrow would close this shell with one press
   let vault = null, promptTimer = 0, openVault = null;
   // the password questions of the shell in front: the vault's suggestion comes and goes with them (prompt-watch.js)
   const prompts = createPromptWatch({ prompt: () => vault.prompt(), again: () => vault.promptAgain(), answered: () => vault.promptAnswered(), over: () => vault.promptOver() });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inDeskWindow, isSessionHref, openDecision, wireDeskOpen, deskTitle, startBar, ADD_COLOUR } from '../../../src/Remote/Pages/Connections/desk-open.js';
+import { inDeskWindow, isSessionHref, openDecision, wireDeskOpen, deskTitle, startBar, ADD_COLOUR, opensHere, noWayBack } from '../../../src/Remote/Pages/Connections/desk-open.js';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -72,4 +72,30 @@ test('the start page in a window: one key in the app colour; the page row goes o
   assert.deepEqual(startBar(['bar'], 'Add'), { tools: [{ id: 'add', text: 'Add', label: 'Add' }], whole: false });
   assert.deepEqual(startBar(['bar', 'groups'], 'Add'), { tools: [{ id: 'add', icon: 'plus', go: true, colour: ADD_COLOUR, text: 'Add', label: 'Add' }], whole: false });
   assert.equal(startBar(['bar', 'groups', 'title', 'tray', 'meter', 'give', 'sizing'], 'Add').whole, true);
+});
+
+test('a window opened on a machine follows that machine\'s link itself: asking the desk would only raise this very window', () => {
+  const win = (url) => ({ location: { href: 'https://app.example.com/connections' }, navigation: { entries: () => [{ url }, { url: 'https://app.example.com/connections' }] } });
+  assert.equal(opensHere(`/session/${ID}`, win(`https://app.example.com/session/${ID}/terminal`)), true);
+  assert.equal(opensHere(`/session/${ID}`, win(`https://app.example.com/session/${ID}`)), true);
+  assert.equal(opensHere(`/session/${ID}`, win('https://app.example.com/connections')), false);
+  assert.equal(opensHere(`/session/${ID}`, win(`https://app.example.com/session/${ID}?extra=1`)), false);
+  assert.equal(opensHere(`/session/${ID}`, {}), false);
+  // the browser hides an earlier address (no referrer): the entry's own state says it
+  const hidden = { location: { href: 'https://app.example.com/connections' }, navigation: { entries: () => [{ url: null, getState: () => ({ baseBack: { u: `/session/${ID}/terminal` } }) }] } };
+  assert.equal(opensHere(`/session/${ID}`, hidden), true);
+});
+
+test('a terminal in a window of the desk has no way back: the arrow would close its shell', () => {
+  const run = (framed) => {
+    const on = {}, said = [], removed = [];
+    const win = { baseDesk: { open() {}, back: (can) => said.push(can) }, addEventListener: (t, fn) => { on[t] = fn; }, navigation: { addEventListener: (t, fn) => { on[t] = fn; } } };
+    win.parent = framed ? {} : win;
+    const doc = { readyState: 'loading', querySelector: () => ({ content: 'https://desk.example.com' }), querySelectorAll: () => [{ removeAttribute: (n) => removed.push(n) }] };
+    noWayBack(win, doc);
+    on.load?.(); on.currententrychange?.();
+    return { said, removed };
+  };
+  assert.deepEqual(run(true), { said: [false, false], removed: ['data-back'] });
+  assert.deepEqual(run(false), { said: [], removed: [] });
 });

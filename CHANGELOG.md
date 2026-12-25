@@ -6,6 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Changed: in a window of JulOS the start page has one line only: the name, "+ Computer" in violet and the window keys. The second row with the name and the profile is gone.
 - Changed: while you pull at the edge of a window, the picture of a computer or a terminal holds still and is fitted once when you let go.
 - Changed: in a very wide window of JulOS the title bar names processor, memory and disk beside their values.
+- Fixed: in a window of JulOS the back arrow is grey over a terminal (leaving it closed the shell); after going back the machine can be opened again in the same window, and the "+ Computer" key no longer stays on the pages behind the start page.
 - Changed: the bar of a session: all menus in one bar, signs in two tones as in the other apps, and every key answers the mouse. Memory and disk show their sizes with a bar beside them, the processor its percent.
 - Changed: the time of the line stands in the menu "Connection"; the bar shows it only when the line is slow or lost.
 - Fixed: now and then a file or folder fetched from a computer stood still and gave up after half a minute.

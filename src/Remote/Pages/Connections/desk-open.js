@@ -37,6 +37,28 @@ export function readDeskPage(win = window, doc = document) {
   return { hasDesk: typeof win.baseDesk?.open === 'function', framed: win.parent !== win && !tabHost(win), deskOrigin: meta ? meta.content : '' };
 }
 
+/** Whether this window was opened on <href>'s session: the desk keeps a window by the address it was opened with, so asking it for that address would only bring this very window to the front (a dead tile after "Back"). */
+export function opensHere(href, win = window) {
+  const entry = win.navigation?.entries?.()[0];
+  // base sends no referrer, so the browser hides the address of an earlier document: each entry keeps its own in its state (base Return.js)
+  const first = entry?.url || entry?.getState?.()?.baseBack?.u;
+  if (!first) return false;
+  const u = new URL(first, win.location.href), at = new URL(href, u);
+  return u.pathname.replace(/\/terminal$/i, '') === at.pathname.replace(/\/terminal$/i, '') && u.search === at.search;
+}
+
+/**
+ * In a window of the desk the arrow of the title bar (base decision 1061) is off for a page that ends something when it is left: leaving a terminal closes its shell and every program in it, with one press and no question. The
+ * page's hidden ways back stop being ways back, and the desk hears "nowhere to go", again after each change of the history entry (the base says its own word there).
+ */
+export function noWayBack(win = window, doc = document) {
+  if (!inDeskWindow(readDeskPage(win, doc))) return;
+  for (const a of doc.querySelectorAll('a[data-back]')) a.removeAttribute('data-back');
+  const say = () => win.baseDesk?.back?.(false);
+  const start = () => { say(); win.navigation?.addEventListener('currententrychange', say); };
+  if (doc.readyState === 'complete') start(); else win.addEventListener('load', start, { once: true });
+}
+
 /** Names this window in the desk (the title bar and the taskbar); dock.js may load after this module, so it waits for the load. */
 export function deskTitle(text, win = window) {
   const send = () => { if (typeof win.baseDesk?.title === 'function') win.baseDesk.title(text); };
@@ -50,7 +72,7 @@ export function wireDeskOpen(titleOf, win = window, doc = document) {
     if (!a) return;
     const plainClick = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !a.target;
     const d = openDecision({ inDesk: inDeskWindow(readDeskPage(win, doc)), href: a.getAttribute('href') || '', title: titleOf(a), plainClick });
-    if (inDeskWindow(readDeskPage(win, doc))) { if (d.action === 'desk' && win.baseDesk.open(d.url, d.title)) e.preventDefault(); return; }
+    if (inDeskWindow(readDeskPage(win, doc))) { if (d.action === 'desk' && !opensHere(d.url, win) && win.baseDesk.open(d.url, d.title)) e.preventDefault(); return; }
     // outside the desk a machine is opened in the window as any link is (one machine per window); inside a page of tabs, that page takes it
     const host = tabHost(win);
     if (host && plainClick && isSessionHref(a.getAttribute('href') || '')) { e.preventDefault(); host.open(a.getAttribute('href')); }
