@@ -178,6 +178,7 @@ function TerminalSession(rootEl) {
   /* the JulOS desk (desk-link.js, docs/DECISIONS.md 32), as a picture session: the shell and the programs of its machine stand in the desk's taskbar, the bar in the title bar of the window */
   const desk = createDeskLink({
     conn: spec.id, name: spec.name, t, kind: 'ssh', vault: hasVault, ui: () => ui, path: location.pathname, colour: spec.colour, label: spec.label,
+    sizing: (on) => { for (const p of panes.values()) p.view?.hold(on); },
     act: (action, what) => {
       if (action === 'end') return end();
       if (action === 'again') { if (openExtra({ win: window, pathname: location.pathname, name: spec.name, inDesk: inDeskWindow(readDeskPage()) }) === 'blocked') note(t('rs.js.extra_blocked'), 4000); return undefined; }

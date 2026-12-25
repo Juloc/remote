@@ -510,7 +510,7 @@ export class TerminalView {
   }
   /** Groesse folgt dem Behaelter: zuerst lokal (billig), die Meldung an den Server gesammelt (Tastatur-Animationen melden viele Zwischengroessen). */
   _scheduleFit() {
-    if (this.fitFrame) return;
+    if (this.held || this.fitFrame) return;
     // Zeitgeber statt requestAnimationFrame: der laeuft in Hintergrund-Tabs gar nicht, und die Groesse soll trotzdem stimmen, wenn der Tab zurueckkommt
     this.fitFrame = setTimeout(() => {
       this.fitFrame = 0;
@@ -520,6 +520,8 @@ export class TerminalView {
     }, 30);
   }
   fitSoon() { this._scheduleFit(); }
+  /** While an edge of the desk's window is dragged the terminal keeps its size; it is fitted once when the edge is let go. */
+  hold(on) { this.held = !!on; if (!on) this._scheduleFit(); }
 
   /** Ansicht im Hintergrund (versteckt): nicht anpassen, die Verbindung bleibt. */
   setActive(active) { this.setShown(active); if (active) this.focus(); }

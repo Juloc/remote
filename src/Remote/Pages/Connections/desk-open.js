@@ -8,6 +8,19 @@ export function inDeskWindow({ hasDesk, framed, deskOrigin }) {
   return !!hasDesk && !!framed && typeof deskOrigin === 'string' && deskOrigin !== '';
 }
 
+/** The colour of the fixed row (cat-0 to cat-9) for the main key in the window's bar: the violet of the app. */
+export const ADD_COLOUR = 6;
+
+/**
+ * What the start page puts into the title bar of its window, by what the desk says it can (base.desk.hello): null for a desk without a bar. A desk before the groups knows no sign for the plus and would drop the key with it.
+ * <whole>: a desk that keeps the window's name beside the tools ('title', base decision 1047) has the name, the key and the window keys in one line, so the page's own row at the top goes; an older one keeps the row.
+ */
+export function startBar(can, words) {
+  if (!Array.isArray(can) || !can.includes('bar')) return null;
+  const tool = { id: 'add', ...(can.includes('groups') ? { icon: 'plus', go: true, colour: ADD_COLOUR } : {}), text: words, label: words };
+  return { tools: [tool], whole: can.includes('title') };
+}
+
 /** A link to a session page of this app: /session/<id> (and its terminal), no other. */
 export function isSessionHref(href) {
   return /^\/session\/[0-9a-f-]{36}(\/terminal)?(\?[^#]*)?$/i.test(href);

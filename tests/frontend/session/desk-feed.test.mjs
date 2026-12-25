@@ -88,7 +88,7 @@ test('the load of the machine: each number with its own colour; a narrow window 
 test('a desk that can tray and meter: one bar of menus with the open one marked, the load as sizes with bars', () => {
   const live = { open: 'keys', load: [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }, { id: 'ram', label: 'RAM', percent: 45, text: '9,5 / 21 GB' }, { id: 'disk', label: 'Platte', percent: 81, text: '118 / 147 GB', tone: 'warn' }], loadTitle: 'all', numbers: '17 ms', tone: '' };
   const bar = (width, more = {}) => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'rdp', rich: true, tray: true, meter: true, live: { ...live, ...more }, width });
-  const wide = bar(2000), menus = wide.filter((x) => x.tray === 'menu');
+  const wide = bar(1440), menus = wide.filter((x) => x.tray === 'menu');
   assert.equal(menus[0].icon, 'plug', 'the sign of the page; an older desk knows only wifi');
   assert.equal(menus.length, 6); assert.deepEqual(menus.filter((x) => x.open).map((x) => x.id), ['keys']);
   assert.deepEqual(wide.filter((x) => x.end).map((x) => [x.id, x.icon, x.text, x.meter, x.tone]), [['load-cpu', 'cpu', '23 %', 23, undefined], ['load-ram', 'memory', '9,5 / 21 GB', 45, undefined], ['load-disk', 'disk', '118 / 147 GB', 81, 'warn']]);
@@ -99,7 +99,14 @@ test('a desk that can tray and meter: one bar of menus with the open one marked,
 test('a desk that can give folds alone: it gets everything, however narrow, with the order in which it goes', () => {
   const load = [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }, { id: 'ram', label: 'RAM', percent: 45, text: '9,5 / 21 GB' }, { id: 'disk', label: 'Platte', percent: 81, text: '118 / 147 GB' }];
   const bar = (more, width = 300) => barTools({ t: (k) => 'Word ' + k.slice(-4), name: 'Box', state: 'ok', kind: 'rdp', rich: true, tray: true, meter: true, live: { load, loadTitle: 'all', numbers: '17 ms', tone: '' }, width, ...more });
-  const all = bar({ give: true }); assert.deepEqual(all, bar({ give: true }, 3000));
+  const all = bar({ give: true }); assert.deepEqual(all, bar({ give: true }, 1500));
   assert.deepEqual(all.filter((x) => x.end).map((x) => [x.id, x.give]), [['load-cpu', undefined], ['load-ram', 2], ['load-disk', 1]]); assert.ok(all.filter((x) => x.tray).every((x) => x.text));
   assert.ok(bar({}, 3000).every((x) => x.give === undefined), 'only for a desk that names it'); assert.ok(bar({}).length < all.length, 'for any other we fold ourselves');
+});
+
+test('a wide window names each load beside its value, as the approved form; a narrower one shows the value alone', () => {
+  const a = { t: (k) => k, name: 'A', kind: 'rdp', state: 'ok', rich: true, tray: true, meter: true, give: true, live: { load: [{ id: 'cpu', label: 'CPU', percent: 23, text: '23 %' }], loadTitle: 'x' } };
+  const text = (width) => barTools({ ...a, width }).find((x) => x.id === 'load-cpu').text;
+  assert.equal(text(1360), '23 %');
+  assert.equal(text(2480), 'CPU 23 %');
 });

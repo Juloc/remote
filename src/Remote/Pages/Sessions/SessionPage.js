@@ -261,6 +261,7 @@ function RemoteSession(rootEl) {
   const still = createStill({ connId: spec.id, frame: () => (client && client.connected && display && !document.hidden && display.drawnOnce ? display.flatten() : null) });
   const desk = createDeskLink({
     conn: spec.id, name: spec.name, t, kind: spec.kind, vault: hasVault, ui: () => ui, path: location.pathname, colour: spec.colour, label: spec.label, pins: taskbar.pinned,
+    sizing: (on) => holdSize(on),
     act: (action, what) => { if (action === 'end') end(); else if (action === 'again') common.extra(); else if (action === 'cad') chord('ctrl+alt+delete'); else taskbar.fromDesk(action, what); },
   });
   /**
@@ -629,7 +630,7 @@ function RemoteSession(rootEl) {
 
   /* ---------- the picture ---------- */
   function fit() {
-    if (!display) return;
+    if (!display || sizing) return;
     const w = display.getWidth(), h = display.getHeight(); if (!w || !h) return;
     // the layout size, not the box on the screen: a transform reports no size event and the box of a scaled stage would be too small
     // as long as the machine never took a size that was asked for, the whole picture is shown with margins: filling the width would cut off its lower edge (the Dock of a Mac)
@@ -660,7 +661,7 @@ function RemoteSession(rootEl) {
   const areaNow = () => { const st = stageDims(); return { w: st.w, h: st.h, k, cut: cutTb ? cutTb.side + cutTb.p : '' }; };
   function scheduleSize(delay = SETTLE_MS) { if (client) gate.observe(Date.now(), stageSize()); clearTimeout(sizeTimer); sizeTimer = setTimeout(() => pushSize(), delay); }
   function pushSize(force = false) {
-    if (!client || !client.connected || unseen() || stageArea.gone) return;
+    if (!client || !client.connected || unseen() || stageArea.gone || sizing) return;
     const now = Date.now();
     if (waitsForFirstFrame(now, connectedAt, frameSeen)) return scheduleSize();
     const want = stageSize(), pinned = fixed || parseSize(spec.resolution);
@@ -674,12 +675,20 @@ function RemoteSession(rootEl) {
     if (display && !tookSize({ w: display.getWidth(), h: display.getHeight() }, want)) sizeWait.asked(followed);
     refitLater();
   }
+  /* The desk says when an edge of the window is dragged (base decision 1047): the picture holds still, neither scaled nor asked anew, and is fitted once when the edge is let go. A desk that says nothing: as before. */
+  let sizing = false;
+  function holdSize(on) {
+    if (sizing === !!on) return;
+    sizing = !!on;
+    if (sizing) { clearTimeout(sizeTimer); return; }
+    stageDims(); fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize();
+  }
   // a machine that does not take the size tells nothing: when its time is over the picture is fitted again, whole and in the middle
   let keepTimer = 0;
   function refitLater() { clearTimeout(keepTimer); keepTimer = setTimeout(fit, KEEPS_AFTER_MS + 100); }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
     const was = stageArea.gone; stageDims(); pauseIt();
-    if (stageArea.gone) return;          // minimised: the machine, the picture and its size stay as they are
+    if (stageArea.gone || sizing) return;          // minimised or being pulled: the machine, the picture and its size stay as they are
     fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize(was ? undefined : pull.changed(Date.now()));
   }).observe(frame.stage);
   /** Nobody sees the picture (another tab, a hidden page, a minimised window): the server stops coding it and sends what changed when it is seen again. Sound, microphone and the connection go on. */

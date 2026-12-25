@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inDeskWindow, isSessionHref, openDecision, wireDeskOpen, deskTitle } from '../../../src/Remote/Pages/Connections/desk-open.js';
+import { inDeskWindow, isSessionHref, openDecision, wireDeskOpen, deskTitle, startBar, ADD_COLOUR } from '../../../src/Remote/Pages/Connections/desk-open.js';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -66,3 +66,10 @@ test('the window title is sent at once, or when the page has loaded and dock.js 
   assert.doesNotThrow(() => deskTitle('x', { addEventListener: () => {} }));
 });
 
+
+test('the start page in a window: one key in the app colour; the page row goes only where the desk keeps the window name beside it', () => {
+  assert.equal(startBar(['session'], 'Add'), null);
+  assert.deepEqual(startBar(['bar'], 'Add'), { tools: [{ id: 'add', text: 'Add', label: 'Add' }], whole: false });
+  assert.deepEqual(startBar(['bar', 'groups'], 'Add'), { tools: [{ id: 'add', icon: 'plus', go: true, colour: ADD_COLOUR, text: 'Add', label: 'Add' }], whole: false });
+  assert.equal(startBar(['bar', 'groups', 'title', 'tray', 'meter', 'give', 'sizing'], 'Add').whole, true);
+});

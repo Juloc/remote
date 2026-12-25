@@ -5,6 +5,7 @@
  *
  *   const link = createDeskLink({ conn, name, t, kind, ui: () => the bands, act: (action, what) => ... })   (what: a window's id; launch: the agent's program id; pin: { app, on }; order: { apps })
  *   path, colour, label, pins: () => ids: what the group of the taskbar shows (base decision 969)
+ *   sizing(on)              the person drags an edge of the window (true at the start, false at the end); a desk that cannot tell it never calls this
  *   link.connected()        a (re)connect: a new session id, the old one is forgotten first
  *   link.lost()             the link is down: every ask for a window is dropped from now on. A desk with groups keeps the session (only its mark, the same id until it ends); an older one forgets it
  *   link.windows(st)        the window bar's answer (agent-bar.js onState)
@@ -54,6 +55,7 @@ export function createDeskLink(o, win = window) {
   if (able) {
     d.on('hello', (m) => { can = Array.isArray(m && m.can) ? m.can.filter((x) => ['session', 'bar', 'groups', 'tray', 'meter', 'give'].includes(x)) : []; apply(); sendBar(); tell(); });
     d.on('remote', (m) => { const ok = acceptAsk(m, { session, windows: told, apps }); if (ok) o.act(ok.action, ok.action === 'launch' ? ok.app : ok.id ?? ok); });
+    d.on('sizing', (m) => { if (o.sizing) o.sizing(!!(m && m.on)); });      // an edge of the window is dragged (base decision 1047): the picture holds still until it is let go
     d.on('blur', () => { const ui = o.ui(); if (ui.pop) ui.pop.close(); });      // the desk put another window in front: our menus under its title bar close
     d.on('tool', (m) => { if (m && typeof m.id === 'string' && Number.isFinite(m.x)) o.ui().openTool && o.ui().openTool(m.id, m.x); });
     d.hello();

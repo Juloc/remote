@@ -17,7 +17,7 @@ function fakeDesk({ can = ['session', 'bar'] } = {}) {
       forget: (id) => { told.delete(id); log.push(['forget', id]); },
       front: (id, w) => log.push(['front', id, w]),
       bar: (tools) => log.push(['bar', tools.map((x) => x.id + (x.count !== undefined ? x.count : '')).join(',')]),
-      ask: (m) => on.remote && on.remote(m), tool: (m) => on.tool && on.tool(m), blur: () => on.blur && on.blur(),
+      sizing: (v) => on.sizing && on.sizing({ on: v }), ask: (m) => on.remote && on.remote(m), tool: (m) => on.tool && on.tool(m), blur: () => on.blur && on.blur(),
     };
     return win;
   };
@@ -171,4 +171,12 @@ test('a desk with groups draws the mark, the numbers and the signs; an older one
   assert.deepEqual([rich.numbers.text, rich.numbers.end, rich.numbers.tone], ['18 ms', true, 'warn']);
   const old = barTools({ t, name: 'Dev', kind: 'ssh', state: 'warn', live }); assert.equal(old[0].dot, 'warn');
   for (const x of old) assert.ok(x.icon === undefined || ['keyboard', 'monitor', 'clipboard', 'folder', 'volume'].includes(x.icon), x.icon); assert.ok(!old.some((x) => x.id === 'numbers' || 'on' in x || 'part' in x));
+});
+
+test('a desk that says an edge is dragged: the page hears its start and its end', async () => {
+  const desk = fakeDesk(), got = [], win = desk.frame();
+  createDeskLink({ conn: 'c', name: 'A', t: (k) => k, kind: 'rdp', ui: () => ui(), act: () => {}, sizing: (v) => got.push(v) }, win);
+  await tick();
+  win.baseDesk.sizing(true); win.baseDesk.sizing(false);
+  assert.deepEqual(got, [true, false]);
 });
