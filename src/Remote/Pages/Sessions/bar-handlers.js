@@ -48,7 +48,7 @@ export function barHandlers(a, b) {
   if (a.vault) h.password = { run: () => b.panel('vault') };
   if (a.editConnection) h.edit = { run: () => a.editConnection() };
   if (a.diag) h.diag = { page: (ctx) => [row('clip', t('rs.js.diag_clip'), () => { ctx.done(); a.diag.clip(); })] };
-  h.disconnect = { run: () => a.leave() };
+  h.disconnect = { run: () => (a.disconnect || a.leave)() };          // a terminal's "Trennen" ends its shell, a picture's leaves it
   h.logout = { run: () => a.end() };
 
   /* ---------- Keys ---------- */

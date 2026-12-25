@@ -39,7 +39,8 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
             };
             // what starts comes only from the stored connection, never from the request
             var launch = new SshLaunch(c.Program, c.WorkDir, c.KeepAlive, c.Command);
-            var target = new SshTarget(userId, options, c.HostKey, body.AcceptHostKey, trust.ForHostKey(caller, c.Id), slot, launch, c.Name, c.Id, Math.Clamp(body.Tab ?? 0, 0, 9));
+            var target = new SshTarget(userId, options, c.HostKey, body.AcceptHostKey, trust.ForHostKey(caller, c.Id), slot, launch, c.Name, c.Id, Math.Clamp(body.Tab ?? 0, 0, 9),
+                new KeptInfo(c.Id, c.Name, DeviceLabel.From(client.UserAgent), User: caller.Name));
             var ticket = terminals.Create(userId, target, session: caller.SessionId);
             return ticket is null ? Error.Conflict(TooManyOpen, "Too many open connections.") : new TicketReply(ticket, c.Kind, options.Cols, options.Rows, "ssh");
         }

@@ -5,7 +5,7 @@
  * The login is typed here when the connection asks each time and is sent once with the ticket; it is never stored.
  * ===================================================================== */
 import { t, fmtNumber, getLang } from './i18n.js';
-import { inDeskWindow, readDeskPage, deskTitle, noWayBack } from './desk-open.js';
+import { inDeskWindow, readDeskPage, deskTitle } from './desk-open.js';
 import { otherSessions, sessionList } from './session-peers.js';
 import { readSpec, loginForm, newSid, door, el, allowButton, OWN_NETWORK } from './session-core.js';
 import { buildSessionFrame, keepPageSize } from './session-frame.js';
@@ -36,7 +36,8 @@ import { setById, loadFitOn, saveFitOn } from './key-sets.js';
 import { Reattach, onReturn, isDrop } from './reattach.js';
 import { createStill } from './still.js';
 import { drawTerminal } from './term-still.js';
-import { openExtra } from './extra-session.js';
+import { openExtra, isExtra } from './extra-session.js';
+import { offerKept, keptItems, minutesSince } from './kept-take.js';
 import { newTabs, leaf, leaves, split, remove, rects, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, freeSlot, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { icon } from './sicons.js';
 import { createFilesPanel } from './files-panel.js';
@@ -60,7 +61,6 @@ function TerminalSession(rootEl) {
   const cover = coverPage(rootEl);
   addEventListener('pagehide', () => cover.release()); addEventListener('pageshow', (e) => { if (e.persisted) cover.cover(); });
   const sid = newSid();
-  noWayBack();      // in a window of the desk the arrow would close this shell with one press
   let vault = null, promptTimer = 0, openVault = null;
   // the password questions of the shell in front: the vault's suggestion comes and goes with them (prompt-watch.js)
   const prompts = createPromptWatch({ prompt: () => vault.prompt(), again: () => vault.promptAgain(), answered: () => vault.promptAnswered(), over: () => vault.promptOver() });
@@ -71,8 +71,17 @@ function TerminalSession(rootEl) {
   const panes = new Map();
   let inBack = false;       // another tab of the page around this one is in front
   let grabbed = false;      // the session has the keys (keys-grab.js)
-  /** "Trennen": back to the start; the server keeps the session for a while (the pane closes its socket as the page goes). */
-  const leave = () => toConnections();
+  /* leaving the view does not end a kept shell (docs/SESSION-KEEP.md); with keeping off it does, so the person is asked first */
+  let leaving = false;
+  const endsOnLeave = () => [...panes.values()].some((p) => p.view && p.view.endsWithPage);
+  function askLeave(go) {
+    if (leaving || !endsOnLeave()) return go();
+    frame.message(t('rs.js.leave_ends'), [{ label: t('rs.js.stay'), primary: true, run: () => { frame.hideMessage(); if (view) view.focus(); } }, { label: t('rs.js.leave'), run: () => { leaving = true; go(); } }]);
+  }
+  // the back of the browser or the phone, a closed tab: the browser asks with its own words
+  addEventListener('beforeunload', (e) => { if (!leaving && endsOnLeave()) { e.preventDefault(); e.returnValue = ''; } });
+  /** The cross of the bar: back to the start. */
+  const leave = () => askLeave(toConnections);
   const layoutApi = {};     // what the menus ask of the tabs and panes (filled below)
   const hasVault = !!rootEl.dataset.vault;
   const info = createInfo({ phone });
@@ -143,10 +152,10 @@ function TerminalSession(rootEl) {
     note(t('term.openingUrl', { host }));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const common = { t, kind: 'ssh', notes: spec.notes, keyOuts: () => outRows(grab, t), machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
+  const common = { t, kind: 'ssh', notes: spec.notes, keyOuts: () => outRows(grab, t), machine: !!spec.machine, info, vault: hasVault ? () => { if (openVault) openVault(); } : null, reconnect: () => reconnect(), fullscreen, end: () => end(), disconnect: () => end(), openUrl, font, taskbar: agentBar.taskbar, settings: { rows: () => [] }, edit, layout: layoutApi };
   // the same band as a picture's (pc-bars.js), with the content of a terminal: its keys, its combinations, the font and the search (session-parts.js)
   const inDesk = inDeskWindow(readDeskPage());
-  const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => toConnections() };      // what the bar at the top shows on both layouts
+  const top = { name: spec.name, sessions: sessionList({ name: spec.name, inDesk }), back: () => askLeave(toConnections) };      // what the bar at the top shows on both layouts
   /** What the phone view asks of this page (phone-bars.js). */
   function phoneThings() {
     return {
@@ -382,7 +391,7 @@ function TerminalSession(rootEl) {
   function dropPane(id) {
     const p = panes.get(id); if (!p) return;
     p.intentional = true; stopTries(p); frame.msg.release('conn:' + id);
-    if (p.view) { p.view.disconnect(); p.view.destroy(); p.view = null; }
+    if (p.view) { p.view.finish(); p.view.destroy(); p.view = null; }
     p.box.remove(); panes.delete(id);
     if (!anyUp()) agentBar.stop();
   }
@@ -407,16 +416,16 @@ function TerminalSession(rootEl) {
 
   /* ---------- a pane's connection ---------- */
   const stopTries = (p) => { clearTimeout(p.retryTimer); clearTimeout(p.watchTimer); p.triedAt = null; };
-  function beginPane(p) {
+  function beginPane(p, take = null) {
     stopTries(p); p.intentional = false; p.dropped = false; p.wait.hidden = true;
-    if (spec.ask && p.login.password === undefined) return askPane(p, '');
+    if (spec.ask && !take && p.login.password === undefined) return askPane(p, '');
     frame.hideMessage(); paneHide(p);
-    if (p.view) { p.view.destroy(); p.view = null; }
+    if (p.view) { p.view.finish(); p.view.destroy(); p.view = null; }          // a new shell in its place: the old one is let go
     agentBar.stop();
     frame.msg.hold('conn:' + p.id, t('rs.js.connecting'));
     paneMsg(p, t('rs.js.connecting'), [{ label: t('rs.js.cancel'), run: () => (panes.size > 1 ? closePane(p.id) : end()) }], true);       // over the terminal until it is connected (fault 3)
     p.view = new TerminalView({
-      conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: matchMedia('(pointer: coarse)').matches,
+      take, conn: { id: spec.id, name: spec.name, kind: spec.kind, program: spec.program, workDir: spec.workDir }, sid: p.sid, tab: p.num, container: p.box, password: p.login.password, username: p.login.username, externalKeyboard: matchMedia('(pointer: coarse)').matches,
       context: actions, onEnter: () => { if (p === focusPane()) prompts.entered(); },
       onOutput: () => { if (p === focusPane()) watchPrompt(); }, onFiles: (files, o) => { for (const f of files) if (/^image\//.test(f.type)) clipboard.wire.deviceImage(f); return uploader.upload(files, o); }, onFileResult: (i) => uploader.results(i),
       onCopied: (text) => clipboard.wire.machineText(text), onPasted: (text) => clipboard.wire.deviceText(text),
@@ -442,10 +451,11 @@ function TerminalSession(rootEl) {
   function comeBack(away) {
     for (const p of panes.values()) {
       if (!p.view) continue;
-      const what = onReturn({ connected: p.view.connected, keep: p.keep, everConnected: p.everConnected, dropped: p.dropped, trying: p.triedAt === null ? null : Date.now() - p.triedAt, intentional: p.intentional, canAsk: !!spec.ask });
+      const kept = !!p.view.kept;
+      const what = onReturn({ connected: p.view.connected, keep: p.keep || kept, everConnected: p.everConnected, dropped: p.dropped, trying: p.triedAt === null ? null : Date.now() - p.triedAt, intentional: p.intentional, canAsk: !!spec.ask && !kept });
       if (what === 'try') { p.reattach.reset(); tryAgain(p); }
       // a probe that stays unanswered drops the line by itself; a server without pings is given up only where nothing is lost (tmux)
-      else if (what === 'probe' && p.view.probe(away) === 'reconnect' && p.keep && away > 15000) p.view.drop('hidden');
+      else if (what === 'probe' && p.view.probe(away) === 'reconnect' && (p.keep || kept) && away > 15000) p.view.drop('hidden');
     }
   }
   let hiddenAt = 0;
@@ -463,6 +473,7 @@ function TerminalSession(rootEl) {
       p.everConnected = true; p.reconnecting = false; p.dropped = false; stopTries(p);
       p.keep = !!i && i.keep === 'tmux'; p.reattach.reset();
       frame.msg.release(key); frame.hideMessage(); paneHide(p); p.wait.hidden = true;
+      try { sessionStorage.setItem('rs.here.' + spec.id, '1'); } catch { /* the question comes instead */ }
       if (p === focusPane()) { if (!panel.hasFocus()) p.view.focus(); }
       agentBar.start(); tellDesk(); return;
     }
@@ -473,16 +484,17 @@ function TerminalSession(rootEl) {
     tellDesk();
     // another pane could not open (too many sessions, a refusal): the pane closes with a note, the others go on
     if (panes.size > 1 && !p.everConnected) { note(i && i.message ? i.message : t('rs.js.ended'), 6000); closePane(p.id); return; }
-    // the session runs in tmux: the work lives on, so the pane attaches again by itself for ten minutes, with growing pauses, then the Reconnect button
+    // the shell is kept or runs in tmux: the work lives on, so the pane attaches again by itself for ten minutes, with growing pauses, then the Reconnect button
     p.dropped = isDrop(state, i || {});
-    const plan = p.everConnected ? p.reattach.next({ keep: p.keep, state, info: i || {}, intentional: p.intentional, canAsk: !!spec.ask }) : null;
+    const plan = p.everConnected ? p.reattach.next({ keep: p.keep || !!p.view.kept, state, info: i || {}, intentional: p.intentional, canAsk: !!spec.ask && !p.view.kept }) : null;
     if (plan) {
       p.reconnecting = true; paneHide(p); p.wait.hidden = false;
       p.retryTimer = setTimeout(() => tryAgain(p), plan.delay);
       return;
     }
     p.wait.hidden = true; p.reconnecting = false;
-    const again = { label: t('app.reconnect'), run: () => { p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true };
+    // a kept shell is attached again, else a new one starts
+    const again = { label: t('app.reconnect'), run: () => { if (p.view?.kept) { p.reattach.reset(); return tryAgain(p); } p.login = { password: undefined, username: undefined }; beginPane(p); }, primary: true };
     const allow = i && i.code === OWN_NETWORK ? allowButton(spec, (x) => note(x, 6000), () => beginPane(p)) : [];
     paneMsg(p, i && i.message ? i.message : t('rs.js.ended'), [...allow, again, ...(panes.size > 1 ? [{ label: t('rs.js.tab_close'), run: () => closePane(p.id) }] : [back()])]);
   }
@@ -512,8 +524,42 @@ function TerminalSession(rootEl) {
     inBack = !host.attach(window, { front(on) { inBack = !on; if (on) { grab.take(); render(); if (view && (!phone || hasKeys())) view.focus(); } else { rows.releaseMods(); if (document.activeElement) document.activeElement.blur(); } }, end: () => end() });
     setInterval(() => host.line(window, ![...panes.values()].some((p) => p.dropped)), 1000);
   }
-  addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });
+  addEventListener('pagehide', () => { rows.releaseMods(); for (const p of panes.values()) { p.wasUp = !!p.view && (p.view.connected || p.dropped); p.intentional = true; stopTries(p); if (p.view) p.view.disconnect(); } });          // the socket only: the server keeps the shell
   // a page taken out of the back/forward cache: its lines are gone, so they are reported as dropped (tmux attaches again, else the Reconnect button)
   addEventListener('pageshow', (e) => { if (!e.persisted) return; for (const p of panes.values()) { p.intentional = false; if (p.wasUp && p.view) p.view.drop('hidden'); } });
-  const first = makePane('p0'); render(); beginPane(first);
+  /* the shells that wait for this connection: the own ones come back by themselves (more than one as tabs), another device's is offered (kept-take.js). One that somebody is looking at stays where it is. */
+  async function start() {
+    const first = makePane('p0'); render();
+    let taken = null, reloaded = false;
+    if (!isExtra(location.search)) {
+      try { reloaded = sessionStorage.getItem('rs.here.' + spec.id) === '1'; } catch { /* asked instead */ }
+      let waiting = [];
+      const ask = async (method, path, body) => {
+        const got = await door(method, path, body);
+        if (method !== 'GET' || !got.ok) return got;
+        waiting = keptItems(got.data);
+        return { ...got, data: { sessions: got.data.sessions.filter((k) => k.unwatchedSince || (k.own && reloaded)) } };
+      };
+      await offerKept({ door: ask, connId: spec.id, failedText: t('rs.js.kept_failed'), reloaded, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), say: (x) => note(x, 4000),
+        open: (ticket, id) => { taken = { ticket, id }; },
+        ask: (c) => new Promise((res) => frame.message(t('rs.js.kept_text', { device: c.item.device || '?', n: minutesSince(c.item.since, Date.now()) }), [{ label: t('rs.js.kept_take'), primary: true, run: () => { frame.hideMessage(); res('take'); } }, { label: t('rs.js.kept_new'), run: () => { frame.hideMessage(); res('new'); } }])) });
+      if (!taken) return beginPane(first);
+      // in the order they were opened; the one already taken brings its ticket
+      const mine = waiting.filter((k) => k.id === taken.id || (k.own && k.unwatchedSince)).sort((a, b) => a.since - b.since);
+      let used = false;
+      for (const k of mine) {
+        if (used && !canAddTab(layout)) break;
+        const r = k.id === taken.id ? null : await door('POST', '/api/remote/kept/take', { id: k.id, confirm: false });
+        const ticket = r ? r.ok && r.data?.ticket : taken.ticket;
+        if (!ticket) continue;
+        let p = first;
+        if (used) { p = makePane('p' + seq++); layout.tabs.push({ tree: leaf(p.id), focus: p.id }); layout.current = layout.tabs.length - 1; render(); }
+        used = true;
+        beginPane(p, ticket);
+      }
+      return;
+    }
+    beginPane(first);
+  }
+  start();
 }

@@ -13,8 +13,9 @@ namespace Remote.Integrations.Ssh;
 /// dann endet die alte Shell auf dem Ziel gleich mit). Mehrere Sitzungen zum selben Ziel haben verschiedene Slots. Die Obergrenze pro Benutzer
 /// steckt in der <see cref="SessionRegistry"/>, dazu eine globale. Wie bei den anderen Verbindungen endet die Sitzung mit der Anmeldung der App
 /// (Pruefung alle 60 s).
+/// Eine gewoehnliche Shell (ohne tmux) lebt, wenn das Erhalten eingeschaltet ist, ohne Browser weiter (docs/SESSION-KEEP.md): ihre Ausgabe steht in einem begrenzten Ring, ein neuer Browser haengt sich an.
 /// </summary>
-public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null)
+public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null, KeptSessions? kept = null)
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
@@ -29,6 +30,10 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ISshSession, (Guid Owner, Guid Connection)> _live = new();
+    private readonly KeptSessions _list = kept ?? new KeptSessions(log);          // without one (tests) nothing is kept
+
+    /// <summary>How long a resumed shell is given before the second size that makes a full-screen program draw again.</summary>
+    private static readonly TimeSpan NudgeGap = TimeSpan.FromMilliseconds(120);
 
     /// <summary>An open terminal of the person to this connection, for a short command beside its shell (the load of the machine); null when none is open.</summary>
     public ISshSession? LiveOf(Guid owner, Guid connection) => connection == Guid.Empty ? null : _live.FirstOrDefault(p => p.Value == (owner, connection)).Key;
@@ -36,137 +41,377 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     /// <summary>Whether the person has any terminal open.</summary>
     public bool HasLive(Guid owner) => _live.Any(p => p.Value.Owner == owner);
 
-    public async Task RunAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Func<CancellationToken, Task<bool>>? uploadAllowed = null, Action<TransferRecord>? transferLog = null)
+    /// <param name="target">The new session; null when a kept one is asked for (<paramref name="resume"/> or <paramref name="takeHandle"/>).</param>
+    /// <param name="owner">The person at the door (a kept session is only theirs); for a new one the target's.</param>
+    /// <param name="appSession">The app session (cookie) of this socket: the kept shell ends when it is signed out.</param>
+    public async Task RunAsync(WebSocket ws, SshTarget? target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null, Func<CancellationToken, Task<bool>>? uploadAllowed = null, Action<TransferRecord>? transferLog = null,
+        Guid? owner = null, Guid appSession = default, string? resume = null, string? takeHandle = null)
     {
-        if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false))
-        {
-            await FinishAsync(ws, SshProtocol.End(SshProtocol.ErrorBusy, "Der Server ist gerade ausgelastet."), ct).ConfigureAwait(false);
-            await CloseAsync(ws).ConfigureAwait(false);
-            return;
-        }
-
         try
         {
-            await RunCoreAsync(ws, target, sessionAlive, ct, sessionCheck ?? SessionCheck, uploadAllowed, transferLog).ConfigureAwait(false);
+            var who = owner ?? target?.Owner ?? Guid.Empty;
+            var attach = new Attach(ws, sessionAlive, sessionCheck ?? SessionCheck, uploadAllowed, transferLog);
+            if (!string.IsNullOrEmpty(takeHandle)) await ResumeAsync(attach, who, _list.TokenOf<Live>(who, takeHandle) ?? "-", viaHandle: true, appSession, ct).ConfigureAwait(false);
+            else if (!string.IsNullOrEmpty(resume)) await ResumeAsync(attach, who, resume, viaHandle: false, appSession, ct).ConfigureAwait(false);
+            else if (target is null) await FinishAsync(ws, Gone(), ct).ConfigureAwait(false);
+            else await StartAsync(attach, target, appSession, ct).ConfigureAwait(false);
         }
         finally
         {
-            _slots.Release();
             await CloseAsync(ws).ConfigureAwait(false);
         }
     }
 
-    private async Task RunCoreAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, Func<CancellationToken, Task<bool>>? uploadAllowed, Action<TransferRecord>? transferLog)
+    private static byte[] Gone() => SshProtocol.End(SshProtocol.EndGone, "Diese Sitzung gibt es nicht mehr.");
+    private static byte[] Taken() => SshProtocol.End(SshProtocol.EndTaken, "Die Sitzung wurde in einem anderen Fenster oder auf einem anderen Gerät übernommen.");
+
+    private sealed record Attach(WebSocket Ws, Func<CancellationToken, Task<bool>> Alive, TimeSpan Check, Func<CancellationToken, Task<bool>>? UploadAllowed, Action<TransferRecord>? TransferLog);
+
+    /// <summary>Where the output goes while a browser is on the session.</summary>
+    private sealed record Sink(WebSocket Ws, Flow Flow, CancellationToken Token);
+
+    /// <summary>A shell and what keeps it: the pump reads it all the time, into the ring and to the browser if there is one.</summary>
+    private sealed class Live : KeptLive
     {
-        var started = Environment.TickCount64;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var lease = _sessions.TryOpen(target.Owner, target.Slot, () => stop.Cancel());
-        if (lease is null)
+        public required ISshSession Session;
+        public required SshTarget Target;
+        public required long Started;
+        public required Func<Live, Task> Ends;
+        public SshHostKey Key = null!;
+        public SshStartPlan? Plan;
+        public Task Run = Task.CompletedTask;
+        public readonly TerminalRing Ring = new();
+        public readonly Lock Output = new();            // the ring and the sink together: a chunk goes to the ring and to exactly the browser that did not get it with the replay
+        public Sink? Sink;
+        public int Cols, Rows;
+        public readonly SemaphoreSlim WriteLock = new(1, 1);          // one writer per session: keys come one after the other; not disposed, a late write must not fail on a disposed lock
+
+        protected internal override Task CloseAsync() => Ends(this);
+    }
+
+    private async Task StartAsync(Attach a, SshTarget target, Guid appSession, CancellationToken ct)
+    {
+        var ws = a.Ws;
+        if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false) && !(await _list.EvictOldestWaitingAsync(target.Owner).ConfigureAwait(false) && await _slots.WaitAsync(0, ct).ConfigureAwait(false)))
         {
-            await FinishAsync(ws, SshProtocol.End(SessionRegistry.TooManyStatus, _sessions.LimitMessage), ct).ConfigureAwait(false);
+            await FinishAsync(ws, SshProtocol.End(SshProtocol.ErrorBusy, "Der Server ist gerade ausgelastet."), ct).ConfigureAwait(false);
             return;
         }
 
-        await using var session = _factory();
-        var decision = HostKeyDecision.Known;
+        Live? live = null;
+        SessionLease? lease = null;
+        ISshSession? session = null;
+        var stop = new CancellationTokenSource();
         try
         {
-            await session.ConnectAsync(target.Options, key =>
+            lease = await _list.OpenLeaseAsync(_sessions, target.Owner, target.Slot, () => stop.Cancel()).ConfigureAwait(false);
+            if (lease is null)
             {
-                decision = HostKeyPolicy.Decide(target.StoredHostKey, target.AcceptHostKey, key);
-                return decision != HostKeyDecision.Changed;
-            }, stop.Token).ConfigureAwait(false);
-        }
-        catch (SshException e)
-        {
-            log.LogInformation("SSH-Verbindung fehlgeschlagen: {Failure}", e.Failure);
-            await FinishAsync(ws, FailureMessage(e, session, target), ct).ConfigureAwait(false);
-            return;
-        }
-        catch (OperationCanceledException)
-        {
-            if (lease.Replaced) await FinishAsync(ws, SshProtocol.End(SshProtocol.EndTaken, "Die Sitzung wurde in einem anderen Fenster oder auf einem anderen Gerät übernommen."), ct).ConfigureAwait(false);
-            return;                                                  // sonst: Browser weg, bevor die Verbindung stand
-        }
-
-        var key = session.PresentedHostKey!;
-        if (decision is HostKeyDecision.FirstUse or HostKeyDecision.AcceptedChange)
-        {
-            // Erst nach erfolgreicher Anmeldung merken: ein Ziel, bei dem das Passwort nicht passt, wird nicht festgeschrieben
-            try { await target.SaveHostKey(key.Id, ct).ConfigureAwait(false); }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Host-Schlüssel konnte nicht gespeichert werden: {Type}", e.GetType().Name); }
-            log.LogInformation("SSH-Host-Schlüssel {Decision} ({Algorithm})", decision == HostKeyDecision.FirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)", key.Algorithm);
-        }
-
-        byte[]? last = null;
-        FileReceiver? files = null;
-        try
-        {
-            var plan = await StartProgramAsync(session, target, stop.Token).ConfigureAwait(false);
-            await ws.SendAsync(SshProtocol.Ready(decision switch { HostKeyDecision.FirstUse => "new", HostKeyDecision.AcceptedChange => "changed-accepted", _ => "known" }, key.Fingerprint, plan),
-                WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
-            log.LogInformation("SSH-Verbindung offen");
-            _live[session] = (target.Owner, target.ConnectionId);
-            var flow = new Flow();
-            // Ein Schreiber je Sitzung: Tasten kommen nacheinander an, nie ineinander
-            var writeLock = new SemaphoreSlim(1, 1);           // nicht entsorgt: ein spaeter Schreibaufruf soll nicht an einer entsorgten Sperre scheitern
-            async Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken token)
-            {
-                using var both = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
-                await writeLock.WaitAsync(both.Token).ConfigureAwait(false);
-                try { await session.WriteAsync(data, both.Token).ConfigureAwait(false); }
-                finally { writeLock.Release(); }
-            }
-            // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
-            var link = new LinkWatch(null, linkDeadAfter);
-            var send = PumpToBrowserAsync(ws, session, flow, stop.Token);
-            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, WriteAsync, files = new FileReceiver(session, flow, ws, UploadEnabled, uploadAllowed, transferLog is null ? null : r => transferLog(r with { ConnectionId = target.ConnectionId })), stop.Token);
-            var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
-            var silent = link.WaitDeadAsync(stop.Token);
-            var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
-            // Die Shell endet oft genau, waehrend eine Taste des Browsers noch geschrieben wird (Strg+D): das Schreiben scheitert, die Empfangsschleife endet vor der Pumpe,
-            // und die Pumpe haette die letzte Ausgabe der Shell und das Ende noch zu senden. Sie wird nicht abgebrochen, sondern darf kurz leeren (sonst fehlt die letzte Ausgabe
-            // und das Ende, der Browser sieht nur einen Abriss).
-            if (first == receive && receive.IsFaulted && !ct.IsCancellationRequested && !lease.Replaced)
-            {
-                log.LogInformation("SSH-Ende: Schreiben in die Shell scheiterte ({Type}), die Ausgabe wird noch geleert", receive.Exception?.GetBaseException().GetType().Name);
-                await Task.WhenAny(send, Task.Delay(DrainTimeout, ct)).ConfigureAwait(false);
-                if (send.IsCompleted) first = send;
+                await FinishAsync(ws, SshProtocol.End(SessionRegistry.TooManyStatus, _sessions.LimitMessage), ct).ConfigureAwait(false);
+                return;
             }
 
-            if (first == silent && silent.IsCompletedSuccessfully)
+            session = _factory();
+            var decision = HostKeyDecision.Known;
+            // the browser leaving ends only the start: the kept shell has its own token (stop)
+            using var starting = CancellationTokenSource.CreateLinkedTokenSource(ct, stop.Token);
+            try
             {
-                log.LogInformation("SSH-Verbindung: Leitung still, seit {Seconds} s kein Lebenszeichen vom Browser", link.SilentMs / 1000);
-                ws.Abort();
-            }
-            else if (lease.Replaced) last = SshProtocol.End(SshProtocol.EndTaken, "Die Sitzung wurde in einem anderen Fenster oder auf einem anderen Gerät übernommen.");
-            else if (first == send && !ct.IsCancellationRequested) last = SshProtocol.End(SshProtocol.EndShellClosed, "Die Sitzung wurde beendet.");
-            else if (first == watch) last = SshProtocol.End(SshProtocol.EndSessionExpired, "Die Sitzung der App ist abgelaufen.");
-
-            // Zuerst sagen, warum es endet (ein abgebrochenes Senden reisst den WebSocket ein), dann die Schleifen beenden. Vorher darf ein laufendes Senden fertig werden
-            // und kein neues beginnt (der Browser hat eine Antwort oft schon, waehrend ihr SendAsync noch laeuft: es abzubrechen risse den WebSocket ohne Close-Rahmen ein)
-            await flow.HoldAsync(HoldTimeout).ConfigureAwait(false);
-            if (last is not null) await FinishAsync(ws, last, ct).ConfigureAwait(false);
-            await stop.CancelAsync().ConfigureAwait(false);
-            foreach (var task in new[] { send, receive, watch, silent })
-            {
-                try { await task.ConfigureAwait(false); }
-                catch (Exception e)       // die Schleifen werden beendet: was sie beim Abbau werfen (auch ein Fehler der Shell, SshException), ist hier kein Grund, die Sitzung abzureissen
+                await session.ConnectAsync(target.Options, key =>
                 {
-                    log.LogDebug("SSH-Ende: {Type}", e.GetType().Name);
-                }
+                    decision = HostKeyPolicy.Decide(target.StoredHostKey, target.AcceptHostKey, key);
+                    return decision != HostKeyDecision.Changed;
+                }, starting.Token).ConfigureAwait(false);
             }
-        }
-        catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException)
-        {
-            // Browser weg
+            catch (SshException e)
+            {
+                log.LogInformation("SSH-Verbindung fehlgeschlagen: {Failure}", e.Failure);
+                await FinishAsync(ws, FailureMessage(e, session, target), ct).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                if (lease.Replaced) await FinishAsync(ws, Taken(), ct).ConfigureAwait(false);
+                return;                                                  // sonst: Browser weg, bevor die Verbindung stand
+            }
+
+            var key = session.PresentedHostKey!;
+            if (decision is HostKeyDecision.FirstUse or HostKeyDecision.AcceptedChange)
+            {
+                // Erst nach erfolgreicher Anmeldung merken: ein Ziel, bei dem das Passwort nicht passt, wird nicht festgeschrieben
+                try { await target.SaveHostKey(key.Id, ct).ConfigureAwait(false); }
+                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Host-Schlüssel konnte nicht gespeichert werden: {Type}", e.GetType().Name); }
+                log.LogInformation("SSH-Host-Schlüssel {Decision} ({Algorithm})", decision == HostKeyDecision.FirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)", key.Algorithm);
+            }
+
+            SshStartPlan? plan;
+            try { plan = await StartProgramAsync(session, target, starting.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { if (lease.Replaced) await FinishAsync(ws, Taken(), ct).ConfigureAwait(false); return; }
+
+            live = new Live
+            {
+                Owner = target.Owner, Stop = stop, Lease = lease, Session = session, Target = target, Started = Environment.TickCount64, StartedAt = _list.Now,
+                Ends = EndedAsync, Key = key, Plan = plan, AppSession = appSession, Alive = a.Alive, Info = target.Info, Cols = target.Options.Cols, Rows = target.Options.Rows,
+            };
+            _live[session] = (target.Owner, target.ConnectionId);
+            // tmux keeps its work on the target itself and attaches anew: nothing to keep here
+            var keep = _list.Keep is not null && plan?.Tmux != true;
+            await live.AttachLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);          // nobody attaches before this browser is on it (ServeAsync lets go)
+            if (keep) _list.Add(live);
+            log.LogInformation("SSH-Verbindung offen");
+            var ready = SshProtocol.Ready(decision switch { HostKeyDecision.FirstUse => "new", HostKeyDecision.AcceptedChange => "changed-accepted", _ => "known" }, key.Fingerprint, plan);
+            await ServeAsync(a, live, ready, keep, resumed: false, claim: null, ct).ConfigureAwait(false);
         }
         finally
         {
-            _live.TryRemove(session, out _);
-            files?.Abort();                  // an upload that runs ends with the relay: its SFTP write must not wait for chunks that never come
-            log.LogInformation("SSH-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - started) / 1000, lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
+            if (live is null)
+            {
+                if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
+                lease?.Dispose();
+                stop.Dispose();
+                _slots.Release();          // sonst gibt die Sitzung ihren Platz beim Ende selbst zurueck (EndedAsync)
+            }
         }
+    }
+
+    private async Task ResumeAsync(Attach a, Guid owner, string token, bool viaHandle, Guid appSession, CancellationToken ct)
+    {
+        var (found, retired) = _list.ByToken(token);
+        var live = found as Live;          // a picture's token is unknown here, like a foreign one
+        // a replaced token (another device took the shell since): never taken back silently, only by the handle with a question
+        if (retired && live is { Ended: false } && live.Owner == owner)
+        {
+            await FinishAsync(a.Ws, Taken(), ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (live is null || live.Ended || live.Owner != owner)
+        {
+            log.LogInformation("Wiederaufnahme abgelehnt (unbekannt, abgelaufen oder fremd).");
+            await FinishAsync(a.Ws, Gone(), ct).ConfigureAwait(false);
+            return;
+        }
+
+        live.Alive = a.Alive;
+        if (appSession != Guid.Empty) live.AppSession = appSession;
+        using var claim = new CancellationTokenSource();
+        switch (await _list.ClaimAsync(live, claim, viaHandle, ct).ConfigureAwait(false))
+        {
+            case KeptSessions.Claimed.Cancelled: return;
+            case KeptSessions.Claimed.Superseded or KeptSessions.Claimed.Overtaken: await FinishAsync(a.Ws, Taken(), ct).ConfigureAwait(false); return;
+            case KeptSessions.Claimed.Gone: await FinishAsync(a.Ws, Gone(), ct).ConfigureAwait(false); return;
+        }
+
+        log.LogInformation("Terminal wieder aufgenommen nach {Seconds} s", (Environment.TickCount64 - live.Started) / 1000);
+        var plan = live.Plan is { } p ? p with { Notices = [] } : null;          // what was missing on the target was said the first time
+        await ServeAsync(a, live, SshProtocol.Ready("known", live.Key.Fingerprint, plan), kept: true, resumed: true, claim, ct).ConfigureAwait(false);
+    }
+
+    private enum Outcome { BrowserGone, Ends }
+
+    /// <summary>One browser on the shell. The caller holds the lock of the session; it is let go here.</summary>
+    private async Task ServeAsync(Attach a, Live live, byte[] ready, bool kept, bool resumed, CancellationTokenSource? claim, CancellationToken ct)
+    {
+        var ws = a.Ws;
+        using var attach = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var takenAway = new CancellationTokenSource();          // another browser takes the shell: the old one is told, then let go
+        if (KeptSessions.BeginAttach(live, takenAway, claim)) takenAway.Cancel();
+        var flow = new Flow();
+        var sink = new Sink(ws, flow, attach.Token);
+        var outcome = Outcome.BrowserGone;
+        var attachedAt = Environment.TickCount64;
+        var gone = "unbekannt";
+        FileReceiver? files = null;
+        try
+        {
+            try
+            {
+                // the send of this browser is held until it has Ready and what was kept, so nothing that comes meanwhile overtakes it
+                await flow.HoldAsync(HoldTimeout).ConfigureAwait(false);
+                byte[] replay;
+                lock (live.Output)
+                {
+                    replay = resumed ? live.Ring.Snapshot() : [];
+                    live.Sink = sink;
+                }
+
+                if (!resumed) live.Run = PumpAsync(live);
+                await ws.SendAsync(ready, WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
+                if (kept && _list.Keep is { } keepFor)
+                    await ws.SendAsync(SshProtocol.Session(live.Token, (int)keepFor.TotalSeconds, live.Handle), WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
+                if (replay.Length > 0) await ws.SendAsync(SshProtocol.Replay(replay), WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
+                Array.Clear(replay);
+                flow.Free();
+
+                async Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken token)
+                {
+                    using var both = CancellationTokenSource.CreateLinkedTokenSource(token, live.Stop.Token);
+                    await live.WriteLock.WaitAsync(both.Token).ConfigureAwait(false);
+                    try { await live.Session.WriteAsync(data, both.Token).ConfigureAwait(false); }
+                    finally { live.WriteLock.Release(); }
+                }
+                // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
+                var link = new LinkWatch(null, linkDeadAfter);
+                var redraw = resumed;
+                async Task ResizeAsync(int cols, int rows)
+                {
+                    // the same size again tells a full-screen program nothing: one row less first, so it draws itself anew
+                    if (redraw && cols == live.Cols && rows == live.Rows)
+                    {
+                        live.Session.Resize(cols, rows > 1 ? rows - 1 : rows + 1);
+                        await Task.Delay(NudgeGap, attach.Token).ConfigureAwait(false);
+                    }
+                    redraw = false;
+                    live.Cols = cols; live.Rows = rows;
+                    live.Session.Resize(cols, rows);
+                }
+
+                files = new FileReceiver(live.Session, flow, ws, UploadEnabled, a.UploadAllowed, a.TransferLog is { } note ? r => note(r with { ConnectionId = live.Target.ConnectionId }) : null);
+                var receive = ReceiveFromBrowserAsync(ws, ResizeAsync, flow, link, WriteAsync, files, attach.Token);
+                var watch = WatchAsync(a.Alive, a.Check, attach.Token);
+                var silent = link.WaitDeadAsync(attach.Token);
+                var taken = Task.Delay(Timeout.Infinite, takenAway.Token);
+                var first = await Task.WhenAny(live.Run, receive, watch, silent, taken).ConfigureAwait(false);
+                // Die Shell endet oft genau, waehrend eine Taste des Browsers noch geschrieben wird (Strg+D): das Schreiben scheitert, die Empfangsschleife endet vor der Pumpe,
+                // und die Pumpe haette die letzte Ausgabe der Shell und das Ende noch zu senden. Sie wird nicht abgebrochen, sondern darf kurz leeren.
+                if (first == receive && receive.IsFaulted && !ct.IsCancellationRequested && !live.Lease.Replaced)
+                {
+                    log.LogInformation("SSH-Ende: Schreiben in die Shell scheiterte ({Type}), die Ausgabe wird noch geleert", receive.Exception?.GetBaseException().GetType().Name);
+                    await Task.WhenAny(live.Run, Task.Delay(DrainTimeout, ct)).ConfigureAwait(false);
+                    if (live.Run.IsCompleted) first = live.Run;
+                }
+
+                byte[]? last = null;
+                if (first == silent && silent.IsCompletedSuccessfully)
+                {
+                    gone = $"Leitung still: seit {link.SilentMs / 1000} s kein Lebenszeichen";
+                    log.LogInformation("SSH-Verbindung: Leitung still, seit {Seconds} s kein Lebenszeichen vom Browser", link.SilentMs / 1000);
+                    ws.Abort();
+                }
+                else if (live.Lease.Replaced) { outcome = Outcome.Ends; last = Taken(); }
+                else if (takenAway.IsCancellationRequested && !ct.IsCancellationRequested) { last = Taken(); gone = "von einem anderen Browser genommen"; if (!kept) outcome = Outcome.Ends; }
+                else if (first == live.Run && !ct.IsCancellationRequested) { outcome = Outcome.Ends; last = live.EndedElsewhere ? SshProtocol.End(SshProtocol.EndShellClosed, "Die Sitzung wurde auf einem anderen Gerät beendet.") : SshProtocol.End(SshProtocol.EndShellClosed, "Die Sitzung wurde beendet."); }
+                else if (first == watch && watch.IsCompletedSuccessfully) { outcome = Outcome.Ends; last = SshProtocol.End(SshProtocol.EndSessionExpired, "Die Sitzung der App ist abgelaufen."); }
+                else if (first == receive && receive.IsCompletedSuccessfully && receive.Result) outcome = Outcome.Ends;          // the person ended it
+                else gone = first == receive ? "Browser schloss" : "Sitzung";
+
+                // Zuerst sagen, warum es endet (ein abgebrochenes Senden reisst den WebSocket ein), dann die Schleifen beenden. Vorher darf ein laufendes Senden fertig werden
+                // und kein neues beginnt
+                await flow.HoldAsync(HoldTimeout).ConfigureAwait(false);
+                if (last is not null) await FinishAsync(ws, last, ct).ConfigureAwait(false);
+                Leave(live, sink);
+                if (last is not null)
+                {
+                    await CloseAsync(ws, receive).ConfigureAwait(false);
+                }
+
+                await attach.CancelAsync().ConfigureAwait(false);
+                foreach (var task in new[] { receive, watch, silent })
+                {
+                    try { await task.ConfigureAwait(false); }
+                    catch (Exception e)       // die Schleifen werden beendet: was sie beim Abbau werfen (auch ein Fehler der Shell, SshException), ist hier kein Grund, die Sitzung abzureissen
+                    {
+                        log.LogDebug("SSH-Ende: {Type}", e.GetType().Name);
+                    }
+                }
+            }
+            catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException or IOException or InvalidOperationException)
+            {
+                gone = $"Leitung abgerissen ({e.GetType().Name})";
+                await attach.CancelAsync().ConfigureAwait(false);
+            }
+
+            Leave(live, sink);
+            files?.Abort();                  // an upload that runs ends with this browser: its SFTP write must not wait for chunks that never come
+            if (outcome == Outcome.BrowserGone && kept && _list.Keep is { } waitFor && !live.Run.IsCompleted && !live.Ended)
+            {
+                _list.Detach(live, waitFor, gone, (Environment.TickCount64 - attachedAt) / 1000);
+            }
+            else
+            {
+                await _list.EndAsync(live).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            Leave(live, sink);
+            files?.Abort();
+            KeptSessions.EndAttach(live, takenAway);
+            live.AttachLock.Release();
+        }
+    }
+
+    private static void Leave(Live live, Sink sink)
+    {
+        lock (live.Output)
+            if (ReferenceEquals(live.Sink, sink)) live.Sink = null;
+        sink.Flow.Resume();          // a browser that asked to pause and went away must not hold the shell
+    }
+
+    /// <summary>The shell is read for as long as it lives, never held up by a browser that is not there.</summary>
+    private async Task PumpAsync(Live live)
+    {
+        await Task.Yield();
+        var stop = live.Stop.Token;
+        var buffer = new byte[1 + 16 * 1024];
+        buffer[0] = SshProtocol.FromShellData;
+        try
+        {
+            while (true)
+            {
+                // Pause des Browsers: nicht weiterlesen, solange er dran ist
+                Sink? paused;
+                lock (live.Output) paused = live.Sink;
+                if (paused is not null)
+                {
+                    try
+                    {
+                        using var either = CancellationTokenSource.CreateLinkedTokenSource(paused.Token, stop);
+                        await paused.Flow.WaitAsync(either.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { stop.ThrowIfCancellationRequested(); }
+                }
+
+                var n = await live.Session.ReadAsync(buffer.AsMemory(1), stop).ConfigureAwait(false);
+                if (n == 0) break;
+                Sink? to;
+                lock (live.Output)
+                {
+                    live.Ring.Append(buffer.AsSpan(1, n));
+                    to = live.Sink;
+                }
+
+                if (to is null) continue;
+                try { await to.Flow.SendAsync(to.Ws, buffer.AsMemory(0, 1 + n), to.Token).ConfigureAwait(false); }
+                catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException or InvalidOperationException or IOException) { stop.ThrowIfCancellationRequested(); }          // that browser is gone; the ring has it
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log.LogDebug("SSH-Ausgabe: {Type}", e.GetType().Name);
+        }
+        finally { Array.Clear(buffer); }
+
+        // the shell ended while nobody was looking: nobody else would clear up
+        if (live.Detached)
+        {
+            log.LogInformation("Wartende Sitzung: die Shell ist beendet.");
+            _ = _list.EndAsync(live);
+        }
+    }
+
+    private async Task EndedAsync(Live live)
+    {
+        try { await live.Run.ConfigureAwait(false); }
+        catch (Exception e) when (e is not OutOfMemoryException) { log.LogDebug("SSH-Ende: {Type}", e.GetType().Name); }
+        _live.TryRemove(live.Session, out _);
+        lock (live.Output) live.Ring.Clear();
+        try { await live.Session.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception e) when (e is not OutOfMemoryException) { log.LogDebug("SSH-Ende: {Type}", e.GetType().Name); }
+        log.LogInformation("SSH-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - live.Started) / 1000, live.Lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
+        live.Lease.Dispose();
+        live.Stop.Dispose();
+        _slots.Release();
     }
 
     /// <summary>
@@ -199,22 +444,8 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         _ => SshProtocol.End(SshProtocol.ErrorConnectFailed, "Die Verbindung zum Ziel ist fehlgeschlagen."),
     };
 
-    /// <summary>Shell -> Browser. Der einzige, der sendet.</summary>
-    private static async Task PumpToBrowserAsync(WebSocket ws, ISshSession session, Flow flow, CancellationToken ct)
-    {
-        var buffer = new byte[1 + 16 * 1024];
-        buffer[0] = SshProtocol.FromShellData;
-        while (true)
-        {
-            await flow.WaitAsync(ct).ConfigureAwait(false);          // Pause des Browsers: nicht weiterlesen
-            var n = await session.ReadAsync(buffer.AsMemory(1), ct).ConfigureAwait(false);
-            if (n == 0) return;
-            await flow.SendAsync(ws, buffer.AsMemory(0, 1 + n), ct).ConfigureAwait(false);
-        }
-    }
-
     /// <summary>Browser -> Shell. Ungueltige Nachrichten beenden die Verbindung (so etwas schickt unsere Seite nicht).</summary>
-    private static async Task ReceiveFromBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LinkWatch link, Func<ReadOnlyMemory<byte>, CancellationToken, Task> write, FileReceiver files, CancellationToken ct)
+    private static async Task<bool> ReceiveFromBrowserAsync(WebSocket ws, Func<int, int, Task> resize, Flow flow, LinkWatch link, Func<ReadOnlyMemory<byte>, CancellationToken, Task> write, FileReceiver files, CancellationToken ct)
     {
         var buffer = new byte[SshProtocol.MaxClientMessage + 1];
         while (!ct.IsCancellationRequested)
@@ -226,11 +457,11 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                 if (used == buffer.Length)
                 {
                     await ws.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "zu lang", CancellationToken.None).ConfigureAwait(false);
-                    return;
+                    return false;
                 }
                 r = await ws.ReceiveAsync(buffer.AsMemory(used), ct).ConfigureAwait(false);
                 link.Heard();
-                if (r.MessageType == WebSocketMessageType.Close) return;
+                if (r.MessageType == WebSocketMessageType.Close) return false;
                 used += r.Count;
             }
             while (!r.EndOfMessage);
@@ -238,16 +469,18 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             if (r.MessageType != WebSocketMessageType.Binary || used == 0 || used > SshProtocol.MaxClientMessage)
             {
                 await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "ungültig", CancellationToken.None).ConfigureAwait(false);
-                return;
+                return false;
             }
 
             switch (buffer[0])
             {
+                case SshProtocol.ToShellEnd when used == 1:
+                    return true;
                 case SshProtocol.ToShellData when used > 1:
                     await write(buffer.AsMemory(1, used - 1), ct).ConfigureAwait(false);
                     break;
                 case SshProtocol.ToShellResize when SshProtocol.TryReadResize(buffer.AsSpan(0, used), out var cols, out var rows):
-                    session.Resize(cols, rows);
+                    await resize(cols, rows).ConfigureAwait(false);
                     break;
                 case SshProtocol.ToShellPing:
                     // Ein neuer Browser haengt die Nummer an und erwartet sie zurueck; ein Ping ohne Nummer (alt) wird nur gezaehlt
@@ -282,9 +515,11 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                     break;
                 default:
                     await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "ungültig", CancellationToken.None).ConfigureAwait(false);
-                    return;
+                    return false;
             }
         }
+
+        return false;
     }
 
     /// <summary>
@@ -440,6 +675,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         /// Called once, when the relay ends, so that cancelling the loops never cuts a send in half.</summary>
         public Task<bool> HoldAsync(TimeSpan timeout) => _send.WaitAsync(timeout);
 
+        /// <summary>Lets sending go on after the first messages of an attachment (they go straight to the socket while the send is held).</summary>
+        public void Free() => _send.Release();
+
         private readonly object _lock = new();
 
         public void Pause() { lock (_lock) _gate ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); }
@@ -477,6 +715,22 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     /// Ohne das schliesst der Server den Socket mit ungelesenen Daten darin; Linux schickt dann ein RST statt FIN, und der Browser wirft die schon angekommene letzte
     /// Ausgabe, das Ende und den Close-Rahmen weg und meldet nur "1006" (so ging beim Beenden der Shell die letzte Ausgabe verloren).
     /// </summary>
+    private static async Task CloseAsync(WebSocket ws, Task receiving)
+    {
+        // the receive loop is still reading: the close frame goes out and the browser's answer ends the loop
+        if (ws.State is not (WebSocketState.Open or WebSocketState.CloseReceived)) return;
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token).ConfigureAwait(false);
+            await Task.WhenAny(receiving, Task.Delay(Timeout.Infinite, limit.Token)).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException or InvalidOperationException)
+        {
+            // egal
+        }
+    }
+
     private static async Task CloseAsync(WebSocket ws)
     {
         if (ws.State is not (WebSocketState.Open or WebSocketState.CloseReceived)) return;

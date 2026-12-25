@@ -31,9 +31,9 @@ function loadLib() {
 }
 
 // Protokoll (siehe SshProtocol.cs)
-const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5, background: 10 };   // background + 1 byte (1 = the page is hidden: the browser slows its timers, the server waits longer for a sign of life)
+const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5, background: 10, end: 11 };   // background + 1 byte (1 = the page is hidden: the browser slows its timers, the server waits longer for a sign of life)
 const FROM_FILE = 6;                // the result of a file put on the host (term-upload.js)
-const FROM = { data: 1, ready: 2, end: 3, pong: 4 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
+const FROM = { data: 1, ready: 2, end: 3, pong: 4, session: 5, replay: 7 };      // session: the server keeps this shell without a browser; replay: what it kept, once (docs/SESSION-KEEP.md)   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
 const MAX_FRAME = 16 * 1024;                          // Eingaben werden in Stuecken dieser Groesse gesendet (der Server nimmt bis 64 kB)
 const HIGH_WATER = 256 * 1024, LOW_WATER = 64 * 1024; // so viel unverarbeitete Ausgabe, dann bittet der Browser den Server um Pause
@@ -156,6 +156,7 @@ export function glMismatch(pixels, css, ratio) {
 
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
+ * opts.take: a ticket that takes a kept shell instead of starting one; .kept holds what the server says about keeping ({ token, keep, handle }), null when a shell ends with its browser.
  * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
  * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: a phone's keyboard types into an own field (term-kb.js),
  * the textarea of xterm shows no keyboard; it still takes a hardware keyboard while the field is closed.
@@ -174,6 +175,7 @@ export class TerminalView {
     this.held = { ctrl: false, alt: false, shift: false };       // Umschalter der Sondertasten-Leiste
     this.state = 'idle'; this.connected = false; this.destroyed = false; this.active = true;
     this.pending = 0; this.paused = false; this.generation = 0;
+    this.kept = null; this.take = opts.take || null; this.tmux = false; this.replaying = false;
     this.link = new LinkHealth(); this.linkTimer = 0; this.pingId = 0;        // Lebenszeichen der Leitung (link-health.js)
     this.lastClose = null;
     this.rtt = null; this.lastPingAt = 0; this.pingTimes = [];      // the round trip of the last ping (ms), for the info line
@@ -195,8 +197,11 @@ export class TerminalView {
     this.host.hidden = false;
     this._fitNow();
     const cols = this.term.cols, rows = this.term.rows;
+    // a kept shell is attached again by its token, or taken by the ticket of the list: no login, no new shell
+    let query = this.kept ? 'resume=' + encodeURIComponent(this.kept.token) : this.take ? 'take=' + encodeURIComponent(this.take) : '';
+    this.take = null;          // good for one try
     let ticket;
-    try {
+    if (!query) try {
       const resp = await fetch('/api/remote/ticket', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, signal: AbortSignal.timeout(10000),
         body: JSON.stringify({ ...(this.conn.quick ? { quick: this.conn.quick } : { connection: this.conn.id }), sid: this.opts.sid || undefined, tab: this.opts.tab || undefined, password: this.password || undefined, username: this.opts.username || undefined, cols, rows, acceptHostKey: acceptHostKey || undefined }),
@@ -210,7 +215,8 @@ export class TerminalView {
       if (gen !== this.generation) return;
       return this._setState('error', { message: e.name === 'TimeoutError' || e.name === 'TypeError' ? t('term.noServerCheckNet') : e.message, fatal: false });
     }
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/ssh?ticket=' + encodeURIComponent(ticket));
+    query ||= 'ticket=' + encodeURIComponent(ticket);
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/remote/ssh?' + query);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     let ended = false;
@@ -272,9 +278,21 @@ export class TerminalView {
         if (!this.paused && this.pending > HIGH_WATER) { this.paused = true; this._sendRaw(TO.pause); }
         break;
       }
+      case FROM.session: {
+        const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
+        this.kept = info.keep > 0 ? { token: String(info.token), keep: info.keep, handle: String(info.handle) } : null;
+        break;
+      }
+      case FROM.replay: {
+        // what the shell wrote before: drawn once; a question inside it (where is the cursor, what are you) is not answered again, and nothing it copied is copied again
+        this.replaying = true;
+        this.term.write(m.subarray(1), () => { this.replaying = false; this.opts.onOutput?.(); this._watchSecret(); });
+        break;
+      }
       case FROM.ready: {
         const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
-        if (this.everConnected) { this.term.reset(); this.sgrMouse = false; }        // the same view attached again: tmux draws the screen anew
+        this.tmux = info.keep === 'tmux';
+        if (this.everConnected) { this.term.reset(); this.sgrMouse = false; }        // the same view attached again: the kept output, or tmux, draws the screen anew
         this.typer?.forget();
         this.connected = true; this.everConnected = true; this.fingerprint = info.fingerprint;
         if (info.link) this.link.enable();
@@ -297,6 +315,7 @@ export class TerminalView {
         markEnded(true);
         const info = JSON.parse(new TextDecoder().decode(m.subarray(1)));
         this.connected = false;
+        this.kept = null;          // ended, taken elsewhere or gone: there is nothing to attach to
         if (info.code === END_HOSTKEY) return this._hostKeyDialog(info);
         if (info.code === END_SESSION_EXPIRED) return this.opts.onAuthExpired?.();
         const wasUp = this.everConnected;
@@ -313,6 +332,17 @@ export class TerminalView {
   }
 
   disconnect() { this.generation++; this._closeSocket(); }
+
+  /** Whether leaving the page ends this shell: connected, not kept by the server and not in tmux. */
+  get endsWithPage() { return this.connected && !this.kept && !this.tmux; }
+
+  /** The person ends the shell (close, disconnect, sign off): the server is told, so it is not kept. */
+  finish() {
+    if (this.ws?.readyState === WebSocket.OPEN) this._sendRaw(TO.end);
+    else if (this.kept) fetch('/api/remote/kept/end', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ id: this.kept.handle }), keepalive: true }).catch(() => {});
+    this.kept = null;
+    this.disconnect();
+  }
 
   destroy() {
     this.destroyed = true; this.generation++;
@@ -383,6 +413,7 @@ export class TerminalView {
   }
   /** Text wie getippt (Strg/Alt der Leiste gelten fuer ein einzelnes Zeichen). */
   _typed(data) {
+    if (this.replaying) return;                                          // an answer of xterm to a question in the kept output
     if ([...data].length !== 1) { this._sendText(data); return; }       // also the answers of the terminal to the program: they release nothing
     this.typer?.forget();
     this._sendText(charBytes(data, this.held)); this.opts.onKeyUsed?.();
@@ -459,8 +490,8 @@ export class TerminalView {
     // Mit der Bildschirmtastatur der Seite soll ein Tippen ins Terminal nicht die Tastatur von xterm oeffnen
     if (this.opts.externalKeyboard) { term.textarea?.setAttribute('inputmode', 'none'); this._makeKeyboard(); }
     term.onData((d) => this._typed(d));
-    term.onBinary((d) => { if (this.connected) this._sendRaw(TO.data, Uint8Array.from(d, (c) => c.charCodeAt(0))); });
-    term.onBell(() => this._bell());
+    term.onBinary((d) => { if (this.connected && !this.replaying) this._sendRaw(TO.data, Uint8Array.from(d, (c) => c.charCodeAt(0))); });
+    term.onBell(() => { if (!this.replaying) this._bell(); });
     term.onTitleChange((t) => this.opts.onTitle?.(t));
     term.attachCustomKeyEventHandler((e) => this._keyHandler(e));
     // Hat das Programm die SGR-Mauskodierung (1006) eingeschaltet? Davon haengt ab, wie das Wischen als Mausrad gemeldet wird
@@ -476,7 +507,7 @@ export class TerminalView {
       return true;
     });
     // OSC 52: ein Programm (tmux mit set-clipboard, vim, ...) setzt die Zwischenablage. Nur Schreiben, nie Lesen (die Abfrage "?" bleibt unbeantwortet), hoechstens 100 KB.
-    term.parser.registerOscHandler(52, (data) => { const r = parseOsc52(data); if (r) this.copyText(r.text); return true; });
+    term.parser.registerOscHandler(52, (data) => { const r = parseOsc52(data); if (r && !this.replaying) this.copyText(r.text); return true; });
     this.resizeObserver = new ResizeObserver(() => this._scheduleFit());
     this.resizeObserver.observe(this.host);
     // Design: folgt App-Farben (Stil der Wurzel aendert sich) und dem System (hell/dunkel)

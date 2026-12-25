@@ -96,9 +96,10 @@ public static class RemoteHost
         services.AddHostedService<TicketSweepWorker>();
         services.AddSingleton(new SessionRegistry(SessionSettingRules.DefaultMaxSessions));
         services.AddSingleton(sp => EncoderSelector.CreateDefault(EncoderSettings.Parse(Environment.GetEnvironmentVariable("REMOTE_ENCODER"), Environment.GetEnvironmentVariable("REMOTE_CODEC"), message => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder").LogWarning("{Message}", message)), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Remote.Encoder")));
+        services.AddSingleton(sp => new KeptSessions(sp.GetRequiredService<ILogger<KeptSessions>>(), TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogger<ScreenRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), encoders: sp.GetRequiredService<EncoderSelector>(),
-            keep: TimeSpan.FromSeconds(SessionSettingRules.DefaultKeepSeconds), time: sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>()));
+            time: sp.GetRequiredService<TimeProvider>(), kept: sp.GetRequiredService<KeptSessions>()));
+        services.AddSingleton(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), kept: sp.GetRequiredService<KeptSessions>()));
         services.TryAddSingleton<IOutboundPolicy, RemoteOutboundPolicy>();     // what a connection may reach (decision 24); a test may register its own first
         services.AddSingleton<SessionSettings>();
         services.AddSingleton<TrustWriter>();

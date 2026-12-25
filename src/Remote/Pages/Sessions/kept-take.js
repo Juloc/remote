@@ -53,7 +53,7 @@ export async function offerKept(d) {
   const answer = todo === 'take' ? 'take' : await d.ask(choice);
   if (answer === 'take') {
     const r = await d.door('POST', '/api/remote/kept/take', { id: choice.item.id, confirm: todo === 'take' ? false : choice.watched });
-    if (r.ok && r.data && r.data.ticket) { d.open(r.data.ticket); return 'taken'; }
+    if (r.ok && r.data && r.data.ticket) { d.open(r.data.ticket, choice.item.id); return 'taken'; }
     d.say(d.failedText);                                          // gone meanwhile: a new session instead
     return 'new';
   }

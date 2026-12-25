@@ -8,17 +8,20 @@ namespace Remote.Integrations.Ssh;
 /// WebSocket-Protokoll des Terminals (/api/remote/ssh), binaer, erstes Byte = Art. Browser -> Server:
 /// 1 Daten (Bytes fuer die Shell), 2 Groesse (u16 Spalten, u16 Zeilen, big endian), 3 Lebenszeichen (Ping; ein neuer Browser haengt eine Nummer u32 an und schickt es nur nach "4 Lebenszeichen moeglich"),
 /// 4 Pause und 5 Weiter (der Browser kommt mit dem Zeichnen nicht nach: der Server liest die Shell nicht weiter, das SSH-Fenster bremst das Ziel),
+/// 11 Beenden (die Person beendet die Shell; schliesst der Browser ohne das, bleibt eine erhaltene Shell, docs/SESSION-KEEP.md),
 /// 10 Hintergrund (ein Byte: 1 = die Seite ist im Hintergrund, ihre Zeitgeber werden gedrosselt, der Server wartet laenger auf ein Lebenszeichen, <see cref="LinkWatch.DefaultRelaxedAfter"/>; 0 = wieder sichtbar).
 /// Server -> Browser: 1 Daten (Ausgabe der Shell), 2 Bereit (JSON: hostKey "new" | "known" | "changed-accepted", fingerprint; bei einer Programm-Sitzung
 /// zusaetzlich program = was wirklich laeuft ("shell" | "claude" | "codex" | "custom"), keep = "tmux" wenn die Sitzung in tmux laeuft, notice = Hinweise, durch Leerzeichen
 /// getrennt: program-missing, dir-missing, tmux-missing, probe-failed), 3 Ende (JSON: code, message,
-/// bei Code 800 zusaetzlich fingerprint und previous), "Bereit" nennt zusaetzlich link = 1 (der Server antwortet auf 3 mit 5 und beendet eine Leitung,
+/// bei Code 800 zusaetzlich fingerprint und previous), 5 Erhalten (JSON: token, keep = Sekunden, handle; nur wenn die Shell ohne Browser weiterlaeuft), 7 Nachholen (die aufbewahrte Ausgabe, einmal beim Wiederanhaengen:
+/// der Browser zeichnet sie und beantwortet darin keine Abfragen), "Bereit" nennt zusaetzlich link = 1 (der Server antwortet auf 3 mit 5 und beendet eine Leitung,
 /// von der mehr als <see cref="LinkWatch.DefaultDeadAfter"/> nichts kam), 4 Pong (die Nummer des Pings, u32). Nach "Ende" schliesst der Server.
 /// </summary>
 public static class SshProtocol
 {
     public const byte ToShellData = 1, ToShellResize = 2, ToShellPing = 3, ToShellPause = 4, ToShellResume = 5, ToShellBackground = 10;
-    public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4;
+    public const byte FromShellData = 1, FromReady = 2, FromEnd = 3, FromPong = 4, FromSession = 5, FromReplay = 7;
+    public const byte ToShellEnd = 11;
 
     // A file for the host (docs/CLIPBOARD.md, "Terminal"): browser -> server 6 begin (JSON: id, dir, name, size, overwrite), 7 chunk (u32 id, bytes), 8 end (u32 id), 9 cancel (u32 id);
     // server -> browser 6 result (JSON: id, ok = 1 with path, or ok = 0 with code: off, busy, bad_dir, bad_name, exists, too_large, failed). One file at a time; the bytes go over SFTP on the login of this session.
@@ -28,6 +31,7 @@ public static class SshProtocol
     // Codes wie bei den anderen Verbindungen, dazu die des Terminals
     public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769,
         ErrorHostKeyChanged = 800, EndShellClosed = 801, EndSessionExpired = 802,
+        EndGone = 803,                  // the kept shell asked for is not there: unknown, ended, foreign, all the same
         EndTaken = 777;                 // eine neuere Sitzung im selben Slot hat uebernommen
 
     public const int MaxClientMessage = 64 * 1024;
@@ -45,6 +49,17 @@ public static class SshProtocol
             if (plan.Notices.Count > 0) fields.Add(("notice", plan.NoticeText));
         }
         return Json(FromReady, [.. fields]);
+    }
+
+    /// <summary>The shell is kept: how the browser gets it back.</summary>
+    public static byte[] Session(string token, int keepSeconds, string handle) => Json(FromSession, ("token", token), ("keep", keepSeconds), ("handle", handle));
+
+    public static byte[] Replay(ReadOnlySpan<byte> output)
+    {
+        var m = new byte[1 + output.Length];
+        m[0] = FromReplay;
+        output.CopyTo(m.AsSpan(1));
+        return m;
     }
 
     public static byte[] Pong(ReadOnlySpan<byte> idBytes)

@@ -21,18 +21,18 @@ namespace Remote.Integrations.Display;
 /// Ende des fernen Rechners, ein Ablosen im selben Slot, eine abgemeldete App-Sitzung und der Ablauf beenden sie wirklich. Ohne <paramref name="keep"/>
 /// (null oder 0) endet sie mit dem WebSocket wie frueher.
 /// </summary>
-public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null, TimeProvider? time = null) : IDisposable
+public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null, TimeProvider? time = null, KeptSessions? kept = null) : IDisposable
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
 
     /// <summary>So oft wird bei einer wartenden Sitzung nachgesehen, ob die App-Sitzung noch lebt (Abmeldung beendet sie).</summary>
-    public static readonly TimeSpan WaitCheck = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan WaitCheck = KeptSessions.WaitCheck;
 
     /// <summary>So lange ohne Browser lebt eine Sitzung, wenn nichts anderes eingestellt ist (REMOTE_STREAM_KEEP_SECONDS).</summary>
     public const int DefaultKeepSeconds = 300;
 
     /// <summary>Hoechstens so lange darf der Erhalt eingestellt werden; ein Tippfehler soll keine Sitzung tagelang offen halten.</summary>
-    public const int MaxKeepSeconds = 3600;
+    public const int MaxKeepSeconds = KeptSessions.MaxKeepSeconds;
 
     // Statuscodes der Fehlermeldungen (die Seite uebersetzt sie in Texte, siehe statusText in app.js)
     public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770, ErrorUserNameMissing = 771, ErrorUserNameRejected = 772;
@@ -46,12 +46,9 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public const int ErrorEndedElsewhere = 779;
 
     private const int ReceiveBuffer = 256;
-    private readonly TimeProvider _time = time ?? TimeProvider.System;     // CODE-05
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry(int.MaxValue);   // ohne Angabe (Tests): keine Obergrenze, aber Ablosen je Slot
-    private readonly Dictionary<string, Live> _kept = [];
-    private readonly Dictionary<string, Live> _byHandle = [];          // die oeffentliche Kennung (Liste, Nehmen); das Token der Engine kennt nur die Seite, die die Sitzung hat
-    private readonly Lock _keptGate = new();
+    private readonly KeptSessions _list = kept ?? new KeptSessions(log, keep, time);       // the one list of kept sessions; the terminal relay shares it
 
     /// <summary>Die vorbereiteten Downloads aus der Zwischenablage der fernen Rechner, die der Browser noch abholen kann (30 s, einmal, nur der Benutzer der Sitzung).</summary>
     public ClipDownloads Downloads { get; } = new(time ?? TimeProvider.System);
@@ -60,104 +57,34 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public int SweepDownloads() => Downloads.Sweep();
 
     /// <summary>Wie lange eine Sitzung ohne Browser weiterlebt; null: gar nicht.</summary>
-    public TimeSpan? Keep { get; private set; } = NormalizeKeep(keep);
-
-    private static TimeSpan? NormalizeKeep(TimeSpan? keep) => keep is { } k && k >= TimeSpan.FromSeconds(1) ? (k > TimeSpan.FromSeconds(MaxKeepSeconds) ? TimeSpan.FromSeconds(MaxKeepSeconds) : k) : null;
+    public TimeSpan? Keep => _list.Keep;
 
     /// <summary>Changes how long a session lives on without a browser (the setting of the app, read again at every new session); sessions that wait already keep their time. Null or under a second: not kept.</summary>
-    public void SetKeep(TimeSpan? keep) => Keep = NormalizeKeep(keep);
+    public void SetKeep(TimeSpan? keep) => _list.SetKeep(keep);
 
     /// <summary>Wie viele Sitzungen gerade ohne Browser warten (Tests, Anzeige).</summary>
-    public int DetachedCount
-    {
-        get
-        {
-            lock (_keptGate)
-            {
-                return _kept.Values.Count(l => l.Detached);
-            }
-        }
-    }
+    public int DetachedCount => _list.DetachedCount;
 
     /// <summary>Hoechstens so viele Sitzungen einer Person warten ohne Browser; die aelteste wartende endet, wenn eine weitere dazukommt.</summary>
-    public const int MaxUnwatchedPerUser = 4;
+    public const int MaxUnwatchedPerUser = KeptSessions.MaxUnwatchedPerUser;
 
     /// <summary>Wird gerufen, wenn der Server selbst eine wartende Sitzung beendet, um Platz zu schaffen (Grund "limit"); der Verlauf der Sicherheit haengt sich hier ein. Fehler darin stoppen nichts.</summary>
-    public Func<KeptSession, string, Task>? KeptEnded { get; set; }
+    public Func<KeptSession, string, Task>? KeptEnded { get => _list.Ended; set => _list.Ended = value; }
 
     /// <summary>Eine erhaltene Sitzung, wie die Liste sie zeigt (nur Angaben, die der Besitzer sehen darf).</summary>
     public sealed record KeptSession(string Handle, Guid ConnectionId, string Name, DateTimeOffset Since, DateTimeOffset? UnwatchedSince, string Device, Guid AppSession, string? Layout = null, string? Drive = null, string User = "");
 
-    private static KeptSession Snapshot(Live l)
-    {
-        lock (l.Gate)
-        {
-            return new KeptSession(l.Handle, l.Info?.ConnectionId ?? Guid.Empty, l.Info?.ConnectionName ?? "", l.StartedAt, l.DetachedSince, l.Info?.Device ?? "", l.AppSession, l.Info?.Layout, l.Info?.Drive, l.Info?.User ?? "");
-        }
-    }
-
-    /// <summary>Die erhaltenen Sitzungen <b>dieser Person</b> zu einer Verbindung (laufende mit Browser dran eingeschlossen, damit die Seite "wird gerade angesehen" sagen kann). Nie die einer anderen Person.</summary>
-    public IReadOnlyList<KeptSession> ListKept(Guid owner, Guid connectionId)
-    {
-        lock (_keptGate)
-        {
-            return [.. _byHandle.Values.Where(l => !l.Ended && l.Owner == owner && l.Info?.ConnectionId == connectionId).Select(Snapshot).OrderBy(k => k.Since)];
-        }
-    }
+    /// <summary>Die erhaltenen Sitzungen <b>dieser Person</b> zu einer Verbindung, Bild und Terminal (laufende mit Browser dran eingeschlossen). Nie die einer anderen Person.</summary>
+    public IReadOnlyList<KeptSession> ListKept(Guid owner, Guid connectionId) => _list.List(owner, connectionId);
 
     /// <summary>Die erhaltene Sitzung mit dieser Kennung, wenn sie dieser Person gehoert; unbekannt, beendet und fremd ergeben alle null (kein Hinweis, ob es die Kennung gibt).</summary>
-    public KeptSession? FindKept(Guid owner, string handle)
-    {
-        lock (_keptGate)
-        {
-            return _byHandle.TryGetValue(handle, out var l) && !l.Ended && l.Owner == owner ? Snapshot(l) : null;
-        }
-    }
+    public KeptSession? FindKept(Guid owner, string handle) => _list.Find(owner, handle);
 
     /// <summary>Beendet eine erhaltene Sitzung dieser Person (die Seite zeigt "beendet", der Desktop am Ziel wird getrennt). Gibt sie zurueck, wenn es sie gab und sie der Person gehoerte.</summary>
-    public async Task<KeptSession?> EndKeptAsync(Guid owner, string handle)
-    {
-        Live? live;
-        lock (_keptGate)
-        {
-            _byHandle.TryGetValue(handle, out live);
-        }
-
-        if (live is null || live.Ended || live.Owner != owner)
-        {
-            return null;
-        }
-
-        var snapshot = Snapshot(live);
-        live.EndedElsewhere = true;
-        log.LogInformation("Erhaltene Sitzung von der Person beendet.");
-        await EndAsync(live).ConfigureAwait(false);
-        return snapshot;
-    }
+    public Task<KeptSession?> EndKeptAsync(Guid owner, string handle) => _list.EndByHandleAsync(owner, handle);
 
     /// <summary>Beendet alle erhaltenen Sitzungen, die diese App-Sitzung zuletzt hatte (Abmelden an diesem Geraet).</summary>
-    public async Task<IReadOnlyList<(Guid Owner, KeptSession Session)>> EndByAppSessionAsync(Guid appSession)
-    {
-        if (appSession == Guid.Empty)
-        {
-            return [];
-        }
-
-        Live[] mine;
-        lock (_keptGate)
-        {
-            mine = [.. _byHandle.Values.Where(l => !l.Ended && l.AppSession == appSession)];
-        }
-
-        var ended = new List<(Guid, KeptSession)>();
-        foreach (var live in mine)
-        {
-            ended.Add((live.Owner, Snapshot(live)));
-            await EndAsync(live).ConfigureAwait(false);
-        }
-
-        return ended;
-    }
+    public Task<IReadOnlyList<(Guid Owner, KeptSession Session)>> EndByAppSessionAsync(Guid appSession) => _list.EndByAppSessionAsync(appSession);
 
     /// <summary>
     /// Nur fuer Tests: eine erhaltene Sitzung ohne echtes Ziel anlegen (die Engine wird nie gestartet), damit Liste, Nehmen und Beenden ohne Desktop pruefbar sind.
@@ -171,18 +98,13 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         var target = new ScreenTarget(new Rdp.RdpOptions { Host = "test" }, Info: info);
         var live = new Live
         {
-            Token = NewToken(), Owner = owner, Stream = new ScreenStream(target.Options, 16_000, log), Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _time.GetUtcNow(),
-            Run = run ?? Task.Delay(Timeout.Infinite, stop.Token), Handle = NewHandle(), AppSession = appSession, Info = info, Alive = alive ?? (_ => Task.FromResult(true)),
+            Owner = owner, Stream = new ScreenStream(target.Options, 16_000, log), Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _list.Now,
+            Run = run ?? Task.Delay(Timeout.Infinite, stop.Token), AppSession = appSession, Info = info, Alive = alive ?? (_ => Task.FromResult(true)), Ends = EndedLiveAsync,
         };
-        lock (_keptGate)
-        {
-            _kept[live.Token] = live;
-            _byHandle[live.Handle] = live;
-        }
-
+        _list.Add(live);
         if (!watched)
         {
-            Detach(live, TimeSpan.FromMinutes(5), "test", 0);
+            _list.Detach(live, TimeSpan.FromMinutes(5), "test", 0);
         }
 
         return live.Handle;
@@ -210,14 +132,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         if (!string.IsNullOrEmpty(takeHandle))
         {
             // Kennung -> Token nur fuer den Besitzer; unbekannt, beendet und fremd ergeben dasselbe (leeres Token, dieselbe Antwort "abgelehnt")
-            string? token = null;
-            lock (_keptGate)
-            {
-                if (_byHandle.TryGetValue(takeHandle, out var l) && !l.Ended && l.Owner == (owner ?? Guid.Empty))
-                {
-                    token = l.Token;
-                }
-            }
+            var token = _list.TokenOf<Live>(owner ?? Guid.Empty, takeHandle);
 
             resume = token ?? "-";
         }
@@ -234,7 +149,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             return;
         }
 
-        if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false) && !(await EvictOldestWaitingAsync(owner ?? Guid.Empty).ConfigureAwait(false) && await _slots.WaitAsync(0, ct).ConfigureAwait(false)))
+        if (!await _slots.WaitAsync(0, ct).ConfigureAwait(false) && !(await _list.EvictOldestWaitingAsync(owner ?? Guid.Empty).ConfigureAwait(false) && await _slots.WaitAsync(0, ct).ConfigureAwait(false)))
         {
             await FinishAsync(ws, ScreenProtocol.Error(ErrorBusy, "Zu viele gleichzeitige Verbindungen."), ct).ConfigureAwait(false);
             return;
@@ -260,40 +175,34 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
     // ---- eine Sitzung, die vom WebSocket unabhaengig lebt ----
 
-    private sealed class Live
+    private sealed class Live : KeptLive
     {
-        public required string Token;                       // unter _keptGate: wechselt bei jedem Anhaengen (RotateToken)
-        public readonly Queue<string> RetiredTokens = new();  // unter _keptGate: die letzten abgeloesten Token; sie bekommen "uebernommen" statt der Sitzung
-        public volatile bool EndedElsewhere;                // die Person hat sie auf einem anderen Geraet beendet ("Neue Sitzung" dort): dem Betrachter 779 sagen
-        public required Guid Owner;
         public required ScreenStream Stream;
         public required Task Run;
-        public required CancellationTokenSource Stop;
-        public required SessionLease Lease;
         public required ScreenTarget Target;
         public required long Started;
-        public required string Handle;                      // oeffentlich: steht in der Liste und im Ticket zum Nehmen, oeffnet allein nichts
-        public Guid AppSession;                             // die App-Sitzung, die die Sitzung zuletzt hatte (Guid.Empty: unbekannt)
-        public KeptInfo? Info;
-        public required DateTimeOffset StartedAt;
-        public DateTimeOffset? DetachedSince;               // unter Gate; null solange ein Browser dran ist
-        public Func<CancellationToken, Task<bool>> Alive = _ => Task.FromResult(true);
-
-        // Ein Browser zur Zeit: wer sich anhaengt, nimmt der Vorgaengerin den Platz (Cancel), wartet bis sie fertig ist und haelt dann die Sperre.
-        public readonly SemaphoreSlim AttachLock = new(1, 1);
-        public CancellationTokenSource? Attached;          // unter Gate: haelt den laufenden Anschluss an, damit der naechste Browser ihn nimmt (siehe ServeAsync)
-        public CancellationTokenSource? Claim;             // unter Gate: die Wiederaufnahme, die auf die Sperre wartet oder gerade anbindet; eine neuere nimmt ihr den Platz
-        public volatile bool Detached;                      // kein Browser dran (Ereignisse werden verworfen)
-        public volatile bool Ended;
-        public volatile bool TakenOver;                     // ein anderer Browser hat sich angehaengt, waehrend dieser dran war: dem alten wird "uebernommen" gesagt
-        public CancellationTokenSource? Waiting;            // Verwerfen und Ablaufzeit
         public Task? Drain;
-        public readonly Lock Gate = new();
+        public required Func<Live, Task> Ends;
+
+        protected internal override void Park(CancellationToken ct)
+        {
+            Stream.Park();
+            Drain = DrainAsync(Stream, ct);
+        }
+
+        protected internal override async Task UnparkAsync()
+        {
+            var drain = Drain;
+            Drain = null;
+            if (drain is not null)
+            {
+                try { await drain.ConfigureAwait(false); }
+                catch (OperationCanceledException) { /* gewollt */ }
+            }
+        }
+
+        protected internal override Task CloseAsync() => Ends(this);
     }
-
-    private static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-
-    private static string NewHandle() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).Replace('+', '-').Replace('/', '_').TrimEnd('=');      // 128 Bit, nie das Token
 
     private async Task<Live?> StartAsync(WebSocket ws, ScreenTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, Guid owner, VideoCodecs clientCodecs, Guid appSession)
     {
@@ -305,7 +214,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         }
 
         var stop = new CancellationTokenSource();
-        var lease = await OpenLeaseAsync(owner, target.Slot, () => stop.Cancel()).ConfigureAwait(false);
+        var lease = await _list.OpenLeaseAsync(_sessions, owner, target.Slot, () => stop.Cancel()).ConfigureAwait(false);
         if (lease is null)
         {
             stop.Dispose();
@@ -319,19 +228,12 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         log.LogInformation("Bildschirm-Verbindung offen ({Protocol}; der Browser kann {Codecs})", target.Vnc is null ? "RDP" : "VNC", clientCodecs);
         var live = new Live
         {
-            Token = NewToken(), Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _time.GetUtcNow(),
-            Run = stream.RunAsync(stop.Token), Alive = sessionAlive, Handle = NewHandle(), AppSession = appSession, Info = target.Info,
+            Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _list.Now,
+            Run = stream.RunAsync(stop.Token), Alive = sessionAlive, AppSession = appSession, Info = target.Info, Ends = EndedLiveAsync,
         };
         if (Keep is not null)
         {
-            lock (_keptGate)
-            {
-                _kept[live.Token] = live;
-                if (live.Info is not null)
-                {
-                    _byHandle[live.Handle] = live;          // nur Sitzungen mit Info (nicht Quick Connect) stehen in der Liste und lassen sich nehmen
-                }
-            }
+            _list.Add(live);          // nur Sitzungen mit Info (nicht Quick Connect) stehen in der Liste und lassen sich nehmen
         }
 
         // Endet der ferne Rechner, waehrend kein Browser dran ist, raeumt das hier auf (sonst haette niemand mehr einen Grund dazu)
@@ -346,19 +248,14 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         if (live.Detached)
         {
             log.LogInformation("Wartende Sitzung: der ferne Rechner hat sie beendet.");
-            await EndAsync(live).ConfigureAwait(false);
+            await _list.EndAsync(live).ConfigureAwait(false);
         }
     }
 
     private async Task ResumeAsync(WebSocket ws, string token, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan sessionCheck, Guid owner, VideoCodecs clientCodecs, Guid appSession, bool viaHandle = false, Action<TransferRecord>? transferLog = null)
     {
-        Live? live;
-        var retired = false;
-        lock (_keptGate)
-        {
-            _kept.TryGetValue(token, out live);
-            retired = live is not null && live.Token != token;
-        }
+        var (found, retired) = _list.ByToken(token);
+        var live = found as Live;          // a terminal's token is unknown here, like a foreign one
 
         // Ein abgeloestes Token (ein anderes Geraet hat die Sitzung seitdem genommen, und dieses hat die Meldung verpasst, etwa ein gesperrtes Handy):
         // nie still zuruecknehmen, sondern "uebernommen" sagen; zurueckholen geht nur ueber die Kennung mit Rueckfrage (kept/take mit confirm)
@@ -385,138 +282,26 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             live.AppSession = appSession;          // ab jetzt gilt die Abmeldung dieser App-Sitzung (dieses Geraets)
         }
 
-        // Der Anspruch wird in einem Schritt unter dem Gate angemeldet: wer gerade dran ist (Attached) und wer noch auf die Sperre wartet (Claim) wird abgeloest,
-        // die zuletzt gekommene Wiederaufnahme gewinnt immer. Ohne das lasen zwei gleichzeitige beide "niemand dran" und die zweite wartete fuer immer.
         using var claim = new CancellationTokenSource();
-        CancellationTokenSource? previous, waiting;
-        lock (live.Gate)
+        switch (await _list.ClaimAsync(live, claim, viaHandle, ct).ConfigureAwait(false))
         {
-            previous = live.Attached;
-            waiting = live.Claim;
-            live.Claim = claim;
-        }
-
-        live.TakenOver = previous is not null;
-        try { previous?.Cancel(); }
-        catch (ObjectDisposedException) { /* war schon fertig */ }
-        try { waiting?.Cancel(); }
-        catch (ObjectDisposedException) { /* war schon fertig */ }
-        var superseded = false;
-        try
-        {
-            using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, claim.Token);
-            await live.AttachLock.WaitAsync(either.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            superseded = claim.IsCancellationRequested && !ct.IsCancellationRequested;
-            ReleaseClaim(live, claim);
-            if (superseded)
-            {
+            case KeptSessions.Claimed.Cancelled:
+                return;
+            case KeptSessions.Claimed.Superseded or KeptSessions.Claimed.Overtaken:
                 // Eine neuere Wiederaufnahme hat den Platz bekommen: dieser Browser erfaehrt es, statt auf "verbinden" stehenzubleiben
                 await FinishAsync(ws, ScreenProtocol.Taken(), ct).ConfigureAwait(false);
                 await CloseAsync(ws).ConfigureAwait(false);
-            }
-
-            return;
-        }
-
-        // Ab hier gehoert die Sperre uns; ServeAsync gibt sie frei
-        if (live.Ended)
-        {
-            ReleaseClaim(live, claim);
-            live.AttachLock.Release();
-            await FinishAsync(ws, ScreenProtocol.ResumeFailed(), ct).ConfigureAwait(false);
-            await CloseAsync(ws).ConfigureAwait(false);
-            return;
-        }
-
-        if (claim.IsCancellationRequested)
-        {
-            // Die Sperre kam an, aber eine neuere Wiederaufnahme hat uns schon abgeloest
-            ReleaseClaim(live, claim);
-            live.AttachLock.Release();
-            await FinishAsync(ws, ScreenProtocol.Taken(), ct).ConfigureAwait(false);
-            await CloseAsync(ws).ConfigureAwait(false);
-            return;
-        }
-
-        await StopWaitingAsync(live).ConfigureAwait(false);
-
-        // Ein neues Token nur bei einer Uebernahme (ein anderer Anschluss war dran, oder genommen ueber die Kennung); ein einfaches Wiederverbinden behaelt es,
-        // sonst saehe ein Handy, dem die Antwort mit dem neuen Token unterwegs verloren ging, beim naechsten Versuch faelschlich "uebernommen"
-        if (previous is not null || waiting is not null || viaHandle)
-        {
-            RotateToken(live);
+                return;
+            case KeptSessions.Claimed.Gone:
+                await FinishAsync(ws, ScreenProtocol.ResumeFailed(), ct).ConfigureAwait(false);
+                await CloseAsync(ws).ConfigureAwait(false);
+                return;
         }
 
         log.LogInformation("Sitzung wieder aufgenommen nach {Seconds} s", (Environment.TickCount64 - live.Started) / 1000);
         live.Stream.SetClientCodecs(clientCodecs);
         live.Stream.Resume();
         await ServeAsync(ws, live, sessionAlive, ct, sessionCheck, alreadyLocked: true, claim: claim, transferLog: transferLog).ConfigureAwait(false);
-    }
-
-    private const int MaxRetiredTokens = 8;
-
-    private static void ReleaseClaim(Live live, CancellationTokenSource claim)
-    {
-        lock (live.Gate)
-        {
-            if (ReferenceEquals(live.Claim, claim))
-            {
-                live.Claim = null;
-            }
-        }
-    }
-
-    // Jeder Anschluss bekommt ein neues Token (ServeAsync nennt es dem Browser in Nachricht 11); das alte bleibt eine Weile als "abgeloest" bekannt.
-    private void RotateToken(Live live)
-    {
-        lock (_keptGate)
-        {
-            var old = live.Token;
-            live.Token = NewToken();
-            _kept[live.Token] = live;
-            live.RetiredTokens.Enqueue(old);
-            while (live.RetiredTokens.Count > MaxRetiredTokens)
-            {
-                var gone = live.RetiredTokens.Dequeue();
-                if (_kept.TryGetValue(gone, out var l) && ReferenceEquals(l, live))
-                {
-                    _kept.Remove(gone);
-                }
-            }
-        }
-    }
-
-    /// <summary>Haelt das Verwerfen der Ereignisse und die Ablaufzeit an (ein Browser kommt).</summary>
-    private static async Task StopWaitingAsync(Live live)
-    {
-        CancellationTokenSource? waiting;
-        Task? drain;
-        lock (live.Gate)
-        {
-            waiting = live.Waiting;
-            drain = live.Drain;
-            live.Waiting = null;
-            live.Drain = null;
-            live.Detached = false;
-            live.DetachedSince = null;
-        }
-
-        if (waiting is not null)
-        {
-            try { await waiting.CancelAsync().ConfigureAwait(false); }
-            catch (ObjectDisposedException) { /* egal */ }
-        }
-
-        if (drain is not null)
-        {
-            try { await drain.ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* gewollt */ }
-        }
-
-        waiting?.Dispose();
     }
 
     private enum Outcome { BrowserGone, UserEnded, SessionDead, RemoteEnded, Replaced }
@@ -534,25 +319,10 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // ein, der alte Browser saehe einen Abriss, nicht "uebernommen", und holte sich die Sitzung mit seinem Token zurueck: Ping-Pong zwischen zwei Geraeten).
         // Dann sagt der Server dem alten Browser "uebernommen" und schliesst sauber.
         using var takenAway = new CancellationTokenSource();
-        var superseded = false;
         Action<TransferRecord>? audited = null;      // the audit call of this browser; taken off the stream when it leaves, so a later transfer is not written under its name
-        lock (live.Gate)
+        if (KeptSessions.BeginAttach(live, takenAway, claim))
         {
-            live.Attached = takenAway;
-            if (claim is not null)
-            {
-                superseded = claim.IsCancellationRequested;     // eine neuere Wiederaufnahme kam zwischen Sperre und hier: sie wartet, also gleich weitergeben
-                if (ReferenceEquals(live.Claim, claim))
-                {
-                    live.Claim = null;      // ab jetzt ist die Anbindung selbst der Anspruch
-                }
-            }
-        }
-
-        live.TakenOver = superseded;
-        if (superseded)
-        {
-            takenAway.Cancel();
+            takenAway.Cancel();          // eine neuere Wiederaufnahme kam zwischen Sperre und hier: sie wartet, also gleich weitergeben
         }
 
         byte[]? last = null;
@@ -665,23 +435,17 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             // Die Leitung riss ab, und es gibt etwas zu erhalten: warten. Alles andere beendet die Sitzung wirklich.
             if (outcome == Outcome.BrowserGone && Keep is { } keepIt && !live.Run.IsCompleted && !live.Ended)
             {
-                Detach(live, keepIt, gone, (Environment.TickCount64 - attachedAt) / 1000);
+                _list.Detach(live, keepIt, gone, (Environment.TickCount64 - attachedAt) / 1000);
             }
             else
             {
-                await EndAsync(live).ConfigureAwait(false);
+                await _list.EndAsync(live).ConfigureAwait(false);
                 log.LogInformation("Bildschirm-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - live.Started) / 1000, live.Lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
             }
         }
         finally
         {
-            lock (live.Gate)
-            {
-                if (ReferenceEquals(live.Attached, takenAway))
-                {
-                    live.Attached = null;
-                }
-            }
+            KeptSessions.EndAttach(live, takenAway);
 
             if (audited is not null && ReferenceEquals(live.Stream.TransferLog, audited))
             {
@@ -744,96 +508,17 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     private bool GivenToANewer(Live live)
     {
         static (string, int, string) Desk(Live l) => l.Target.Vnc is { } vnc ? (vnc.Host, vnc.Port, "") : (l.Target.Options.Host, l.Target.Options.Port, l.Target.Options.UserName);
-        var now = _time.GetUtcNow();
-        lock (_keptGate)
-        {
-            return _kept.Values.Any(o => !ReferenceEquals(o, live) && !o.Ended && o.Owner == live.Owner && o.StartedAt >= live.StartedAt && now - o.StartedAt < TakenWithin && Desk(o) == Desk(live));
-        }
-    }
-
-    // Kein Browser mehr: die Sitzung pausiert, Ereignisse werden verworfen, nach "keepFor" (oder wenn die App-Sitzung weg ist) endet sie.
-    private void Detach(Live live, TimeSpan keepFor, string reason, long connectedSeconds)
-    {
-        live.Stream.Park();
-        var waiting = new CancellationTokenSource();
-        lock (live.Gate)
-        {
-            live.Detached = true;
-            live.DetachedSince = _time.GetUtcNow();
-            live.Waiting = waiting;
-            live.Drain = DrainAsync(live.Stream, waiting.Token);
-        }
-
-        // Der Grund ist das, was fehlte, um ein staendiges Neuverbinden zu deuten: "Leitung abgerissen" (ohne Close-Frame) kommt vom Netz zwischen Handy und
-        // Server, "Browser schloss selbst" vom Browser (Seite war im Hintergrund, Neuladen, eigenes Neuverbinden), "abgebrochen" von einer neuen Verbindung derselben Sitzung.
-        log.LogInformation("Browser weg nach {Connected} s ({Reason}): die Sitzung bleibt {Seconds} s erhalten.", connectedSeconds, reason, (int)keepFor.TotalSeconds);
-        _ = ExpireAsync(live, keepFor, waiting.Token);
-        _ = EnforceUnwatchedCapAsync(live.Owner);
+        var now = _list.Now;
+        return _list.All<Live>().Any(o => !ReferenceEquals(o, live) && !o.Ended && o.Owner == live.Owner && o.StartedAt >= live.StartedAt && now - o.StartedAt < TakenWithin && Desk(o) == Desk(live));
     }
 
     // ---- Platz schaffen: wartende Sitzungen verdraengen die neuen nicht, sondern umgekehrt (aelteste zuerst) ----
 
     /// <summary>Beendet die am laengsten wartende Sitzung dieser Person (Grund "limit"); false, wenn keine wartet.</summary>
-    internal async Task<bool> EvictOldestWaitingAsync(Guid owner)
-    {
-        Live? oldest;
-        lock (_keptGate)
-        {
-            oldest = _kept.Values.Where(l => !l.Ended && l.Detached && l.Owner == owner).OrderBy(l => l.DetachedSince ?? l.StartedAt).FirstOrDefault();
-        }
-
-        if (oldest is null)
-        {
-            return false;
-        }
-
-        var snapshot = Snapshot(oldest);
-        log.LogInformation("Wartende Sitzung beendet, um Platz zu schaffen (Obergrenze).");
-        await EndAsync(oldest).ConfigureAwait(false);
-        if (KeptEnded is { } hook)
-        {
-            try { await hook(snapshot, "limit").ConfigureAwait(false); }
-            catch (Exception e) when (e is not OutOfMemoryException) { log.LogDebug("Verlauf: {Type}", e.GetType().Name); }
-        }
-
-        return true;
-    }
-
-    private async Task EnforceUnwatchedCapAsync(Guid owner)
-    {
-        try
-        {
-            while (true)
-            {
-                int waiting;
-                lock (_keptGate)
-                {
-                    waiting = _kept.Values.Count(l => !l.Ended && l.Detached && l.Owner == owner);
-                }
-
-                if (waiting <= MaxUnwatchedPerUser || !await EvictOldestWaitingAsync(owner).ConfigureAwait(false))
-                {
-                    return;
-                }
-            }
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            log.LogDebug("Obergrenze der wartenden Sitzungen: {Type} {Message}", e.GetType().Name, e.Message);
-        }
-    }
+    internal Task<bool> EvictOldestWaitingAsync(Guid owner) => _list.EvictOldestWaitingAsync(owner);
 
     /// <summary>Ein Platz in der Obergrenze der Person; ist sie erreicht, endet zuerst die aelteste wartende Sitzung (die neue wird nicht abgelehnt, solange es eine gibt).</summary>
-    internal async Task<SessionLease?> OpenLeaseAsync(Guid owner, string? slot, Action onReplaced)
-    {
-        var lease = _sessions.TryOpen(owner, slot, onReplaced);
-        while (lease is null && await EvictOldestWaitingAsync(owner).ConfigureAwait(false))
-        {
-            lease = _sessions.TryOpen(owner, slot, onReplaced);
-        }
-
-        return lease;
-    }
+    internal Task<SessionLease?> OpenLeaseAsync(Guid owner, string? slot, Action onReplaced) => _list.OpenLeaseAsync(_sessions, owner, slot, onReplaced);
 
     /// <summary>Der Grund, warum die erste der Aufgaben der Leitung zum Browser endete, als kurzer Text fuers Log (keine Inhalte).</summary>
     private static string WhyBrowserGone(string leg, Task first, WebSocket ws) =>
@@ -854,79 +539,8 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         catch (OperationCanceledException) { /* ein Browser kommt zurueck */ }
     }
 
-    private async Task ExpireAsync(Live live, TimeSpan keepFor, CancellationToken ct)
+    private async Task EndedLiveAsync(Live live)
     {
-        try
-        {
-            var until = Environment.TickCount64 + (long)keepFor.TotalMilliseconds;
-            while (true)
-            {
-                var left = until - Environment.TickCount64;
-                if (left <= 0)
-                {
-                    log.LogInformation("Wartende Sitzung abgelaufen, wird beendet.");
-                    break;
-                }
-
-                await Task.Delay((int)Math.Min(left, WaitCheck.TotalMilliseconds), ct).ConfigureAwait(false);
-                if (Environment.TickCount64 < until && !await live.Alive(ct).ConfigureAwait(false))
-                {
-                    log.LogInformation("Wartende Sitzung: die App-Sitzung ist beendet, die Sitzung wird beendet.");
-                    break;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            return;                // ein Browser ist zurueck oder die Sitzung endet anderswo
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            log.LogDebug("Wartende Sitzung: {Type} {Message}", e.GetType().Name, e.Message);
-        }
-
-        await EndAsync(live).ConfigureAwait(false);
-    }
-
-    private async Task EndAsync(Live live)
-    {
-        lock (live.Gate)
-        {
-            if (live.Ended)
-            {
-                return;
-            }
-
-            live.Ended = true;
-        }
-
-        lock (_keptGate)
-        {
-            foreach (var t in live.RetiredTokens.Append(live.Token))
-            {
-                if (_kept.TryGetValue(t, out var current) && ReferenceEquals(current, live))
-                {
-                    _kept.Remove(t);
-                }
-            }
-
-            if (_byHandle.TryGetValue(live.Handle, out var byHandle) && ReferenceEquals(byHandle, live))
-            {
-                _byHandle.Remove(live.Handle);
-            }
-        }
-
-        try { await live.Stop.CancelAsync().ConfigureAwait(false); }
-        catch (ObjectDisposedException) { /* egal */ }
-        CancellationTokenSource? waiting;
-        lock (live.Gate)
-        {
-            waiting = live.Waiting;
-            live.Waiting = null;
-        }
-
-        try { waiting?.Cancel(); }
-        catch (ObjectDisposedException) { /* egal */ }
         try { await live.Run.ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException or RdpException or SocketException or TimeoutException)
         {
@@ -946,20 +560,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     }
 
     /// <summary>Beendet alle Sitzungen (Server faehrt herunter): die RDP-Verbindungen werden getrennt.</summary>
-    public void Dispose()
-    {
-        Live[] all;
-        lock (_keptGate)
-        {
-            all = [.. _kept.Values];
-        }
-
-        foreach (var live in all)
-        {
-            try { live.Stop.Cancel(); }
-            catch (ObjectDisposedException) { /* egal */ }
-        }
-    }
+    public void Dispose() => _list.StopAll();
 
     /// <summary>Stream -> Browser. Der einzige, der sendet; Puffer kommen aus dem Pool.</summary>
     // stopReading haelt nur das Warten auf das naechste Ereignis an (Uebernahme durch einen anderen Browser); ct bricht auch ein laufendes Senden ab.

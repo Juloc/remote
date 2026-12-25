@@ -8,16 +8,14 @@ export function inDeskWindow({ hasDesk, framed, deskOrigin }) {
   return !!hasDesk && !!framed && typeof deskOrigin === 'string' && deskOrigin !== '';
 }
 
-/** The colour of the fixed row (cat-0 to cat-9) for the main key in the window's bar: the violet of the app. */
-export const ADD_COLOUR = 6;
-
 /**
+ * The main key takes no colour of its own: the desk draws it in the person's accent, as every key of the bar.
  * What the start page puts into the title bar of its window, by what the desk says it can (base.desk.hello): null for a desk without a bar. A desk before the groups knows no sign for the plus and would drop the key with it.
  * <whole>: a desk that keeps the window's name beside the tools ('title', base decision 1047) has the name, the key and the window keys in one line, so the page's own row at the top goes; an older one keeps the row.
  */
 export function startBar(can, words) {
   if (!Array.isArray(can) || !can.includes('bar')) return null;
-  const tool = { id: 'add', ...(can.includes('groups') ? { icon: 'plus', go: true, colour: ADD_COLOUR } : {}), text: words, label: words };
+  const tool = { id: 'add', ...(can.includes('groups') ? { icon: 'plus', go: true } : {}), text: words, label: words };
   return { tools: [tool], whole: can.includes('title') };
 }
 
@@ -45,18 +43,6 @@ export function opensHere(href, win = window) {
   if (!first) return false;
   const u = new URL(first, win.location.href), at = new URL(href, u);
   return u.pathname.replace(/\/terminal$/i, '') === at.pathname.replace(/\/terminal$/i, '') && u.search === at.search;
-}
-
-/**
- * In a window of the desk the arrow of the title bar (base decision 1061) is off for a page that ends something when it is left: leaving a terminal closes its shell and every program in it, with one press and no question. The
- * page's hidden ways back stop being ways back, and the desk hears "nowhere to go", again after each change of the history entry (the base says its own word there).
- */
-export function noWayBack(win = window, doc = document) {
-  if (!inDeskWindow(readDeskPage(win, doc))) return;
-  for (const a of doc.querySelectorAll('a[data-back]')) a.removeAttribute('data-back');
-  const say = () => win.baseDesk?.back?.(false);
-  const start = () => { say(); win.navigation?.addEventListener('currententrychange', say); };
-  if (doc.readyState === 'complete') start(); else win.addEventListener('load', start, { once: true });
 }
 
 /** Names this window in the desk (the title bar and the taskbar); dock.js may load after this module, so it waits for the load. */

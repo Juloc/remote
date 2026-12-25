@@ -105,8 +105,21 @@ public static class SessionDoors
     {
         if (!ctx.WebSockets.IsWebSocketRequest) { await HttpErrors.WriteAsync(ctx, Error.Invalid("session.websocket", "A WebSocket is expected.")); return; }
         if (await EnterAsync(ctx, socket: true) is not var (scope, caller)) return;
-        var target = ctx.RequestServices.GetRequiredService<SshTickets>().Take(ctx.Request.Query["ticket"].ToString(), caller.UserId, caller.SessionId);
-        if (target is null) { await HttpErrors.WriteAsync(ctx, NoTicket); return; }
+        // a ticket (a new shell), the token of a kept one (a resume after a break) or a ticket that takes a kept one by its handle (as the picture's door)
+        var query = ctx.Request.Query;
+        var resume = query["resume"].ToString() is { Length: > 0 and <= 64 } r ? r : null;
+        SshTarget? target = null;
+        string? takeHandle = null;
+        if (query["take"].ToString() is { Length: > 0 } take)
+        {
+            takeHandle = ctx.RequestServices.GetRequiredService<ScreenTickets>().Redeem(take, caller.UserId, caller.SessionId)?.Kept?.Handle;
+            if (takeHandle is null) { await HttpErrors.WriteAsync(ctx, NoTicket); return; }
+        }
+        else if (resume is null)
+        {
+            target = ctx.RequestServices.GetRequiredService<SshTickets>().Take(query["ticket"].ToString(), caller.UserId, caller.SessionId);
+            if (target is null) { await HttpErrors.WriteAsync(ctx, NoTicket); return; }
+        }
         await scope.Sql.ReleaseAsync();
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
         // the administrator's switch holds at every file, not only when the terminal was opened
@@ -114,7 +127,8 @@ public static class SessionDoors
         var settings = ctx.RequestServices.GetRequiredService<SessionSettings>();
         var audit = ctx.RequestServices.GetRequiredService<TransferAudit>();
         await relay.RunAsync(ws, target, ct => scope.CallerStillHoldsAsync(ct).AsTask(), ctx.RequestAborted,
-            uploadAllowed: async ct => { await settings.CurrentAsync(ct); return relay.UploadEnabled; }, transferLog: audit.For(caller.Name, scope.Client.Address));
+            uploadAllowed: async ct => { await settings.CurrentAsync(ct); return relay.UploadEnabled; }, transferLog: audit.For(caller.Name, scope.Client.Address),
+            owner: caller.UserId, appSession: caller.SessionId, resume: resume, takeHandle: takeHandle);
     }
 
     /// <summary>
