@@ -3,6 +3,8 @@
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
+
+- The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
 - Changed: leaving a terminal no longer ends it. Back on the phone or in the browser, the arrow of the JulOS window, a closed tab: the shell goes on for the keep time (setting "keep time", 5 minutes unless changed) and comes back with what it wrote meanwhile. "Trennen", "Abmelden" and signing out still end it. With the keep time set to 0 the page asks before it leaves.
 - Fixed: the "+ Computer" key in a JulOS window has the accent colour you chose in JulOS, not always violet.
 - Changed: in a window of JulOS the start page has one line only: the name, "+ Computer" in violet and the window keys. The second row with the name and the profile is gone.
