@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- On a phone two fingers scroll at the pointer, also at the edge of a zoomed picture
 - On a phone two fingers scroll what is under the pointer (they scrolled what lay under the fingers), and at the edge of a zoomed picture they go on scrolling the machine
 - On a phone a tap clicks where the pointer is seen, and the picture stays when the keyboard opens
 - On a phone used as a touchpad a tap clicks where the pointer is seen, also after the keyboard opened or closed (it clicked in the middle), and the picture above the keyboard shows the pointer
