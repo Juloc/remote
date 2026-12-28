@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- On a phone a tap clicks where the pointer is seen, and the picture stays when the keyboard opens
 - On a phone used as a touchpad a tap clicks where the pointer is seen, also after the keyboard opened or closed (it clicked in the middle), and the picture above the keyboard shows the pointer
 - On a phone, Enter reaches the machine again and stands in the key row; the typing field is the one of the old JulOS
 - On a phone, Enter reaches the machine again (Android jumped into another hidden field instead, and the picture shrank); the typing field is the one of JulOS 0.37 again, Enter stands in the key row, pasted lines stay lines,
