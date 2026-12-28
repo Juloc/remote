@@ -5,7 +5,7 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 import { mouseState } from './mouse.js';
-import { padStep, keptPoint } from './touch-pointer.js';
+import { padStep, keptPoint, panRest } from './touch-pointer.js';
 import { TouchGestures, TOUCH_DEFAULTS, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
 import { viewTransform } from './fit.js';
 import { pinchK, zoomPercent } from './sizegate.js';
@@ -100,7 +100,7 @@ export function attachTouch(o) {
         // with the keyboard open the picture itself moves first, what is left scrolls the machine
         const rest = o.panBy && a.fdy ? o.panBy(a.fdy) : 1;
         const n = wheel.add(a.dx, a.dy * rest); if (!n.v && !n.h) break;
-        const q = remoteXY(a.x, a.y);
+        const q = cfg.mode === 'pad' ? padPoint() : remoteXY(a.x, a.y);          // a touchpad scrolls what is under the pointer, wherever the fingers lie
         // one notch per message: the remote machine counts one notch for each, whatever the value (measured in JulOS)
         for (let i = 0; i < Math.min(Math.abs(n.v), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, n.v > 0 ? -120 : 120, 0));
         for (let i = 0; i < Math.min(Math.abs(n.h), 8); i++) c.sendMouseState(mouseState(q.x, q.y, false, false, false, false, false, false, false, 0, n.h > 0 ? 120 : -120));
@@ -122,7 +122,13 @@ export function attachTouch(o) {
       if (a.start || !zoomFrom) zoomFrom = { view: { ...view } };
       view = zoomAbout(zoomFrom.view, a.ratio, { x: a.from.x - r.left, y: a.from.y - r.top }, { x: a.x - r.left, y: a.y - r.top }, b);
     } else if (a.type === 'zoomEnd') { zoomFrom = null; if (view.z < 1.05) view = { ...VIEW_ONE }; }
-    else view = panView(view, a.dx, a.dy, b);
+    else {
+      const was = view;
+      view = panView(view, a.dx, a.dy, b);
+      // the zoomed picture moves first; at its edge the same two fingers scroll the machine
+      const rest = panRest(was, view, a.dx, a.dy), sign = cfg.scrollDir === 'natural' ? -1 : 1;
+      if (rest.dx || rest.dy) chain = chain.then(() => exec({ type: 'scroll', dx: sign * rest.dx, dy: sign * rest.dy, x: a.x, y: a.y })).catch(() => {});
+    }
     applyView();
   }
   const surface = bindSurface(o.stage, g, (acts) => {
