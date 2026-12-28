@@ -71,7 +71,11 @@ public static class SessionDoors
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
         scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
-        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(ctx.RequestServices.GetRequiredService<AppId>(), request.IsHttps)], ctx.RequestAborted);
+        var app = ctx.RequestServices.GetRequiredService<AppId>();
+        // the session of a window of the desk counts too, and a renewed one goes back to the browser (as in the base's own doors)
+        var cookie = Cookies.ReadSession(app, request);
+        var caller = await scope.ResolveCallerAsync(cookie.Value, ctx.RequestAborted);
+        if (scope.NewSessionToken is { } fresh) Cookies.WriteSession(ctx.Response, request, app, fresh, cookie.Framed);
         if (caller is null) { await HttpErrors.WriteAsync(ctx, Error.Unauthorized()); return null; }
         if (!scope.Allows(RemotePermissions.Use)) { await HttpErrors.WriteAsync(ctx, Error.Forbidden()); return null; }
         return (scope, caller);
