@@ -11,6 +11,9 @@ export function padStep(pos, dx, dy, scale, w, h) {
   return { x: clamp(x0 + dx / s, w), y: clamp(y0 + dy / s, h) };
 }
 
+/** The pointer after the picture was fitted again: where it was, at the edge when the machine became smaller; a picture without a size changes nothing. */
+export const keptPoint = (pos, w, h) => (pos && w > 0 && h > 0 ? padStep(pos, 0, 0, 1, w - 1, h - 1) : pos);
+
 /** Muss eine wartende Bewegung vor diesem Zustand hinaus? Ja bei jeder Taste, die sich aendert, und bei jedem Radschritt: so bleiben Reihenfolge und Klickstelle genau. */
 export function flushesMove(state, last) {
   if (state.wheel || state.hwheel || state.up || state.down) return true;

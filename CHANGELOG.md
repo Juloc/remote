@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- On a phone used as a touchpad a tap clicks where the pointer is seen, also after the keyboard opened or closed (it clicked in the middle), and the picture above the keyboard shows the pointer
 - On a phone, Enter reaches the machine again (Android jumped into another hidden field instead, and the picture shrank); the typing field is the one of JulOS 0.37 again, Enter stands in the key row, pasted lines stay lines,
   the sheet of keys stays open after a key, and full screen and zoom can be put into the row
 - Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once

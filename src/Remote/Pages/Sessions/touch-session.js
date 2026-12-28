@@ -5,7 +5,7 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 import { mouseState } from './mouse.js';
-import { padStep } from './touch-pointer.js';
+import { padStep, keptPoint } from './touch-pointer.js';
 import { TouchGestures, TOUCH_DEFAULTS, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
 import { viewTransform } from './fit.js';
 import { pinchK, zoomPercent } from './sizegate.js';
@@ -139,7 +139,13 @@ export function attachTouch(o) {
     setConfig,
     openSettings: () => openTouchSettings({ get: () => cfg, set: setConfig }),
     /** The picture was fitted: the margins around it are the base of the view. */
-    fitted(x, y) { base = { x, y }; pad = null; applyView(); },
+    fitted(x, y) {
+      base = { x, y };
+      // the pointer stays where it is seen: a keyboard that opens or closes fits the picture again, and the next tap must click there and not in the middle; a machine that became smaller has it at its edge
+      const d = o.getDisplay();
+      if (d) pad = keptPoint(pad, d.getWidth(), d.getHeight());
+      applyView();
+    },
     resetView,
     /** One step of the zoom buttons on the picture itself, about the middle of the stage; false when this touch mode has no zoom of the view. */
     stepView(dir) {
@@ -148,6 +154,8 @@ export function attachTouch(o) {
       view = zoomAbout(view, dir === 'in' ? VIEW_STEP : 1 / VIEW_STEP, mid, mid, bounds()); applyView();
       return true;
     },
+    /** How far below the top of the picture the touchpad's pointer stands, in pixels of the screen; null before it was moved. */
+    pointerY: () => { const d = o.getDisplay(); return pad && d ? pad.y * d.getScale() : null; },
     /** The zoom of the view (1: none). */
     zoom: () => view.z,
     destroy() { surface.dispose(); ui.dispose(); },
