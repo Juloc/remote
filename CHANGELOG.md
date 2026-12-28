@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
 - Changed: leaving a terminal no longer ends it. Back on the phone or in the browser, the arrow of the JulOS window, a closed tab: the shell goes on for the keep time (setting "keep time", 5 minutes unless changed) and comes back with what it wrote meanwhile. "Trennen", "Abmelden" and signing out still end it. With the keep time set to 0 the page asks before it leaves.
