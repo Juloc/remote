@@ -294,8 +294,8 @@ export function buildPhoneBars(frame, a) {
     let held = [];
     const chosen = new Set(bar.items().map(identity));
     const chip = (def, text, name) => { const on = chosen.has(identity(def)); const b = button('pek' + (on ? ' sel' : ''), () => { bar.toggle(def); draw(); }, name ? sign(name) : null, document.createTextNode(text)); b.setAttribute('aria-pressed', String(on)); return b; };
-    const SIGN = { pastetext: 'paste', touchmode: ph.touch && ph.touch.mode() === 'pad' ? 'pad' : 'tap', photo: 'image', sendfile: 'upload', sendfolder: 'folder', clip: 'clip' };
-    const WORD = { pastetext: 'rs.js.paste', touchmode: 'rs.js.touch_mode', photo: 'rs.js.l_photo_send', sendfile: 'rs.js.l_file_send', sendfolder: 'rs.js.l_folder_send', clip: 'rs.js.clipboard' };
+    const SIGN = { pastetext: 'paste', touchmode: ph.touch && ph.touch.mode() === 'pad' ? 'pad' : 'tap', photo: 'image', sendfile: 'upload', sendfolder: 'folder', clip: 'clip', fullscreen: 'full', zoomout: 'minus', zoomin: 'plus' };
+    const WORD = { pastetext: 'rs.js.paste', touchmode: 'rs.js.touch_mode', photo: 'rs.js.l_photo_send', sendfile: 'rs.js.l_file_send', sendfolder: 'rs.js.l_folder_send', clip: 'rs.js.clipboard', fullscreen: 'rs.js.keyrows.a_fullscreen', zoomout: 'rs.js.zoom_out', zoomin: 'rs.js.zoom_in' };
     const NAMES = { 'chord|delete': 'rs.js.ph.k_del', 'chord|ctrl+c': 'rs.js.ph.k_ctrlc', 'mod|ctrl': 'rs.js.ph.k_ctrl', 'mod|shift': 'rs.js.ph.k_shift' };
     const make = el('div', 'pmk');
     for (const [mod, label] of HOLD_KEYS) {

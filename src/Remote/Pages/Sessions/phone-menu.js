@@ -104,7 +104,8 @@ export function drawMenu(c) {
       case 'keys': {
         const list = c.terminal && e.id === 'grid' ? TERMINAL_GRID : c.terminal && e.id === 'fkeys' ? F_KEYS : e.id === 'grid' ? KEY_GRID : F_KEYS;
         const box = el('div', 'mkg' + (e.id === 'fkeys' ? ' six' : ''));
-        for (const [, chordText, label] of list) box.append(button('', () => { c.done(); p.press(chordText); }, chordText === 'win' ? sign('win') : null, document.createTextNode(labelOf(label, t))));
+        for (const [, chordText, label] of list) box.append(button('', () => { const held = HOLD_KEYS.some(([m]) => p.hold(m) === 'once'); p.press(chordText); if (held) c.again(); },          /* the sheet stays: the next key is one press away, and the picture is above it */
+          chordText === 'win' ? sign('win') : null, document.createTextNode(labelOf(label, t))));
         out.push(box); break;
       }
       case 'hold': {

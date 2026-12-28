@@ -9,11 +9,11 @@ export const INPUT_MODES = ['rich', 'normal', 'direct'];
 export const INPUT_MODE_TEXT = { rich: 'rs.js.kbm_rich', normal: 'rs.js.kbm_normal', direct: 'rs.js.kbm_direct' };
 const MODE_KEY = 'rs.kbinput', AUTO_KEY = 'rs.autokb';
 
-/** A kept value is a mode, or it is the default (the plain text field the page had before). */
-export const normalizeInputMode = (v) => (INPUT_MODES.includes(v) ? v : 'normal');
-/** Which of the two fields takes the keys: the one that holds images, or the plain one. */
-export const fieldOf = (mode) => (normalizeInputMode(mode) === 'rich' ? 'rich' : 'input');
-/** The type of the plain field: a password field gives no suggestions. */
+/** A kept value is a mode, or it is the default of JulOS 0.37: the field that takes images too. */
+export const normalizeInputMode = (v) => (INPUT_MODES.includes(v) ? v : 'rich');
+/** Which field takes the keys: the one that holds images, the one of several lines, or the password field, which gives no suggestions. */
+export const fieldOf = (mode) => ({ rich: 'rich', direct: 'secret' })[normalizeInputMode(mode)] || 'lines';
+/** The type of the one field of the terminal: a password field gives no suggestions. */
 export const inputTypeOf = (mode) => (normalizeInputMode(mode) === 'direct' ? 'password' : 'text');
 
 const read = (storage, key) => { try { return storage.getItem(key); } catch { return null; } };

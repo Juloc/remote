@@ -58,7 +58,7 @@ import { createLoginKeeper } from './login-keep.js';
 import { MEDIA_QUERY, isPhone } from './vault-phone-logic.js';
 import { createKeyLock } from './kb-lock.js';
 import { createKeyGrab, browserKey, inTab, outRows } from './keys-grab.js';
-import { INPUT_MODE_TEXT, normalizeInputMode, fieldOf, inputTypeOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue } from './kb-mode.js';
+import { INPUT_MODE_TEXT, normalizeInputMode, fieldOf, loadInputMode, saveInputMode, loadAutoKb, saveAutoKb, kbValue, setKbValue } from './kb-mode.js';
 import { createDiagSheet } from './diag-sheet.js';
 import { audioLines, micPermission } from './audiodiag.js';
 import { MicKeeper } from './mic-keeper.js';
@@ -143,7 +143,8 @@ function RemoteSession(rootEl) {
   /* the on-screen keyboard of a phone (kbpan.js, as in JulOS 0.37): "pan" keeps the picture's size while the keyboard covers part of the stage and moves the picture so that the tapped place stays in view; "follow" lets the machine's resolution follow the smaller stage */
   const stageBase = new StageBase();
   let kbMode = normalizeKbMode((() => { try { return localStorage.getItem('rs.kbmode'); } catch { return null; } })()), panOff = 0, focusY = null;
-  const kbOpen = () => document.activeElement === kbInput;
+  let area = null;                           // what a phone still shows while its keyboard is open (phone-area.js)
+  const kbOpen = () => document.activeElement === kbInput || !!(area && area.open());          // also while another field has it: the machine keeps its size, whoever is typing
   const stageArea = new LastArea();          // a minimised window has no size: the last real one goes on
   const stageDims = () => { const cur = stageArea.of({ w: frame.stage.offsetWidth, h: frame.stage.offsetHeight }); if (!phone) return cur; stageBase.note(cur.w, cur.h, { kbOpen: kbOpen() }); return effectiveStage(kbMode, kbOpen(), cur, stageBase.size()); };
   function applyPan() {
@@ -533,17 +534,22 @@ function RemoteSession(rootEl) {
   function note(text, ms) { frame.msg.say(text, ms); }
 
   /* ---------- the keyboard of a phone: a field that holds no text, so the keys of the device reach the remote machine ---------- */
-  /* two fields, one in use (kb-mode.js): a plain one (type text, or password = no suggestions) and one that takes images from the keyboard */
-  const kbPlain = el('input', 'rs-kbin'); kbPlain.autocomplete = 'off'; kbPlain.autocapitalize = 'off'; kbPlain.spellcheck = false;
-  const kbRich = el('div', 'rs-kbin'); kbRich.contentEditable = 'true'; kbRich.setAttribute('role', 'textbox'); kbRich.autocapitalize = 'off'; kbRich.spellcheck = false;
-  for (const n of [kbPlain, kbRich]) n.setAttribute('aria-label', t('rs.js.device_keyboard'));
+  /* one field at a time, by the mode (kb-mode.js): of several lines, so that Enter is Enter and pasted lines stay lines; a password field = no suggestions; one that takes images from the keyboard */
+  const kbPlain = el('textarea', 'rs-kbin'), kbSecret = el('input', 'rs-kbin'); kbSecret.type = 'password';
+  for (const n of [kbPlain, kbSecret]) { n.autocomplete = 'off'; n.spellcheck = false; n.dataset.lpignore = 'true'; n.dataset.formType = 'other'; }
+  const kbRich = el('div', 'rs-kbin'); kbRich.contentEditable = 'true'; kbRich.setAttribute('role', 'textbox'); kbRich.spellcheck = false;
+  // the key is Enter: without the hint Android makes it "next", which leaves the field for the one after it instead of pressing anything
+  const kbFields = { lines: kbPlain, secret: kbSecret, rich: kbRich };
+  for (const n of Object.values(kbFields)) { n.setAttribute('aria-label', t('rs.js.device_keyboard')); n.setAttribute('enterkeyhint', 'enter'); n.setAttribute('autocapitalize', 'none'); n.setAttribute('autocorrect', 'off'); }
   let inputMode = loadInputMode(localStorage), autoKb = loadAutoKb(localStorage), kbInput = kbPlain;
   function applyInputMode() {
     if (document.activeElement === kbInput) kbInput.blur();
-    kbInput = fieldOf(inputMode) === 'rich' ? kbRich : kbPlain; kbPlain.type = inputTypeOf(inputMode);
+    kbInput = kbFields[fieldOf(inputMode)];
+    for (const n of Object.values(kbFields)) if (n !== kbInput) n.remove();
+    rootEl.append(kbInput);          // only the one in use is on the page: nothing can jump into another
     setKbValue(kbInput, ''); kbSync.clear();
   }
-  rootEl.append(kbPlain, kbRich); applyInputMode();
+  applyInputMode();
   function onKbInput(e) {
     if (e.currentTarget !== kbInput) return;
     const r = kbSync.feed(kbValue(kbInput), { composing: e.isComposing });
@@ -552,11 +558,17 @@ function RemoteSession(rootEl) {
     for (const ch of r.add) tap(charKeysym(ch));
     if (r.reset) { setKbValue(kbInput, ''); kbSync.clear(); }
   }
-  for (const n of [kbPlain, kbRich]) {
-    n.addEventListener('input', onKbInput); n.addEventListener('focus', kbChanged); n.addEventListener('blur', kbChanged);
-    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { if (e.key === 'Backspace' && kbValue(kbInput) && !rows.sticky.any()) return;          /* the field shows what is taken back: its input event tells how much (a correction of the keyboard counts on that text) */ e.preventDefault(); tap(NAMED[e.key]); if (e.key === 'Enter') { setKbValue(kbInput, ''); kbSync.clear(); } } });
+  function kbEnter() { setKbValue(kbInput, ''); kbSync.clear(); tap(KS.enter); }
+  /** Pictures from the keyboard (stickers, GIFs) go to the machine as files, as in JulOS 0.37. */
+  const kbFiles = (e, data) => { const files = data && data.files; if (!files || !files.length || !client) return false; e.preventDefault(); sender.sendFiles([...files]); return true; };
+  for (const n of Object.values(kbFields)) {
+    // a keyboard that names no key (229) says Enter only as a line break of the field
+    n.addEventListener('beforeinput', (e) => { if (kbFiles(e, e.dataTransfer)) return; if (!e.isComposing && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph')) { e.preventDefault(); kbEnter(); } });
+    n.addEventListener('input', onKbInput); n.addEventListener('focus', kbChanged); n.addEventListener('blur', () => { setKbValue(n, ''); kbSync.clear(); kbChanged(); });          // what was typed before belongs to the place before: a correction must not take it back somewhere else
+    n.addEventListener('keydown', (e) => { if (e.key in NAMED && !e.isComposing) { if (e.key === 'Backspace' && kbValue(kbInput) && !rows.sticky.any()) return;          /* the field shows what is taken back: its input event tells how much (a correction of the keyboard counts on that text) */ e.preventDefault(); if (e.key === 'Enter') kbEnter(); else tap(NAMED[e.key]); } });
   }
-  kbRich.addEventListener('paste', (e) => { const files = e.clipboardData && e.clipboardData.files; if (files && files.length && client) { e.preventDefault(); sender.sendFiles(files); } });      // an image from the keyboard goes as a file
+  // pasted out of the menu of the keyboard: a picture goes as a file, text is typed as it is, with its lines
+  for (const n of Object.values(kbFields)) n.addEventListener('paste', (e) => { if (kbFiles(e, e.clipboardData)) return; const text = e.clipboardData && e.clipboardData.getData('text/plain'); if (text && client) { e.preventDefault(); client.typeText(text); } });
   function setInputMode(m) { inputMode = normalizeInputMode(m); saveInputMode(localStorage, inputMode); applyInputMode(); note(t(INPUT_MODE_TEXT[inputMode]), 2000); }
   function setAutoKb(on) { autoKb = !!on; saveAutoKb(localStorage, autoKb); note(t(autoKb ? 'rs.js.autokb_on' : 'rs.js.autokb_off'), 2200); }
   /** A tap on a phone: when the pointer of the machine is the text pointer (now, or within 1.6 s) the keyboard of the device opens, as in JulOS 0.37. */
@@ -569,7 +581,6 @@ function RemoteSession(rootEl) {
   }
   function tap(sym) { if (client) { client.sendKeyEvent(true, sym); client.sendKeyEvent(false, sym); rows.used(); } }
   /* the keyboard of the device: Android closes it with the back gesture and leaves the focus in the field, so a focus alone would not open it again */
-  let area = null;
   const kbShown = () => document.activeElement === kbInput && (!area || !area.seen || area.open());
   function openKeyboard() { kbInput.blur(); kbInput.focus(); }
   function toggleKeyboard() { if (kbShown()) kbInput.blur(); else openKeyboard(); }
@@ -604,7 +615,7 @@ function RemoteSession(rootEl) {
   const gesture = (e) => { if (e && e.type !== 'focus') order.hand(); if (e && e.type === 'keydown' && copies(e)) early.begin(); incoming.retry(); };
   /* back from elsewhere: what lies here now came before anything that is copied on the machine from here on (only where the browser lets the page look without asking) */
   addEventListener('focus', () => { deviceNow(textSig).then((d) => { if (d && document.hasFocus()) order.look(d.sig); }); });
-  addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); kbInput.addEventListener('keydown', gesture);
+  addEventListener('focus', gesture); frame.stage.addEventListener('pointerdown', gesture); frame.stage.addEventListener('keydown', gesture); for (const n of Object.values(kbFields)) n.addEventListener('keydown', gesture);
   addEventListener('blur', () => { incoming.away(); early.left(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { incoming.away(); early.left(); } });
   for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { incoming.copied(); order.copiedHere(); }, true);
   frame.stage.addEventListener('paste', async (e) => {
@@ -708,7 +719,7 @@ function RemoteSession(rootEl) {
   document.addEventListener('visibilitychange', () => {
     micKeeper.seen(!unseen());
     pauseIt();
-    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (document.hidden) { hiddenAt = Date.now(); rows.releaseMods(); return; }          // a held Ctrl is let go with the page, on the machine and in the row
     scheduleSize(); shown.schedule(); comeBack(hiddenAt ? Date.now() - hiddenAt : 0); hiddenAt = 0;
   });
   addEventListener('online', () => { if (client && !client.connected) comeBack(0); });

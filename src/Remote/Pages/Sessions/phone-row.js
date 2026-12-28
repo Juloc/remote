@@ -5,7 +5,7 @@
  * ===================================================================== */
 import { el } from './session-core.js';
 import { sign } from './session-signs.js';
-import { rowKeys, withRow, toggleKey, shownKeys, extraWidth, identity, MODS } from './phone-keys.js';
+import { rowKeys, withEnter, withRow, toggleKey, shownKeys, extraWidth, identity, MODS } from './phone-keys.js';
 
 export const HOLD_MS = 450;
 const MOVE_PX = 8, DRAG_PX = 6, EDGE_PX = 28;
@@ -39,17 +39,20 @@ export function createRow(a) {
 
   let edit = false, pressed = 0, from = null, drag = null, scrolling = 0;
 
-  const items = () => shownKeys(rowKeys(rows.rows), { terminal: a.terminal, has: a.has });
+  const SEEN = 'rs.row.enter';          // the row was changed on this device since Enter stands in it
+  const own = () => { let seen = false; try { seen = localStorage.getItem(SEEN) === '1'; } catch { /* as if not */ } return seen ? rowKeys(rows.rows) : withEnter(rowKeys(rows.rows)); };
+  const items = () => shownKeys(own(), { terminal: a.terminal, has: a.has });
   /** Saves what the person made of the row; the keys this device does not show keep their place at the end. */
   function store(shown) {
-    const all = rowKeys(rows.rows), seen = new Set(items().map(identity));
+    const all = own(), seen = new Set(items().map(identity));
+    try { localStorage.setItem(SEEN, '1'); } catch { /* it comes back with the next visit */ }
     rows.rows = withRow(rows.rows, [...shown, ...all.filter((x) => !seen.has(identity(x)))]);
     rows.save(); draw();
   }
 
   const LABELS = { 'chord|delete': 'rs.js.ph.k_del', 'chord|ctrl+c': 'rs.js.ph.k_ctrlc', 'mod|ctrl': 'rs.js.ph.k_ctrl', 'mod|shift': 'rs.js.ph.k_shift' };
-  const SIGNS = { pastetext: 'paste', photo: 'image', sendfile: 'upload', sendfolder: 'folder', clip: 'clip' };
-  const NAMES = { pastetext: 'rs.js.paste', photo: 'rs.js.l_photo_send', sendfile: 'rs.js.l_file_send', sendfolder: 'rs.js.l_folder_send', clip: 'rs.js.clipboard', touchmode: 'rs.js.touch_mode' };
+  const SIGNS = { pastetext: 'paste', photo: 'image', sendfile: 'upload', sendfolder: 'folder', clip: 'clip', fullscreen: 'full', zoomout: 'minus', zoomin: 'plus' };
+  const NAMES = { pastetext: 'rs.js.paste', photo: 'rs.js.l_photo_send', sendfile: 'rs.js.l_file_send', sendfolder: 'rs.js.l_folder_send', clip: 'rs.js.clipboard', touchmode: 'rs.js.touch_mode', fullscreen: 'rs.js.keyrows.a_fullscreen', zoomout: 'rs.js.zoom_out', zoomin: 'rs.js.zoom_in' };
   /** What a key shows: its sign, else its name. */
   function face(def) {
     if (def.type === 'action') {

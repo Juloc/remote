@@ -15,7 +15,7 @@ const act = (label, value) => k(label, 'action', value);
 const text = (label) => k(label, 'text', label);
 
 export const DEFAULT_ROW = [
-  chord('Esc', 'esc'), chord('Tab', 'tab'), mod('Ctrl', 'ctrl'), mod('Alt', 'alt'), chord('←', 'left'), chord('↑', 'up'), chord('↓', 'down'), chord('→', 'right'),
+  chord('Esc', 'esc'), chord('Tab', 'tab'), chord('Enter', 'enter'), mod('Ctrl', 'ctrl'), mod('Alt', 'alt'), chord('←', 'left'), chord('↑', 'up'), chord('↓', 'down'), chord('→', 'right'),
   act('Paste', 'pastetext'), text('|'), text('/'), act('Touch', 'touchmode'), chord('Ctrl+C', 'ctrl+c'), chord('Del', 'delete'),
 ];
 
@@ -25,6 +25,13 @@ export const identity = (key) => `${key.type}|${key.type === 'text' ? key.value 
 export function rowKeys(rows) {
   const row = rows.find((r) => r.id === ROW_ID);
   return (row ? row.items : DEFAULT_ROW).map((x) => ({ ...x }));
+}
+
+/** A row a person made before Enter stood in it: it gets the key behind Tab (else in front). Once the person changes the row again it is theirs, with or without it. */
+export function withEnter(items) {
+  if (items.some((x) => identity(x) === 'chord|enter')) return items;
+  const at = items.findIndex((x) => identity(x) === 'chord|tab') + 1;
+  return [...items.slice(0, at), chord('Enter', 'enter'), ...items.slice(at)];
 }
 
 /** The layout with this row in it. The row is "fixed" so the lists of combinations and actions do not take its keys for theirs. */
@@ -67,7 +74,7 @@ export const CHOOSER = {
     chord('Alt+Tab', 'alt+tab'), chord('Alt+F4', 'alt+f4'), chord('Ctrl+Alt+Del', 'ctrl+alt+delete'), chord('Ctrl+Shift+T', 'ctrl+shift+t'),
   ],
   actions: [
-    act('Paste', 'pastetext'), act('Touch', 'touchmode'), act('Photo', 'photo'), act('File', 'sendfile'), act('Folder', 'sendfolder'), act('Clipboard', 'clip'),
+    act('Paste', 'pastetext'), act('Touch', 'touchmode'), act('Photo', 'photo'), act('File', 'sendfile'), act('Folder', 'sendfolder'), act('Clipboard', 'clip'), act('Full screen', 'fullscreen'), act('Zoom out', 'zoomout'), act('Zoom in', 'zoomin'),
   ],
 };
 

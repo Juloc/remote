@@ -1,14 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_ROW, ROW_ID, CUT, CHOOSER, rowKeys, withRow, toggleKey, shownKeys, extraWidth, ownKey, identity } from '../../../src/Remote/Pages/Sessions/phone-keys.js';
+import { DEFAULT_ROW, ROW_ID, CUT, CHOOSER, rowKeys, withEnter, withRow, toggleKey, shownKeys, extraWidth, ownKey, identity } from '../../../src/Remote/Pages/Sessions/phone-keys.js';
 import { DEFAULT_ROWS, normalizeRows } from '../../../src/Remote/Pages/Sessions/key-rows.js';
 import { parseChord } from '../../../src/Remote/Pages/Sessions/keys-shortcuts.js';
 import { sideways } from '../../../src/Remote/Pages/Sessions/phone-land.js';
 
 const names = (keys) => keys.map((k) => k.label);
 
+test('a row made before Enter stood in it gets the key behind Tab, one that has it stays as it is', () => {
+  const k = (value, label = value) => ({ label, type: 'chord', value });
+  assert.deepEqual(names(withEnter([k('esc'), k('tab'), k('up')])), ['esc', 'tab', 'Enter', 'up']);
+  assert.deepEqual(names(withEnter([k('up')])), ['Enter', 'up']);
+  assert.deepEqual(names(withEnter([k('up'), k('enter')])), ['up', 'enter']);
+});
+
 test('the row as it comes: the plan\'s keys in the plan\'s order', () => {
-  assert.deepEqual(names(DEFAULT_ROW), ['Esc', 'Tab', 'Ctrl', 'Alt', '←', '↑', '↓', '→', 'Paste', '|', '/', 'Touch', 'Ctrl+C', 'Del']);
+  assert.deepEqual(names(DEFAULT_ROW), ['Esc', 'Tab', 'Enter', 'Ctrl', 'Alt', '←', '↑', '↓', '→', 'Paste', '|', '/', 'Touch', 'Ctrl+C', 'Del']);
   assert.deepEqual(names(rowKeys(DEFAULT_ROWS)), names(DEFAULT_ROW));
 });
 test('a row the person changed is kept in the layout, as a fixed row the server and the lists of combinations leave alone', () => {

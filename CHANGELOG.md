@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- On a phone, Enter reaches the machine again (Android jumped into another hidden field instead, and the picture shrank); the typing field is the one of JulOS 0.37 again, Enter stands in the key row, pasted lines stay lines,
+  the sheet of keys stays open after a key, and full screen and zoom can be put into the row
 - Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
