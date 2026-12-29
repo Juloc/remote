@@ -5,7 +5,7 @@
  * ===================================================================== */
 import { t } from './i18n.js';
 import { mouseState } from './mouse.js';
-import { padStep, keptPoint, panRest } from './touch-pointer.js';
+import { padStep, keptPoint, panRest, rescaled } from './touch-pointer.js';
 import { TouchGestures, TOUCH_DEFAULTS, normalizeTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm } from './touch-gestures.js';
 import { viewTransform } from './fit.js';
 import { pinchK, zoomPercent } from './sizegate.js';
@@ -42,7 +42,7 @@ const VIEW_STEP = 1.25;       // one press of a zoom button on the picture itsel
  */
 export function attachTouch(o) {
   const storage = o.storage || localStorage;
-  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, told = { ...VIEW_ONE }, pinch = { k0: 0 }, pad = null, dragging = false, chain = Promise.resolve();
+  let cfg = loadTouch(storage), view = { ...VIEW_ONE }, base = { x: 0, y: 0 }, zoomFrom = null, told = { ...VIEW_ONE }, pinch = { k0: 0 }, pad = null, padIn = null, dragging = false, chain = Promise.resolve();
   const wheel = new WheelAccum(scrollStep(cfg.scrollSpeed));
   const g = new TouchGestures(cfg);
   try { g.setOptions({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* the default */ }
@@ -149,7 +149,7 @@ export function attachTouch(o) {
       base = { x, y };
       // the pointer stays where it is seen: a keyboard that opens or closes fits the picture again, and the next tap must click there and not in the middle; a machine that became smaller has it at its edge
       const d = o.getDisplay();
-      if (d) pad = keptPoint(pad, d.getWidth(), d.getHeight());
+      if (d) { const now = { w: d.getWidth(), h: d.getHeight() }; pad = keptPoint(rescaled(pad, padIn, now), now.w, now.h); padIn = now; }
       applyView();
     },
     resetView,

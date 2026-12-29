@@ -26,7 +26,7 @@ public sealed class PointerAfterReconnectTests
         }
     }
 
-    private const int Move = 0x0800, LeftDown = 0x9000;
+    private const int Move = 0x0800, LeftDown = 0x9000, RightDown = 0xA000;
 
     private static async Task Until(Func<bool> done, string what)
     {
@@ -58,9 +58,13 @@ public sealed class PointerAfterReconnectTests
         await Until(() => { stream.MouseMove(300, 200); return connections.First().Has(Move, 300, 200); }, "the first connection hears the pointer");
 
         stream.GfxFallbackRequested("test", remember: false, again: true);
-        stream.MouseMove(310, 210);          // while the machine is being connected again: nobody is there to hear it
+        // while the machine is being connected again nobody is there to hear it: it waits and arrives in its order
+        stream.MouseButton(2, true);
+        stream.MouseButton(2, false);
+        stream.MouseMove(310, 210);
         await Until(() => connections.Count == 2, "the second connection: " + server.Step);
         await Until(() => connections.Last().Has(Move, 310, 210), "the machine is told where the pointer stands");
+        Assert.True(connections.Last().Has(RightDown, 300, 200), "a press of that moment is not lost, and lands where the pointer was then");
         stream.MouseButton(0, true);
         await Until(() => connections.Last().Has(LeftDown, 310, 210), "the press lands where the pointer is");
         Assert.False(connections.Last().Has(LeftDown, 0, 0));

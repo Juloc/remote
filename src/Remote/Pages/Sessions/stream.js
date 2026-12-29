@@ -37,7 +37,7 @@ import { StreamPerf, normalizeQuality, qualityOf } from './perf.js';
 import { keepShape } from './fit.js';
 import { codecMask, probeCodecs, probeSoftwareH264, codecStringOf, decoderConfig, CODEC_H264, CODEC_HEVC } from './codecs.js';
 import { t } from './i18n.js';
-import { flushesMove, MoveCoalescer } from './touch-pointer.js';
+import { flushesMove, MoveCoalescer, rescaled } from './touch-pointer.js';
 import { serverMsg } from './i18n-errors.js';
 import { LinkHealth, PROBE_MS } from './link-health.js';
 import { typeMessages } from './vault-type.js';
@@ -141,7 +141,8 @@ class StreamDisplay {
     // A canvas is empty after a change of its size. The old picture stays until the first one of the new size is there: in its own shape, never stretched, the rest in the colour of the stage.
     let old = null; const from = this.oldPart || { x: 0, y: 0, w: this.width, h: this.height };          // changed twice without a picture between: only the part that is picture goes on
     if (this.width && this.drawnOnce) { old = document.createElement('canvas'); old.width = from.w; old.height = from.h; old.getContext('2d').drawImage(this.canvas, -from.x, -from.y); }
-    this.width = w; this.height = h;
+    const p = rescaled(this.pointer, { w: this.width, h: this.height }, { w, h });          // the pointer is drawn in pixels of the picture: it goes with it
+    this.width = w; this.height = h; this.setPointer(Math.round(p.x), Math.round(p.y));
     this.canvas.width = w; this.canvas.height = h; this.oldPart = null;
     if (old) {
       const at = this.oldPart = keepShape(from, { w, h });
@@ -366,6 +367,7 @@ export class StreamClient {
         break;
       }
       case IN.size:
+        if (v.getUint16(1) !== this.display.getWidth() || v.getUint16(3) !== this.display.getHeight()) { this.moves.take(); this.last.x = this.last.y = -1; }          // places of the old size mean something else now: the next press says its own
         this.display.resize(v.getUint16(1), v.getUint16(3));
         if (!this.connected) { this.connected = true; this.setState(3); if (this.resumed) this.send1(OUT.keyframe); if (this.paused) this.send(Uint8Array.of(OUT.pause, 1)); if (this.quality !== 'auto') this.setQuality(this.quality); }
         break;

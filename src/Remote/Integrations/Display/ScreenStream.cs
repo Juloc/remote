@@ -358,7 +358,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
             scaled.Refresh();
             SetPendingSize(scaled.Width, scaled.Height);
-            PointerToNewConnection();
+            InputToNewConnection();
 
             var read = rdp.RunAsync(linked.Token);
             var encode = EncodeLoopAsync(linked.Token);
@@ -534,6 +534,11 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         {
             _gfxLeft = reason;
             _log?.LogWarning("RDPGFX: {Reason}; die Sitzung verbindet neu und kodiert selbst.", reason);
+        }
+
+        if (session is not null)
+        {
+            HoldInput();
         }
 
         try { session?.Cancel(); }
@@ -808,26 +813,91 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     public void MouseMove(int x, int y)
     {
-        lock (_pointerGate)
+        lock (_sendGate)
         {
             _pointer = (x, y);
-            _source?.MouseMove(x, y);
+            ToMachine(source => source.MouseMove(x, y));
         }
     }
 
     // Where the browser's pointer stands. The browser says it only when it moves, and a new connection to the machine starts with its pointer in the corner.
-    private readonly Lock _pointerGate = new();
+    private readonly Lock _sendGate = new();
     private (int X, int Y)? _pointer;
 
-    /// <summary>Tells a new connection to the machine where the pointer stands: without it the next press or turn of the wheel would go to the corner until the pointer moves.</summary>
-    private void PointerToNewConnection()
+    // While the machine is being connected again (GfxFallbackRequested) nobody hears a key or a press: they wait here in their order, for a second or two, never longer than HoldMs.
+    private const int HoldMs = 5000, MostHeld = 500;
+    private readonly List<Action<IScreenSource>> _heldInput = [];
+    private long _holdSince;
+    private (int X, int Y)? _pointerAtHold;
+
+    private void ToMachine(Action<IScreenSource> send)
     {
-        lock (_pointerGate)
+        lock (_sendGate)
         {
-            if (_pointer is var (x, y))
+            if (_holdSince != 0)
             {
-                _source?.MouseMove(x, y);
+                if (Environment.TickCount64 - _holdSince <= HoldMs)
+                {
+                    if (_heldInput.Count < MostHeld)
+                    {
+                        _heldInput.Add(send);
+                    }
+
+                    return;
+                }
+
+                StopHolding();          // the new connection takes too long: what was typed so long ago must not arrive any more
             }
+
+            if (_source is { } source)
+            {
+                send(source);
+            }
+        }
+    }
+
+    private void HoldInput()
+    {
+        lock (_sendGate)
+        {
+            _holdSince = Math.Max(1, Environment.TickCount64);
+            _pointerAtHold = _pointer;
+        }
+    }
+
+    private void StopHolding()
+    {
+        _holdSince = 0;
+        _heldInput.Clear();
+    }
+
+    /// <summary>
+    /// A new connection to the machine is live: it is told where the pointer stands (without it the next press or turn of the wheel would go to the corner until the pointer moves), and gets what was typed and pressed meanwhile.
+    /// </summary>
+    private void InputToNewConnection()
+    {
+        lock (_sendGate)
+        {
+            if (_source is not { } source)
+            {
+                return;
+            }
+
+            var inTime = _holdSince != 0 && Environment.TickCount64 - _holdSince <= HoldMs;
+            if ((inTime ? _pointerAtHold : _pointer) is var (x, y))
+            {
+                source.MouseMove(x, y);
+            }
+
+            if (inTime)
+            {
+                foreach (var send in _heldInput)
+                {
+                    send(source);
+                }
+            }
+
+            StopHolding();
         }
     }
 
@@ -841,10 +911,10 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             }
         }
 
-        _source?.MouseButton(button, down);
+        ToMachine(source => source.MouseButton(button, down));
     }
 
-    public void MouseWheel(int delta, bool horizontal) => _source?.MouseWheel(delta, horizontal);
+    public void MouseWheel(int delta, bool horizontal) => ToMachine(source => source.MouseWheel(delta, horizontal));
 
     public void Key(int scancode, bool extended, bool down)
     {
@@ -854,7 +924,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             else _keysDown.Remove(scancode | (extended ? 0x10000 : 0));
         }
 
-        _source?.Key(scancode, extended, down);
+        ToMachine(source => source.Key(scancode, extended, down));
     }
 
     /// <summary>Nur fuer Tests: eine Quelle einsetzen, ohne zu verbinden (um zu sehen, was beim Parken am Ziel ankommt).</summary>
@@ -876,15 +946,21 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _keysDown.Clear(); _keysymsDown.Clear(); _buttonsDown = 0;
         }
 
-        foreach (var k in keys) _source?.Key(k & 0xFFFF, (k & 0x10000) != 0, false);
+        lock (_sendGate)
+        {
+            _heldInput.Clear();          // the browser is gone: what still waited for the new connection is not typed without it
+        }
+
+        foreach (var k in keys) ToMachine(source => source.Key(k & 0xFFFF, (k & 0x10000) != 0, false));
         foreach (var k in keysyms) _vnc?.Keysym(k, false);
         for (var b = 0; b <= 4; b++)
         {
-            if ((buttons & (1 << b)) != 0) _source?.MouseButton(b, false);
+            var button = b;
+            if ((buttons & (1 << b)) != 0) ToMachine(source => source.MouseButton(button, false));
         }
     }
 
-    public void Unicode(char unit) => _source?.Unicode(unit);
+    public void Unicode(char unit) => ToMachine(source => source.Unicode(unit));
 
     /// <summary>Eine Taste als X11-Keysym (nur VNC: der Browser schickt dort das getippte Zeichen statt einer Taste; bei RDP ohne Wirkung).</summary>
     public void Keysym(uint keysym, bool down)

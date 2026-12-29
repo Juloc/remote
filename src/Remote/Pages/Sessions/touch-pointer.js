@@ -14,6 +14,13 @@ export function padStep(pos, dx, dy, scale, w, h) {
 /** The pointer after the picture was fitted again: where it was, at the edge when the machine became smaller; a picture without a size changes nothing. */
 export const keptPoint = (pos, w, h) => (pos && w > 0 && h > 0 ? padStep(pos, 0, 0, 1, w - 1, h - 1) : pos);
 
+/** The pointer in a picture that has another size but the same shape (the server sends the desktop larger or smaller, as after a reconnect): the same place of the desktop. Another shape is another desktop (a keyboard opened, a phone was turned): the
+ *  pixel stays. from, to: { w, h }. */
+export function rescaled(pos, from, to) {
+  if (!pos || !from || !(from.w > 0 && from.h > 0 && to.w > 0 && to.h > 0) || Math.abs((from.w * to.h) / (from.h * to.w) - 1) > 0.01) return pos;
+  return { x: pos.x * to.w / from.w, y: pos.y * to.h / from.h };
+}
+
 /** What two fingers on a zoomed picture have left for the machine: the way of an axis on which the picture did not move, because it is at its edge. */
 export const panRest = (was, now, dx, dy) => ({ dx: now.x === was.x ? dx : 0, dy: now.y === was.y ? dy : 0 });
 
