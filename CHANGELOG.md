@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The pointer reaches the whole desktop again after it became larger
 - The pointer reaches the whole desktop again after it became larger (it stopped where the desktop ended at the sign-in, often in the middle)
 - The pointer stays right after a reconnect and when the picture changes its size, and nothing typed in that second is lost
 - When the picture changes its size, as after a reconnect, the pointer stays on its place of the desktop, and what is typed or clicked in the second the machine is connected again is no longer lost
