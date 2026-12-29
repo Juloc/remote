@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- After a reconnect the first click lands where the pointer is, not in the corner
 - After a reconnect the first click, tap and turn of the wheel land where the pointer is (they went to the top left corner until the pointer was moved)
 - On a phone two fingers scroll at the pointer, also at the edge of a zoomed picture
 - On a phone two fingers scroll what is under the pointer (they scrolled what lay under the fingers), and at the edge of a zoomed picture they go on scrolling the machine
