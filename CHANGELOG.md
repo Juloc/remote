@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- New framework 2.0.1-dev.174; the session page is unchanged
 - A minimised window keeps the size of its picture
 - A minimised window keeps the size of its picture: the small sizes it passes through on its way to the taskbar no longer count
 - The pointer reaches the whole desktop again after it became larger
