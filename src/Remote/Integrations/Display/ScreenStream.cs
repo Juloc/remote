@@ -358,6 +358,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
             scaled.Refresh();
             SetPendingSize(scaled.Width, scaled.Height);
+            PointerToNewConnection();
 
             var read = rdp.RunAsync(linked.Token);
             var encode = EncodeLoopAsync(linked.Token);
@@ -503,7 +504,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
     // Die Sitzung soll ohne RDPGFX neu aufgebaut werden. Remember: der Server liefert grundsaetzlich kein durchreichbares H.264 (nicht: der Browser
     // hat nur ein Schluesselbild verlangt), dann wird er eine Weile gar nicht erst gefragt.
     // again: nur ein Schluesselbild fehlt, die neue Verbindung soll wieder RDPGFX benutzen.
-    private void GfxFallbackRequested(string reason, bool remember, bool again = false)
+    internal void GfxFallbackRequested(string reason, bool remember, bool again = false)
     {
         CancellationTokenSource? session;
         lock (_gfxGate)
@@ -805,7 +806,30 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
     // ---- Eingabe vom Browser ----
 
-    public void MouseMove(int x, int y) => _source?.MouseMove(x, y);
+    public void MouseMove(int x, int y)
+    {
+        lock (_pointerGate)
+        {
+            _pointer = (x, y);
+            _source?.MouseMove(x, y);
+        }
+    }
+
+    // Where the browser's pointer stands. The browser says it only when it moves, and a new connection to the machine starts with its pointer in the corner.
+    private readonly Lock _pointerGate = new();
+    private (int X, int Y)? _pointer;
+
+    /// <summary>Tells a new connection to the machine where the pointer stands: without it the next press or turn of the wheel would go to the corner until the pointer moves.</summary>
+    private void PointerToNewConnection()
+    {
+        lock (_pointerGate)
+        {
+            if (_pointer is var (x, y))
+            {
+                _source?.MouseMove(x, y);
+            }
+        }
+    }
 
     public void MouseButton(int button, bool down)
     {
