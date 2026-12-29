@@ -1,0 +1,98 @@
+src/Remote/Assets/app.css	.cacts .btn
+src/Remote/Assets/app.css	.f-ask-row > .btn
+src/Remote/Assets/app.css	.f-jobs
+src/Remote/Assets/app.css	.f-menu .f-menu-row, .f-ask .btn, .f-pick .btn, .f-pick .fl-main, .f-pick .fl-crumb
+src/Remote/Assets/app.css	.f-pick .fl
+src/Remote/Assets/app.css	.f-pick .fl-tool
+src/Remote/Assets/app.css	.f-sign .icon
+src/Remote/Assets/app.css	.fl
+src/Remote/Assets/app.css	.fl-crumbs
+src/Remote/Assets/app.css	.fl-date
+src/Remote/Assets/app.css	.fl-main
+src/Remote/Assets/app.css	.fl-main .icon
+src/Remote/Assets/app.css	.fl-more
+src/Remote/Assets/app.css	.fl-row
+src/Remote/Assets/app.css	.fl-row.dir .fl-main
+src/Remote/Assets/app.css	.fl-row.on
+src/Remote/Assets/app.css	.fl-row:hover
+src/Remote/Assets/app.css	.fl-rows
+src/Remote/Assets/app.css	.fl-server
+src/Remote/Assets/app.css	.fl-server .icon
+src/Remote/Assets/app.css	.fl-size, .fl-date
+src/Remote/Assets/app.css	.fl-title
+src/Remote/Assets/app.css	.fl-tool
+src/Remote/Assets/app.css	.fp-off
+src/Remote/Assets/app.css	.fpanel
+src/Remote/Assets/app.css	.rs-main
+src/Remote/Assets/app.css	.rs-panel
+src/Remote/Assets/app.css	.rs-panel[hidden], .sp-scrim[hidden]
+src/Remote/Assets/app.css	.rs-trust .hint
+src/Remote/Assets/app.css	.rs2
+src/Remote/Assets/app.css	.rs2 .btn.togl
+src/Remote/Assets/app.css	.rs2 .clip-fold
+src/Remote/Assets/app.css	.rs2 .clip-fold summary
+src/Remote/Assets/app.css	.rs2 .clip-fold summary::after
+src/Remote/Assets/app.css	.rs2 .clip-fold[open] summary::after
+src/Remote/Assets/app.css	.rs2 .menu .menu-item
+src/Remote/Assets/app.css	.rs2 .menu .menu-item:disabled
+src/Remote/Assets/app.css	.rs2 .menu .menu-item[aria-checked=""]:not(:has(.menu-value))::after
+src/Remote/Assets/app.css	.rs2 .menu-wrap
+src/Remote/Assets/app.css	.rs2 .menu-wrap > .menu
+src/Remote/Assets/app.css	.rs2 .menu-wrap.up > .menu
+src/Remote/Assets/app.css	.rs2 .rs-bot
+src/Remote/Assets/app.css	.rs2 .rs-msgline
+src/Remote/Assets/app.css	.rs2 .rs-msgline span
+src/Remote/Assets/app.css	.rs2 .rs-perf
+src/Remote/Assets/app.css	.rs2 .rs-top
+src/Remote/Assets/app.css	.rs2 .rs-top, .rs2 .rs-bot
+src/Remote/Assets/app.css	.rs2 .rs-trust .hint
+src/Remote/Assets/app.css	.rs2 .sheet
+src/Remote/Assets/app.css	.rs2 .sheet .textarea, .rs2 .rs-panel .textarea
+src/Remote/Assets/app.css	.rs2 .sheet-body
+src/Remote/Assets/app.css	.rs2 .sheet-title
+src/Remote/Assets/app.css	.rs2 .tbtn .icon
+src/Remote/Assets/app.css	.rs2 .tbtn .run
+src/Remote/Assets/app.css	.rs2 .tbtn.dim .icon, .rs2 .tbtn.dim img
+src/Remote/Assets/app.css	.rs2 .tbtn.on .run
+src/Remote/Assets/app.css	.rs2 [hidden] !important
+src/Remote/Assets/app.css	.rs2.only-picture > .rs-bot
+src/Remote/Assets/app.css	.rs2.only-picture > .rs-top
+src/Remote/Assets/app.css	.rs2.only-picture > .rs-top, .rs2.only-picture > .rs-bot
+src/Remote/Assets/app.css	.rs2.only-picture.peek-top > .rs-top, .rs2.only-picture > .rs-top:has(.rs-msgline > span), .rs2.only-picture > .rs-top:focus-within, .rs2.only-picture.peek-bottom > .rs-bot
+src/Remote/Assets/app.css	.rs2.rs-pc .fl-tool .icon, .rs2.rs-pc .fl-more .icon
+src/Remote/Assets/app.css	.rs2.rs-pc .fl-tool, .rs2.rs-pc .fl-more
+src/Remote/Assets/app.css	.rs2.rs-pc .sheet
+src/Remote/Assets/app.css	.rs2.rs-phone .fl-main, .rs2.rs-phone .fl-crumb, .rs2.rs-phone .f-ask-all, .rs2.rs-phone .f-ask .btn
+src/Remote/Assets/app.css	.rs2.rs-phone .fl-more, .rs2.rs-phone .fl-tool, .rs2.rs-phone .f-job-x
+src/Remote/Assets/app.css	.rs2.rs-phone .fl-row
+src/Remote/Assets/app.css	.rs2.rs-phone .rs-main
+src/Remote/Assets/app.css	.rs2.rs-phone .rs-panel
+src/Remote/Assets/app.css	.rs2.rs-phone .rs-panel .btn, .rs2.rs-phone .rs-panel .sg .btn
+src/Remote/Assets/app.css	.rs2.rs-phone .rs-panel .sp-x, .rs2.rs-phone .sp-actions .btn
+src/Remote/Assets/app.css	.rs2.rs-phone .rs-panel:not([hidden])
+src/Remote/Assets/app.css	.rs2.rs-phone .sheet
+src/Remote/Assets/app.css	.rs2.rs-phone .sp-head
+src/Remote/Assets/app.css	.sp-head
+src/Remote/Assets/app.css	.sp-slot
+src/Remote/Assets/app.css	.sp-slot.sp-files
+src/Remote/Assets/app.css	.sp-title
+src/Remote/Assets/app.css	.vt-act .icon
+src/Remote/Assets/app.css	.vt-device .field-label
+src/Remote/Assets/app.css	.vt-ef input.mono, .vt-ef textarea.mono
+src/Remote/Assets/app.css	.vt-entry-head > .icon
+src/Remote/Assets/app.css	.vt-ib .icon
+src/Remote/Assets/app.css	.vt-key .icon
+src/Remote/Assets/app.css	.vt-linkb .icon
+src/Remote/Assets/app.css	.vt-sug-row > .icon
+src/Remote/Assets/app.css	.vt-tile .icon
+src/Remote/Pages/Sessions/TerminalPage.css	.sv-terminal .mi[data-act=""], .sv-terminal .mi[data-act=""]
+src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog .hint
+src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog button.danger
+src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog button.primary
+src/Remote/Pages/Sessions/TerminalPage.css	.term-dialog label.hint
+src/Remote/Pages/Sessions/TerminalPage.css	.term-host .xterm-viewport !important
+src/Remote/Pages/Sessions/TerminalPage.css	.term-menu button .icon
+src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs
+src/Remote/Pages/Sessions/TerminalPage.css	.term-tabs[hidden]
+src/Remote/Pages/Sessions/TerminalPage.css	.xterm .xterm-scrollable-element > .scrollbar > .scra !important
+src/Remote/Pages/Sessions/TerminalPage.css	.xterm-dim !important
