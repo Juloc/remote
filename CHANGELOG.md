@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The pointer stays right after a reconnect and when the picture changes its size, and nothing typed in that second is lost
 - When the picture changes its size, as after a reconnect, the pointer stays on its place of the desktop, and what is typed or clicked in the second the machine is connected again is no longer lost
 - After a reconnect the first click, tap and turn of the wheel land where the pointer is (they went to the top left corner until the pointer was moved)
 - On a phone two fingers scroll at the pointer, also at the edge of a zoomed picture
