@@ -72,4 +72,50 @@ public sealed class PointerAfterReconnectTests
         await cts.CancelAsync();
         try { await run; } catch (Exception e) when (e is OperationCanceledException or RdpException) { /* ended by the test */ }
     }
+
+    [Fact]
+    public async Task The_pointer_reaches_the_whole_desktop_after_the_graphics_pipeline_made_it_larger()
+    {
+        var connections = new ConcurrentQueue<Heard>();
+        using var server = new FakeRdpServer
+        {
+            Script = async tls =>
+            {
+                await tls.WriteAsync(FakeRdpServer.DemandActive(32, 1536, 876));
+                await tls.WriteAsync(FakeRdpServer.Data(0x28));
+                var heard = new Heard();
+                connections.Enqueue(heard);
+                var buffer = new byte[4096];
+                for (int n; (n = await tls.ReadAsync(buffer)) > 0;) heard.Add(buffer.AsSpan(0, n));
+            },
+        };
+        var stream = new ScreenStream(new RdpOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = server.Port, UserName = "anna", Password = "throwaway-pw", CertificateWasKnown = () => true }, graphicsPipeline: true);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var run = stream.RunAsync(cts.Token);
+        await Until(() => connections.Count == 1, "the connection: " + server.Step);
+
+        // the pipeline says a larger desktop and nothing else does (no new activation): the lower and the right part were out of reach (the owner, 29 Dec)
+        await Until(() => { stream.MouseMove(300, 200); return connections.First().Has(Move, 300, 200); }, "the connection hears the pointer");
+        stream.MouseMove(2000, 1200);          // said a moment before the size is known, as after a reconnect
+        stream.OnGfxSize(2560, 1320);
+        stream.MouseButton(0, true);
+        await Until(() => connections.First().Has(LeftDown, 2000, 1200), "a press in the lower half lands there");
+        stream.MouseMove(2559, 1319);
+        await Until(() => connections.First().Has(Move, 2559, 1319), "the pointer reaches the corner");
+        stream.MouseMove(5000, 5000);
+        stream.MouseButton(0, false);
+        await Until(() => connections.First().Has(0x1000, 2559, 1319), "and never leaves the desktop");
+
+        // the machine is connected again and says the same size as before: the new connection has to learn it too
+        stream.MouseMove(1900, 1250);
+        await Until(() => connections.First().Has(Move, 1900, 1250), "the pointer stands in the lower half");
+        stream.GfxFallbackRequested("test", remember: false, again: true);
+        await Until(() => connections.Count == 2, "the second connection: " + server.Step);
+        stream.OnGfxSize(2560, 1320);
+        stream.MouseButton(0, true);
+        await Until(() => connections.Last().Has(LeftDown, 1900, 1250), "a press after the reconnect lands in the lower half");
+
+        await cts.CancelAsync();
+        try { await run; } catch (Exception e) when (e is OperationCanceledException or RdpException) { /* ended by the test */ }
+    }
 }

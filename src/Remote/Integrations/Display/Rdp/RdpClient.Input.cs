@@ -10,21 +10,36 @@ public sealed partial class RdpClient
     private const int EventSync = 3;
     private const int EventUnicode = 4;
 
-    private int _pointerX;
-    private int _pointerY;
+    // Where the pointer was asked to be; the edge of the desktop is applied when it is sent, because the size may become known (or change) after the move.
+    private int _askedX;
+    private int _askedY;
+
+    // The desktop as the graphics pipeline draws it (0: it has not said). It can grow and shrink there without a new activation, and then Width and Height keep the size of the sign-in.
+    private long _graphicsSize;
+
+    /// <summary>The size of the desktop in the graphics pipeline (RDPGFX_RESET_GRAPHICS): from now on the pointer reaches all of it.</summary>
+    public void SetGraphicsSize(int width, int height) => Volatile.Write(ref _graphicsSize, ((long)width << 32) | (uint)height);
+
+    private (int X, int Y) Pointer()
+    {
+        var size = Volatile.Read(ref _graphicsSize);
+        var (width, height) = size != 0 ? ((int)(size >> 32), (int)(uint)size) : (Width, Height);
+        return (Math.Clamp(_askedX, 0, Math.Max(width - 1, 0)), Math.Clamp(_askedY, 0, Math.Max(height - 1, 0)));
+    }
 
     public void MouseMove(int x, int y)
     {
-        _pointerX = Math.Clamp(x, 0, Math.Max(Width - 1, 0));
-        _pointerY = Math.Clamp(y, 0, Math.Max(Height - 1, 0));
-        Input(EventMouse, 0, 0x0800, _pointerX, _pointerY, move: true);
+        (_askedX, _askedY) = (x, y);
+        var at = Pointer();
+        Input(EventMouse, 0, 0x0800, at.X, at.Y, move: true);
     }
 
     // Buttons as browsers number them: 0 left, 1 middle, 2 right, 3 back, 4 forward.
     public void MouseButton(int button, bool down)
     {
         var (code, flags) = ButtonEvent(button, down);
-        Input(code, 0, flags, _pointerX, _pointerY);
+        var at = Pointer();
+        Input(code, 0, flags, at.X, at.Y);
     }
 
     // The event kind and the pointer flags of a button: left, middle and right are ordinary mouse events, back and forward are the extended ones (XBUTTON1, XBUTTON2).
@@ -49,9 +64,10 @@ public sealed partial class RdpClient
     // Vertical: positive is away from the user (up). Horizontal: positive is to the right.
     public void MouseWheel(int delta, bool horizontal)
     {
+        var at = Pointer();
         foreach (var flags in WheelFlags(delta, horizontal))
         {
-            Input(EventMouse, 0, flags, _pointerX, _pointerY);
+            Input(EventMouse, 0, flags, at.X, at.Y);
         }
     }
 

@@ -337,6 +337,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             StartGfx(channels, linked);
         }
 
+        _rdp = rdp;
         rdp.AddChannel(channels);
         rdp.AddChannel(_clipboardChannel);
         rdp.AddChannel(_soundChannel);
@@ -667,10 +668,15 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         _log?.LogInformation("RDPGFX: die H.264-Bilder des Servers werden durchgereicht ({Version}, {Width} x {Height})", _gfx?.Version, _gfxSize.Width, _gfxSize.Height);
     }
 
-    private void OnGfxSize(int width, int height)
+    // The client of the running connection: it learns the size of the desktop in the pipeline, else the pointer stays inside the size of the sign-in.
+    private volatile RdpClient? _rdp;
+
+    internal void OnGfxSize(int width, int height)
     {
         lock (_gfxGate)
         {
+            // always, also when the size is the one of before: the client may be a new one (the machine was connected again)
+            _rdp?.SetGraphicsSize(width, height);
             if (_gfxSize == (width, height))
             {
                 return;
