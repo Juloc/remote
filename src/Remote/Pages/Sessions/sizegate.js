@@ -38,10 +38,19 @@ export const sameArea = (a, b) => !!a && !!b && Math.abs(a.w - b.w) <= 2 && Math
 /** Smaller than this no person works in a window: it is minimised (JulOS hides it, its frame then measures 0 x 0) or only just opening. */
 export const AREA_MIN_W = 160, AREA_MIN_H = 100;
 export const realArea = (a) => !!a && a.w >= AREA_MIN_W && a.h >= AREA_MIN_H;
-/** The area to reckon with: the one now, or the last real one while there is none. So a minimised window asks the machine for nothing, and coming back is no change at all. */
+/**
+ * The area to reckon with: the one now, or while there is none the last real one the window stood at. So a minimised window asks the machine for nothing, and coming back is no change at all. A desk may let the window
+ * shrink before it hides it (its animation): a size that stood for less than JUMP_MS is one it only passed through and is not kept.
+ */
 export class LastArea {
-  constructor(first = { w: 1280, h: 800 }) { this.last = first; this.gone = false; }
-  of(now) { this.gone = !realArea(now); if (!this.gone) this.last = now; return this.last; }
+  constructor(first = { w: 1280, h: 800 }) { this.last = this.stood = first; this.since = null; this.gone = false; }
+  of(area, now = Date.now()) {
+    const was = this.gone; this.gone = !realArea(area);
+    if (this.gone) { if (!was && this.since !== null && now - this.since < JUMP_MS) this.last = this.stood; return this.last; }
+    if (this.since === null) this.stood = area;
+    if (this.since === null || area.w !== this.last.w || area.h !== this.last.h) { if (this.since !== null && now - this.since >= JUMP_MS) this.stood = this.last; this.last = area; this.since = now; }
+    return this.last;
+  }
 }
 
 /**

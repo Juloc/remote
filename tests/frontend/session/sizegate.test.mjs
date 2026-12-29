@@ -128,6 +128,23 @@ test('area: a minimised window (0 x 0) or one just opening keeps the last real s
   assert.deepEqual(a.of({ w: 1200, h: 700 }), full); assert.equal(a.gone, false);
   assert.equal(sameArea({ ...a.of({ w: 0, h: 0 }), k: 1, cut: '' }, { ...full, k: 1, cut: '' }), true);
 });
+test('area: the sizes a window passes through while it is being minimised are not kept: behind, the session goes on with the size it had (the owner, 29 Dec)', () => {
+  const a = new LastArea(), full = { w: 2560, h: 1320 };
+  a.of(full, 1000);
+  for (let i = 1; i <= 11; i++) a.of({ w: 2560 - i * 130, h: 1320 - i * 60 }, 60000 + i * 16);          // the desk lets a full window shrink to its small form, then hides it
+  assert.deepEqual(a.of({ w: 0, h: 0 }, 60190), full); assert.equal(a.gone, true);
+  assert.deepEqual(a.of({ w: 0, h: 0 }, 90000), full);
+  for (let i = 11; i >= 1; i--) a.of({ w: 2560 - i * 130, h: 1320 - i * 60 }, 95000 - i * 16);          // and back
+  assert.deepEqual(a.of(full, 95000), full); assert.equal(a.gone, false);
+  assert.deepEqual(a.of({ w: 0, h: 0 }, 95100), full);          // minimised again at once
+});
+test('area: a size the window really stood at is kept when it is minimised', () => {
+  const a = new LastArea(), small = { w: 900, h: 600 };
+  a.of({ w: 2560, h: 1320 }, 1000); a.of(small, 5000);
+  assert.deepEqual(a.of({ w: 0, h: 0 }, 9000), small);
+  const b = new LastArea(); b.of(small, 1000);
+  assert.deepEqual(b.of({ w: 0, h: 0 }, 1050), small);          // minimised right after it opened: its own size, not a usual one
+});
 test('area: a window that begins minimised asks for a usual size, not for the smallest', () => {
   const s = remoteSize({ stage: new LastArea().of({ w: 0, h: 0 }) }); assert.ok(s.w >= 1024 && s.h >= 700);
   assert.equal(realArea({ w: 390, h: 500 }), true);

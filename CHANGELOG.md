@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A minimised window keeps the size of its picture: the small sizes it passes through on its way to the taskbar no longer count
 - The pointer reaches the whole desktop again after it became larger
 - The pointer reaches the whole desktop again after it became larger (it stopped where the desktop ended at the sign-in, often in the middle)
 - The pointer stays right after a reconnect and when the picture changes its size, and nothing typed in that second is lost

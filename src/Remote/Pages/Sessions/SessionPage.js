@@ -699,6 +699,7 @@ function RemoteSession(rootEl) {
   function refitLater() { clearTimeout(keepTimer); keepTimer = setTimeout(fit, KEEPS_AFTER_MS + 100); }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
     const was = stageArea.gone; stageDims(); pauseIt();
+    if (stageArea.gone && !was) fit();              // being minimised the window may have shrunk first: the picture gets back the size it had
     if (stageArea.gone || sizing) return;          // minimised or being pulled: the machine, the picture and its size stay as they are
     fit(); shown.schedule(); if (!fixed && !spec.resolution) scheduleSize(was ? undefined : pull.changed(Date.now()));
   }).observe(frame.stage);
