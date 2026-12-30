@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A remembered certificate is never left out, a folder as a ZIP says what is missing, several accounts on one computer
 - A VNC computer whose certificate is remembered is only reached encrypted; if it no longer offers that, the page says so and you decide whether to forget the certificate
 - A screen larger than about two 4K screens is not shown; the page names its size
 - Two 4K screens have room: the app may use up to 512 MB of memory
