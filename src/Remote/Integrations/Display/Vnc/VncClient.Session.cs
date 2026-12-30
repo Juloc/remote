@@ -220,9 +220,14 @@ public sealed partial class VncClient
     // A new desktop size: new buffers, the handler is told, and the whole picture is asked for again.
     private void Resize(int w, int h)
     {
-        if (!SizeOk(w, h))
+        if (w < 1 || h < 1)
         {
             throw new VncProtocolException($"a desktop of {w} x {h}");
+        }
+
+        if (!SizeOk(w, h))
+        {
+            throw PictureLimits.TooLarge(w, h);
         }
 
         if (w == Width && h == Height)

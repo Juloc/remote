@@ -28,6 +28,9 @@ public sealed class RdpException : Exception
     // Set (VNC) when a certificate of the computer is remembered and it offers no way through TLS any more: nothing was sent, the person may forget the certificate.
     public bool IsEncryptionGone { get; init; }
 
+    // Set when the desktop is beyond what one picture may take (PictureLimits): its size, "8000 x 4500".
+    public string? TooLargeSize { get; init; }
+
     // Set when the server chose plain TLS (no sign-in before the session), a password was to go out and the certificate is a first use:
     // nothing was sent, the fingerprint is what the person is asked to trust (decision 29).
     public string? CertificateToTrust { get; init; }

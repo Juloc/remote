@@ -835,7 +835,8 @@ function RemoteSession(rootEl) {
     if (isLoginError(code)) return askLogin(err.message, code);
     // 778 says the target ended the session: only when the server names the other connection as the reason is it "given to another connection"; otherwise the line to the machine was lost (fault 16)
     const gaveAway = code === 778 && err && err.message === TAKEN_OVER;
-    const known = code === 778 && !gaveAway ? t('rs.js.lost') : ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
+    // 803: the desktop is larger than one picture may be; the server's text is its size
+    const known = code === 778 && !gaveAway ? t('rs.js.lost') : code === 803 ? t('app.err803', { size: err.message }) : ERROR_TEXT[code] ? t(ERROR_TEXT[code]) : null;
     const msg = known || (err && err.message ? serverMsg(err.message) : t('app.errConnection'));
     fatal = true;
     const allow = code === OWN_NETWORK ? allowButton(spec, (x) => note(x, 6000), () => { resume.reset(); start(); }) : [];

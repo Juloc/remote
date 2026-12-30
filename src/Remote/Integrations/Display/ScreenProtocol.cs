@@ -182,6 +182,11 @@ public static class ScreenProtocol
 
     public static byte[] EncryptionGone(string? stored) => Error(ErrorEncryptionGone, stored ?? "");
 
+    // 803: the desktop is beyond what one picture may take; the text is its size ("8000 x 4500").
+    public const int ErrorPictureTooLarge = 803;
+
+    public static byte[] PictureTooLarge(string size) => Error(ErrorPictureTooLarge, size);
+
     public static byte[] Clipboard(string text)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);

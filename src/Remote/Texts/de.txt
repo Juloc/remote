@@ -339,6 +339,7 @@ rs.o.app.err770 = Das Ziel verlangt Benutzer und Passwort.
 rs.o.app.err777 = Die Sitzung ist jetzt auf einem anderen Gerät oder in einem anderen Fenster geöffnet. „Zurückholen“ holt sie hierher (dort hält sie dann an).
 rs.o.app.err778 = Eine andere Verbindung hat die Sitzung übernommen. „Neu verbinden“ holt sie hierher.
 rs.o.app.err779 = Die Sitzung wurde auf einem anderen Gerät beendet. „Neu verbinden“ baut hier eine neue auf.
+rs.o.app.err803 = Der Bildschirm des Rechners ({size}) ist größer, als Remote zeigt (höchstens etwa zwei 4K-Bildschirme). Stelle am Rechner eine kleinere Auflösung oder weniger Bildschirme ein.
 rs.o.app.erractionlist = Aktion: {actions}
 rs.o.app.errcannotconnect = Verbindung nicht möglich: {msg}
 rs.o.app.errconnection = Verbindungsfehler

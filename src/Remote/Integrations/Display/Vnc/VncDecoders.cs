@@ -315,14 +315,14 @@ internal static class VncDecoders
         }
     }
 
-    private const int MaxCompressed = 64 * 1024 * 1024;
-
-    private static byte[] ReadCompressed(RfbReader reader)
+    // The announced length of a compressed rectangle is checked against what its size can need before memory is taken for it: zlib makes data it
+    // cannot pack only a little longer, and a server may pack a little more than the rectangle needs (Drain).
+    private static byte[] ReadCompressed(RfbReader reader, long unpacked)
     {
         var length = reader.U32();
-        if (length > MaxCompressed)
+        if (length > unpacked + unpacked / 8 + 64 * 1024)
         {
-            throw new VncProtocolException("a compressed rectangle of " + length + " bytes");
+            throw new VncProtocolException($"a compressed rectangle of {length} bytes for at most {unpacked} bytes of picture");
         }
 
         return reader.Bytes((int)length);
@@ -332,7 +332,7 @@ internal static class VncDecoders
     public static void DecodeZlib(RfbReader reader, RfbCanvas canvas, Inflation inflation, int x, int y, int w, int h)
     {
         canvas.Check(x, y, w, h);
-        var pieces = new Pieces(inflation.Next(ReadCompressed(reader)));
+        var pieces = new Pieces(inflation.Next(ReadCompressed(reader, (long)w * h * 4)));
         for (var row = 0; row < h; row++)
         {
             pieces.ReadExactly(canvas.Pixels.AsSpan((y + row) * canvas.Stride + x * 4, w * 4));
@@ -347,7 +347,9 @@ internal static class VncDecoders
     public static void DecodeZrle(RfbReader reader, RfbCanvas canvas, Inflation inflation, int x, int y, int w, int h)
     {
         canvas.Check(x, y, w, h);
-        var data = new Pieces(inflation.Next(ReadCompressed(reader)));
+        // at worst every tile of 64 x 64 has its kind and the longest palette, and every point is a run of its own (a colour and its length)
+        var tiles = (long)((w + 63) / 64) * ((h + 63) / 64);
+        var data = new Pieces(inflation.Next(ReadCompressed(reader, (long)w * h * 4 + tiles * (1 + 127 * 3))));
         Span<byte> palette = stackalloc byte[127 * 3];
         for (var ty = 0; ty < h; ty += 64)
         {

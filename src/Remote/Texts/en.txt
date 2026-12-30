@@ -339,6 +339,7 @@ rs.o.app.err770 = The target requires a username and password.
 rs.o.app.err777 = The session is now open on another device or in another window. "Take back" brings it here (it then pauses there).
 rs.o.app.err778 = Another connection took over the session. "Reconnect" brings it here.
 rs.o.app.err779 = The session was ended on another device. "Reconnect" starts a new one here.
+rs.o.app.err803 = The screen of the computer ({size}) is larger than Remote shows (at most about two 4K screens). Set a smaller resolution or fewer screens on the computer.
 rs.o.app.erractionlist = Action: {actions}
 rs.o.app.errcannotconnect = Cannot connect: {msg}
 rs.o.app.errconnection = Connection error
