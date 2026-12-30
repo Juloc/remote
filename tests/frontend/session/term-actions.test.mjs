@@ -12,7 +12,7 @@ function make(more = {}) {
     conn: 'c1', person: 'p1', view: () => view, say: (x) => log.notes.push(x), showFolder: (f) => log.folders.push(f), pins: { add: async () => ({ ok: true }) }, secret: (x) => log.secrets.push(x),
     peers: { list: () => [{ key: 'me', self: true, href: '/session/x/terminal', name: 'me' }, { key: 'k1', href: '/session/y/terminal?a=1', name: 'Build' }, { key: 'k2', href: '/session/z', name: 'PC' }], ask: async () => {}, put: (k, m) => log.puts.push([k, m]) },
     fetch: async (url) => { log.urls.push(url); return url.includes('file-servers') ? answer({ writes: true, servers: [{ id: 'c1', name: 'me' }, { id: 'c2', name: 'NAS' }] }) : answer(listing); },
-    save: (u) => log.saved.push(u), pause: 0, ...more,
+    save: (u) => log.saved.push(u), zip: (u) => u + '&report=r1', pause: 0, ...more,
   });
   return { actions, log, view };
 }
@@ -35,7 +35,7 @@ test('download and show folder', () => {
   actions.download({ stat: { abs: '/a/f', isDir: false } });
   actions.download({ stat: { abs: '/a/d', isDir: true } });
   assert.match(log.saved[0], /op=get&path=%2Fa%2Ff$/);
-  assert.match(log.saved[1], /op=zip&path=%2Fa%2Fd$/);
+  assert.match(log.saved[1], /op=zip&path=%2Fa%2Fd&report=r1$/);          // a folder is watched (zip-watch.js), a file is not
   actions.show({ stat: { abs: '/a/f', isDir: false } }); actions.show({ stat: { abs: '/a/d', isDir: true } }); actions.show({ stat: { abs: '/f', isDir: false } }); actions.files();
   assert.deepEqual(log.folders, ['/a', '/a/d', '/', '/w']);
 });

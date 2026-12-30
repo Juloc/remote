@@ -7,6 +7,7 @@ import { createFileCopy } from './file-copy.js';
 import { askPatiently, filesUrl } from './files-logic.js';
 import { confirmSheet } from './session-core.js';
 import { insertLine } from './term-menu-model.js';
+import { createZipWatch } from './zip-watch.js';
 
 const SERVERS = '/api/remote/file-servers';
 const parentOf = (abs) => abs.slice(0, Math.max(1, abs.lastIndexOf('/')));
@@ -15,13 +16,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * @param {{conn: string, person: string, view: () => object|null, say: (text: string, ms?: number) => void, showFolder: (folder: string|null) => void,
  *   pins: {add: (text: string) => Promise<{ok: boolean, code?: string}>}, peers: {list: () => object[], ask: () => Promise<void>, put: (key: string, message: object) => void},
- *   secret: (text: string) => void, fetch?: Function, copy?: object, confirm?: Function, save?: (url: string) => void, pause?: number}} o
+ *   secret: (text: string) => void, fetch?: Function, copy?: object, confirm?: Function, save?: (url: string) => void, zip?: (url: string) => string, pause?: number}} o
  * secret(text): called before a text is put into this terminal (it keeps a password out of the history).
  */
 export function createTermActions(o) {
   const doFetch = o.fetch || ((...a) => fetch(...a));
   const confirm = o.confirm || confirmSheet;
   const save = o.save || ((url) => { const a = document.createElement('a'); a.href = url; a.download = ''; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); });
+  const zip = o.zip || createZipWatch({ say: o.say, fetch: doFetch });          // a folder comes as a ZIP: what it left out is told (zip-watch.js)
   let servers = null;
 
   async function getJson(url, ms) {
@@ -82,7 +84,7 @@ export function createTermActions(o) {
   return {
     stat, copyTo, pin,
     servers: serverList,
-    download: (target) => save(filesUrl(o.conn, target.stat.isDir ? 'zip' : 'get', target.stat.abs)),
+    download: (target) => { const url = filesUrl(o.conn, target.stat.isDir ? 'zip' : 'get', target.stat.abs); save(target.stat.isDir ? zip(url) : url); },
     show: (target) => o.showFolder(target.stat.isDir && !target.stat.isLink ? target.stat.abs : parentOf(target.stat.abs)),
     files: () => o.showFolder(o.view()?.cwd || null),
     /** The other terminals of this browser that answer now. */

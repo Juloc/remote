@@ -94,6 +94,20 @@ public sealed class ReadFileCopy(CopyJobs jobs) : Service<CopyRef, CopyState>
         ValueTask.FromResult<Result<CopyState>>(jobs.Find(c.UserId, c.In.Id) is { } job ? job.State : Error.NotFound(CopyCodes.Gone, "This copy is not there any more."));
 }
 
+/// <summary>The report of a folder download the page started, by the number it chose.</summary>
+public sealed record ZipRef(string Id);
+
+/// <summary>How the person's folder download stands, and what it left out.</summary>
+[ServiceEndpoint("GET", "/api/remote/zip/{id}")]
+[NoTool("it tells about a transfer of the person (TOOL-04)")]
+public sealed class ReadZipReport(ZipReports reports) : Service<ZipRef, ZipReport>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override ValueTask<Result<ZipReport>> Run(Call<ZipRef> c) =>
+        ValueTask.FromResult<Result<ZipReport>>(reports.Find(c.UserId, c.In.Id) is { } report ? report : Error.NotFound("files.zip_unknown", "There is no report of this download."));
+}
+
 /// <summary>Stops the person's copy; the part being written is removed.</summary>
 [ServiceEndpoint("POST", "/api/remote/copy/{id}/cancel", MaxBody = 256)]
 [NoTool("it acts on a transfer of the person (TOOL-04)")]

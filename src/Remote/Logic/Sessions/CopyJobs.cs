@@ -49,8 +49,6 @@ public sealed class CopyJobs
 {
     public static readonly TimeSpan Kept = TimeSpan.FromMinutes(10);
 
-    private sealed record Item(SftpEntry Entry, string Path, string[] Parts);
-
     private readonly ConcurrentDictionary<Guid, CopyJob> _jobs = new();
     private readonly Dictionary<Guid, int> _busy = [];
     private readonly TransferAudit _audit;
@@ -174,40 +172,11 @@ public sealed class CopyJobs
         }
     }
 
-    // folders before what is in them
-    private static async Task<List<Item>> ScanAsync(CopyJob job, CopyOrder order, CancellationToken ct)
+    private static async Task<List<TreeItem>> ScanAsync(CopyJob job, CopyOrder order, CancellationToken ct)
     {
-        var items = new List<Item>();
-        var work = new Queue<(string Path, string[] Parts)>();
-        work.Enqueue((order.SourcePath, []));
-        int files = 0, links = 0, skipped = 0;
-        long bytes = 0;
-        while (work.TryDequeue(out var dir))
-        {
-            IReadOnlyList<SftpEntry> list;
-            try { list = await Task.Run(() => order.From.Source.List(dir.Path, SftpPaths.MaxZipEntries + 1), ct); }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                if (dir.Parts.Length == 0) throw new CopyFailed(CopyCodes.ReadFailed, order.Source.Name, e);
-                skipped++;
-                continue;
-            }
-            foreach (var e in list.OrderBy(x => x.Name, StringComparer.Ordinal))
-            {
-                if (e.IsLink) { links++; continue; }
-                if (!CopyNames.Valid(e.Name)) { skipped++; continue; }
-                if (dir.Parts.Length >= SftpPaths.MaxDepth) throw new CopyFailed(CopyCodes.TooDeep);
-                if (items.Count >= SftpPaths.MaxZipEntries) throw new CopyFailed(CopyCodes.TooManyEntries);
-                var item = new Item(e, CopyNames.Join(dir.Path, e.Name), [.. dir.Parts, e.Name]);
-                items.Add(item);
-                if (e.IsDirectory) { work.Enqueue((item.Path, item.Parts)); continue; }
-                files++;
-                bytes += e.Size;
-                if (bytes > order.MaxBytes) throw new CopyFailed(CopyCodes.TooBig);
-            }
-        }
-        job.Totals(files, bytes, links, skipped);
-        return items;
+        var tree = await SftpTree.ScanAsync(order.From.Source, order.SourcePath, order.Source.Name, order.MaxBytes, ct);
+        job.Totals(tree.Files, tree.Bytes, tree.Links.Count, tree.LeftOut.Count);
+        return tree.Items;
     }
 
     private static async Task FileAsync(CopyJob job, CopyOrder order, SftpWriter writer, string from, string folder, string name, long size, string conflict, CancellationToken ct, bool tolerate = false, Action<string>? placed = null)

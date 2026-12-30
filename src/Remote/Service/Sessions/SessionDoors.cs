@@ -2,7 +2,9 @@ using Base.Accounts;
 using System.Net.WebSockets;
 using Base.Core;
 using Base.Service;
+using Base.Ui;
 using Base.Web;
+using Base.Web.Notifications;
 using Remote.Connections;
 using Remote.Integrations;
 using Remote.Integrations.Display;
@@ -192,14 +194,23 @@ public static class SessionDoors
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
         var counter = new TransferCount();
         var finished = false;
+        // a folder download tells the page how it went under the number the page chose (ReadZipReport)
+        var reports = ctx.RequestServices.GetRequiredService<ZipReports>();
+        var report = op == "zip" ? ctx.Request.Query["report"].ToString() : null;
+        var reported = false;
+        void Report(ZipReport now) { reports.Set(caller.UserId, report, now); reported = now.State != "running"; }
         try
         {
             if (op == "zip")
             {
                 if (!entry.IsDirectory) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "This is not a folder.")); return; }
+                Report(new ZipReport("running"));
                 ctx.Response.ContentType = "application/zip";
                 ctx.Response.Headers.ContentDisposition = ContentDisposition(entry.Name + ".zip");
-                await files.WriteZipAsync(login, abs, entry.Name, ctx.Response.Body, counter, ct);
+                var set = ctx.RequestServices.GetRequiredService<TextCatalog>().For(caller.Language, ctx.Request.Headers.AcceptLanguage);
+                var words = new ZipWords(PersonTexts.Plain(set, "rs.zip.left_out"), PersonTexts.Plain(set, "rs.zip.links"));
+                var outcome = await files.WriteZipAsync(login, abs, entry.Name, ctx.Response.Body, counter, ct, words);
+                Report(new ZipReport("done", outcome.LeftOut, outcome.Links));
                 finished = true;
                 return;
             }
@@ -224,13 +235,33 @@ public static class SessionDoors
             await files.CopyRangeAsync(login, abs, start, length, ctx.Response.Body, counter, ct);
             finished = counter.Bytes == length;
         }
+        catch (CopyFailed e)
+        {
+            // the look through the folder stops before anything goes out: a limit, or the folder itself cannot be read
+            var (kind, code) = e.Code switch
+            {
+                CopyCodes.TooDeep => (ErrorKind.TooLarge, "files.zip_too_deep"),
+                CopyCodes.TooManyEntries => (ErrorKind.TooLarge, "files.zip_too_many"),
+                _ => (ErrorKind.BadGateway, "files.zip_unreadable"),
+            };
+            Report(new ZipReport("failed", Error: code));
+            ctx.Response.Headers.Remove("Content-Disposition");
+            await HttpErrors.WriteAsync(ctx, new Error(kind, code, "The folder cannot be downloaded as a whole."));
+        }
         catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException or Renci.SshNet.Common.SshException)
         {
+            if (op == "zip") Report(new ZipReport("failed", Error: e is OperationCanceledException && !ct.IsCancellationRequested ? "files.zip_timeout" : "files.zip_failed"));
             if (ctx.Response.HasStarted) ctx.Abort();      // an incomplete file or archive must look like a fault, not like a whole one
-            else await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.BadGateway, "files.failed", "The download is not possible."));
+            else
+            {
+                ctx.Response.Headers.Remove("Content-Disposition");
+                await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.BadGateway, "files.failed", "The download is not possible."));
+            }
         }
         finally
         {
+            if (op == "zip" && !reported) Report(new ZipReport("failed", Error: "files.zip_failed"));
+
             // what went out is written whether the transfer ended or was cut: direction, connection, files, bytes and the result; never a name or content
             if (counter.Files > 0 || counter.Bytes > 0)
                 await ctx.RequestServices.GetRequiredService<Base.Accounts.AuditStore>().AddAsync(caller.Name, "files.download", ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx).Ip,

@@ -98,7 +98,7 @@ public static class SftpPaths
             if (string.IsNullOrEmpty(raw) || raw is "." or ".." || raw.Any(c => char.IsControl(c) || c is '/' or '\\') || raw.Length > 255) return null;
             list.Add(raw);
         }
-        return list.Count == 0 || list.Count > MaxDepth ? null : string.Join('/', list);
+        return list.Count == 0 || list.Count > MaxDepth + 1 ? null : string.Join('/', list);          // the folder itself and MaxDepth levels in it
     }
 }
 

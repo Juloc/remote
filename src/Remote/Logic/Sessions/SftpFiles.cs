@@ -18,6 +18,15 @@ public sealed class SftpLogin(ISftpSource source, Guid connectionId, string conn
 /// <summary>A listed folder: its absolute path as the target shows it, and its entries (folders first, then by name).</summary>
 public sealed record SftpListing(string Path, string? Parent, IReadOnlyList<SftpEntry> Entries);
 
+/// <summary>What a folder ZIP left out: entries that could not be read or named, and links, which are not followed.</summary>
+public sealed record ZipOutcome(int LeftOut, int Links);
+
+/// <summary>The two headings of the list inside a ZIP that left something out, in the language of the person.</summary>
+public sealed record ZipWords(string LeftOut, string Links)
+{
+    public static readonly ZipWords English = new("Not included (could not be read):", "Links (not followed):");
+}
+
 /// <summary>
 /// The file panel of an SSH connection (browse and download, nothing is written on the target or kept here). A person gets only their own connection (the vault read is the person's own, a foreign id is "not found"), through the same host-key check as the shell
 /// (<see cref="SftpHostKey"/>: only the stored key), and a path is relative to what SFTP shows. A download is a file as itself (with Range) or a folder as a ZIP streamed while it is read.
@@ -118,61 +127,84 @@ public sealed class SftpFiles(IJulOsLink link, ConnectionBook book, ISftpConnect
     /// <summary>The longest a ZIP may run (a wall clock), so a huge folder cannot hold a login for ever.</summary>
     public static readonly TimeSpan ZipMaxTime = TimeSpan.FromMinutes(30);
 
+    /// <summary>The list of what a ZIP left out, at the root of the archive, beside the folder.</summary>
+    public const string ZipList = "NOT-INCLUDED.txt";
+
     /// <summary>
     /// A folder as a ZIP, written to <paramref name="to"/> while it is read (nothing is stored here). The archive writer is synchronous and the web server refuses synchronous writes, so it writes into a small buffer
-    /// (<see cref="PushSink"/>) that is pushed with an awaited write after every piece. Names inside are the folder's name and the way down (<see cref="SftpPaths.ZipName"/>), links and files that cannot be read are left out, and
-    /// folders count toward <see cref="SftpPaths.MaxZipEntries"/> like files do; at most <see cref="SftpPaths.MaxDepth"/> levels and <see cref="ZipMaxTime"/>. What was written is counted in <paramref name="counter"/>.
+    /// (<see cref="PushSink"/>) that is pushed with an awaited write after every piece. Names inside are the folder's name and the way down (<see cref="SftpPaths.ZipName"/>).
+    /// <b>Nothing is left out in silence:</b> the tree is looked through first, counted as a copy counts it (<see cref="SftpTree"/>), and beyond a limit nothing is written (<see cref="CopyFailed"/>); links and what cannot
+    /// be read or named are listed in <see cref="ZipList"/> inside the archive and counted in the outcome. A file that ends early or runs out of <see cref="ZipMaxTime"/> ends the call with an error and no closed archive.
+    /// What was written is counted in <paramref name="counter"/>.
     /// </summary>
-    public async Task WriteZipAsync(SftpLogin login, string folder, string folderName, Stream to, TransferCount counter, CancellationToken ct)
+    public async Task<ZipOutcome> WriteZipAsync(SftpLogin login, string folder, string folderName, Stream to, TransferCount counter, CancellationToken ct, ZipWords? words = null)
     {
         using var cap = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cap.CancelAfter(ZipMaxTime);
         ct = cap.Token;
-        int entries = 0;
+        var tree = await SftpTree.ScanAsync(login.Source, folder, folderName, long.MaxValue, ct);
+        var root = SftpPaths.ZipName([folderName]) ?? "files";
+        var leftOut = tree.LeftOut.Select(p => root + "/" + p).ToList();
         var push = new PushSink(to);
         var zip = new ZipArchive(push, ZipArchiveMode.Create, leaveOpen: true);
         var buffer = new byte[64 * 1024];
-        var work = new Stack<(string Dir, List<string> Parts)>();
-        work.Push((folder, [folderName]));
-        while (work.Count > 0 && entries < SftpPaths.MaxZipEntries)
+        // a folder with nothing to show in the archive gets an entry of its own, so it is there; one that could not be read is only in the list
+        var filled = tree.Items.Where(i => i.Parts.Length > 1).Select(i => string.Join('/', i.Parts[..^1])).ToHashSet(StringComparer.Ordinal);
+        var unread = tree.LeftOut.ToHashSet(StringComparer.Ordinal);
+        if (tree.Items.Count == 0 && tree.LeftOut.Count == 0 && tree.Links.Count == 0) zip.CreateEntry(root + "/");
+        foreach (var item in tree.Items)
         {
-            var (dir, parts) = work.Pop();
-            IReadOnlyList<SftpEntry> list;
-            try { list = await Task.Run(() => login.Source.List(dir, SftpPaths.MaxZipEntries), ct); }
-            catch (Exception e) when (e is not OperationCanceledException) { continue; }
-            if (list.Count == 0 && SftpPaths.ZipName(parts) is { } emptyName) { zip.CreateEntry(emptyName + "/"); entries++; }
-            foreach (var e in list.OrderBy(x => x.Name, StringComparer.Ordinal))
+            ct.ThrowIfCancellationRequested();
+            var way = string.Join('/', item.Parts);
+            if (SftpPaths.ZipName([root, .. item.Parts]) is not { } name) { leftOut.Add(root + "/" + way); continue; }
+            if (item.Entry.IsDirectory)
             {
-                if (entries >= SftpPaths.MaxZipEntries) break;
-                if (e.IsLink) continue;
-                var childParts = new List<string>(parts) { e.Name };
-                var childPath = dir.TrimEnd('/') + "/" + e.Name;
-                if (e.IsDirectory) { entries++; if (childParts.Count <= SftpPaths.MaxDepth) work.Push((childPath, childParts)); continue; }
-                if (SftpPaths.ZipName(childParts) is not { } name) continue;
-                Stream source;
-                try { source = await Task.Run(() => login.Source.OpenRead(childPath), ct); }       // a file that cannot be opened (no permission, gone) is left out, the archive goes on
-                catch (Exception ex) when (ex is not OperationCanceledException) { continue; }
-                using (source)
+                if (!filled.Contains(way) && !unread.Contains(way)) zip.CreateEntry(name + "/");
+                continue;
+            }
+            Stream source;
+            try { source = await Task.Run(() => login.Source.OpenRead(item.Path), ct); }       // a file that cannot be opened (no permission, gone) is listed, the archive goes on
+            catch (Exception e) when (e is not OperationCanceledException) { leftOut.Add(name); continue; }
+            using (source)
+            {
+                var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
+                counter.AddFile();
+                long read = 0;
+                await using (var sink = entry.Open())
                 {
-                    var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
-                    entries++;
-                    counter.AddFile();
-                    await using (var sink = entry.Open())
+                    int n;
+                    while ((n = await Task.Run(() => source.Read(buffer, 0, buffer.Length), ct)) > 0)
                     {
-                        int n;
-                        while ((n = await Task.Run(() => source.Read(buffer, 0, buffer.Length), ct)) > 0)
-                        {
-                            await sink.WriteAsync(buffer.AsMemory(0, n), ct);
-                            counter.AddBytes(n);
-                            await push.PushAsync(ct);
-                        }
+                        await sink.WriteAsync(buffer.AsMemory(0, n), ct);
+                        read += n;
+                        counter.AddBytes(n);
+                        await push.PushAsync(ct);
                     }
-                    await push.PushAsync(ct);
                 }
+                if (read < item.Entry.Size) throw new IOException("A file ended before its length.");          // as a copy does: a part is never passed off as the whole
+                await push.PushAsync(ct);
             }
         }
+        var links = tree.Links.Select(p => root + "/" + p).ToList();
+        if (leftOut.Count > 0 || links.Count > 0) await WriteListAsync(zip, root == ZipList ? "NOT-INCLUDED-2.txt" : ZipList, words ?? ZipWords.English, leftOut, links, ct);
         zip.Dispose();            // the central directory
         await push.PushAsync(ct);
+        return new ZipOutcome(leftOut.Count, links.Count);
+    }
+
+    private static async Task WriteListAsync(ZipArchive zip, string name, ZipWords words, List<string> leftOut, List<string> links, CancellationToken ct)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var (heading, paths) in new[] { (words.LeftOut, leftOut), (words.Links, links) })
+        {
+            if (paths.Count == 0) continue;
+            text.Append(heading).Append("\r\n");
+            // a name is foreign data: a line break in it must not look like another line
+            foreach (var path in paths) text.Append(string.Concat(path.Select(c => char.IsControl(c) ? '?' : c))).Append("\r\n");
+            text.Append("\r\n");
+        }
+        await using var list = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
+        await list.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text.ToString()), ct);
     }
 }
 

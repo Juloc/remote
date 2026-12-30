@@ -102,9 +102,8 @@ public sealed class VncSizeLimitTests
         var options = new RdpOptions { Network = TestNetwork.Loose, Host = "127.0.0.1", Port = server.Port, UserName = "anna", Password = "throwaway-pw", CertificateWasKnown = () => true };
         await using var client = new RdpClient(options, new Nothing());
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await client.ConnectAsync(cts.Token);
 
-        var refused = await Assert.ThrowsAsync<RdpException>(() => client.RunAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(10)));
+        var refused = await Assert.ThrowsAsync<RdpException>(() => client.ConnectAsync(cts.Token));
 
         Assert.Contains("5000 x 4000", refused.Message);
     }

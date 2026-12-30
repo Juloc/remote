@@ -225,6 +225,30 @@ public sealed class FileCopyTests
     }
 
     [Fact]
+    public async Task A_folder_download_reports_what_it_left_out_and_beyond_a_limit_it_fails_with_the_reason()
+    {
+        await using var w = await Start();
+        w.DiskA.Folder("/home/t/pics").File("/home/t/pics/a", 1).LinkTo("/home/t/pics/loop", "/home/t");
+        w.DiskA.Folder("/home/t/many");
+        for (var i = 0; i <= SftpPaths.MaxZipEntries; i++) w.DiskA.File($"/home/t/many/{i}");
+
+        var whole = await w.Kit.Client.SendAsync(w.Kit.Get($"/api/remote/sftp/{w.From}?op=zip&path=pics&report=report-0001", w.Token));
+        Assert.Equal(HttpStatusCode.OK, whole.StatusCode);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await whole.Content.ReadAsByteArrayAsync())))
+            Assert.Equal(["NOT-INCLUDED.txt", "pics/a"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        var report = await w.Send(HttpMethod.Get, "/api/remote/zip/report-0001");
+        Assert.Equal(("done", 0, 1), (report.Body.GetProperty("state").GetString(), report.Body.GetProperty("leftOut").GetInt32(), report.Body.GetProperty("links").GetInt32()));
+
+        var refused = await w.Send(HttpMethod.Get, $"/api/remote/sftp/{w.From}?op=zip&path=many&report=report-0002");
+        Assert.Equal((HttpStatusCode.RequestEntityTooLarge, "files.zip_too_many"), (refused.Status, Code(refused.Body)));
+        report = await w.Send(HttpMethod.Get, "/api/remote/zip/report-0002");
+        Assert.Equal(("failed", "files.zip_too_many"), (report.Body.GetProperty("state").GetString(), report.Body.GetProperty("error").GetString()));
+
+        var other = await w.Kit.AddPersonAsync("Other Member", "member");
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Send(HttpMethod.Get, "/api/remote/zip/report-0001", token: other.Token)).Status);
+    }
+
+    [Fact]
     public async Task Another_persons_connection_and_copy_are_not_found()
     {
         await using var w = await Start();

@@ -22,7 +22,7 @@ public sealed class SessionPlannerTests
     {
         var clock = TimeProvider.System;
         var terminals = new SshTickets(clock);
-        return (new SessionPlanner(new ScreenTickets(clock), terminals, new TrustWriter(null!, null!, null!, null!)), terminals);
+        return (new SessionPlanner(new ScreenTickets(clock), terminals, new TrustWriter(null!, null!, null!, null!, null!)), terminals);
     }
 
     private static StoredConnection Ssh(bool ask = false, string password = StoredPassword) =>
@@ -88,13 +88,30 @@ public sealed class SessionPlannerTests
         Assert.Equal("htop", terminals.Take(ticket, User, Browser)!.Launch!.Custom);
     }
 
+    [Theory]
+    [InlineData("vnc", "SHA256:AA:BB", null)]           // forgotten: the ticket asks for no certificate
+    [InlineData("vnc", "SHA256:CC:DD", "SHA256:AA:BB")] // not the one that is remembered: it stands
+    [InlineData("rdp", "SHA256:AA:BB", "SHA256:AA:BB")] // RDP always goes through TLS: nothing to forget
+    public void Only_a_VNC_certificate_that_is_named_exactly_is_forgotten(string kind, string named, string? left)
+    {
+        Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
+        var screens = new ScreenTickets(TimeProvider.System);
+        var planner = new SessionPlanner(screens, new SshTickets(TimeProvider.System), new TrustWriter(null!, null!, null!, null!, null!));
+        var stored = Ssh() with { Connection = Ssh().Connection with { Kind = kind, CertFingerprint = "SHA256:AA:BB" } };
+
+        var reply = planner.Plan(Person, Client, stored, Host, new TicketBody(Id, "made-up", ForgetCert: named), Limits);
+
+        Assert.True(reply.Ok, reply.Error?.Code);
+        Assert.Equal(left, screens.Take(reply.Value.Ticket, User, Browser)!.Trust!.Stored);
+    }
+
     [Fact]
     public void Every_kind_of_session_gets_the_rules_of_the_settings_so_nothing_connects_unjudged()
     {
         var clock = TimeProvider.System;
         var screens = new ScreenTickets(clock);
         var terminals = new SshTickets(clock);
-        var planner = new SessionPlanner(screens, terminals, new TrustWriter(null!, null!, null!, null!));
+        var planner = new SessionPlanner(screens, terminals, new TrustWriter(null!, null!, null!, null!, null!));
         var rules = RemoteOutbound.Rules(Base.Web.Net.Outbound.ParseNetworks("192.0.2.0/24").Value);
         var limits = Limits with { Network = rules };
 
@@ -119,7 +136,7 @@ public sealed class SessionPlannerTests
     {
         Assert.SkipUnless(ScreenStream.IsAvailable, ScreenStream.UnavailableReason ?? "libopenh264 fehlt");
         var screens = new ScreenTickets(TimeProvider.System);
-        var planner = new SessionPlanner(screens, new SshTickets(TimeProvider.System), new TrustWriter(null!, null!, null!, null!));
+        var planner = new SessionPlanner(screens, new SshTickets(TimeProvider.System), new TrustWriter(null!, null!, null!, null!, null!));
         var stored = Ssh() with { Connection = Ssh().Connection with { Kind = kind } };
 
         var reply = planner.Plan(Person, Client, stored, Host, new TicketBody(Id, Quality: quality), Limits);

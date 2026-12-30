@@ -91,7 +91,7 @@ public sealed class SftpFilesTests
     private sealed class FakeSource(params (string Dir, SftpEntry Entry, byte[]? Data)[] items) : ISftpSource
     {
         public string Home => "/data/bob";
-        public IReadOnlyList<SftpEntry> List(string directory, int max) => [.. items.Where(i => i.Dir == directory).Select(i => i.Entry).Take(max)];
+        public IReadOnlyList<SftpEntry> List(string directory, int max) => directory.EndsWith("/locked") ? throw new UnauthorizedAccessException() : [.. items.Where(i => i.Dir == directory).Select(i => i.Entry).Take(max)];
         public SftpEntry? Stat(string path) => items.Where(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Select(i => i.Entry).FirstOrDefault();
         public Stream OpenRead(string path) => path.EndsWith("/secret") ? throw new UnauthorizedAccessException() : new MemoryStream(items.First(i => (i.Dir.TrimEnd('/') + "/" + i.Entry.Name) == path).Data ?? []);
         public void WriteNew(string path, Stream data) => throw new NotSupportedException();
@@ -204,7 +204,7 @@ public sealed class SftpFilesTests
     }
 
     [Fact]
-    public async Task A_folder_as_ZIP_goes_out_with_awaited_writes_only_holds_safe_names_leaves_links_and_unreadable_files_out()
+    public async Task A_folder_as_ZIP_goes_out_with_awaited_writes_only_holds_safe_names_and_leaves_links_and_unreadable_files_out()
     {
         var source = new FakeSource(
             ("/data/bob/pics", F("a.txt", 2), [1, 2]), ("/data/bob/pics", D("sub"), null), ("/data/bob/pics", new SftpEntry("lnk", false, true, 0, DateTimeOffset.UnixEpoch), null),
@@ -217,9 +217,51 @@ public sealed class SftpFilesTests
         Assert.Equal((2, 3L), (counter.Files, counter.Bytes));
         output.Inner.Position = 0;
         using var zip = new ZipArchive(output.Inner, ZipArchiveMode.Read);
-        var names = zip.Entries.Select(e => e.FullName).Order().ToArray();
-        Assert.Equal(["pics/a.txt", "pics/sub/b.txt"], names);
+        var names = zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["NOT-INCLUDED.txt", "pics/a.txt", "pics/sub/b.txt"], names);
         Assert.All(names, n => { Assert.DoesNotContain("..", n); Assert.False(n.StartsWith('/')); });
+    }
+
+    [Fact]
+    public async Task What_a_ZIP_leaves_out_is_named_in_a_file_inside_it()
+    {
+        var source = new FakeSource(
+            ("/data/bob/pics", F("a.txt", 1), [1]), ("/data/bob/pics", F("secret", 5), [7]), ("/data/bob/pics", D("locked"), null),
+            ("/data/bob/pics", new SftpEntry("lnk", false, true, 0, DateTimeOffset.UnixEpoch), null));
+        var files = new SftpFiles(null!, null!, null!);
+        using var login = new SftpLogin(source, Guid.NewGuid(), "Box");
+        var output = new AsyncOnlyStream();
+
+        await files.WriteZipAsync(login, "/data/bob/pics", "pics", output, new TransferCount(), default);
+
+        output.Inner.Position = 0;
+        using var zip = new ZipArchive(output.Inner, ZipArchiveMode.Read);
+        var list = zip.GetEntry("NOT-INCLUDED.txt");
+        Assert.NotNull(list);
+        using var reader = new StreamReader(list.Open());
+        var lines = (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Contains("pics/secret", lines);
+        Assert.Contains("pics/locked", lines);
+        Assert.Contains("pics/lnk", lines);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_folder_beyond_a_limit_is_no_ZIP_and_nothing_goes_out(bool deep)
+    {
+        var items = new List<(string, SftpEntry, byte[]?)>();
+        if (deep)
+            for (var (i, dir) = (0, "/data/bob/big"); i <= SftpPaths.MaxDepth; i++, dir += "/d") items.Add((dir, D("d"), null));
+        else
+            for (var i = 0; i <= SftpPaths.MaxZipEntries; i++) items.Add(("/data/bob/big", F($"f{i}"), []));
+        var files = new SftpFiles(null!, null!, null!);
+        using var login = new SftpLogin(new FakeSource([.. items]), Guid.NewGuid(), "Box");
+        var output = new AsyncOnlyStream();
+
+        await Assert.ThrowsAnyAsync<Exception>(() => files.WriteZipAsync(login, "/data/bob/big", "big", output, new TransferCount(), default));
+
+        Assert.Equal(0, output.Inner.Length);
     }
 
     [Fact]

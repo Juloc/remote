@@ -96,7 +96,7 @@ public sealed class RdpMonitorTests
     [InlineData("0 0 1920 1080 1; 2147483000 0 1920 1080 0", MonitorRule.Desktop)]
     [InlineData("0 0 1920 1080 1; -2147483648 0 1920 1080 0", MonitorRule.Desktop)]
     [InlineData("0 0 8192 200 1; 8192 0 8192 200 0; 16384 0 200 200 0", MonitorRule.Desktop)]    // wider than 16384
-    [InlineData("0 0 8192 5000 1; 8192 0 800 600 0", MonitorRule.Desktop)]                       // more than 40 million pixels
+    [InlineData("0 0 8192 5000 1; 8192 0 800 600 0", MonitorRule.Desktop)]                       // more than one picture may have (PictureLimits)
     public void The_rules_of_a_layout(string monitors, MonitorRule broken)
     {
         var list = Parse(monitors);

@@ -72,7 +72,7 @@ public class QuickConnectTests
         var made = _book.AddQuick(FakeDoors.Access, Make(Ssh())).Value;
         var stored = (await _book.OpenAsync(FakeDoors.Access, made, default)).Value;
         var terminals = new SshTickets(TimeProvider.System);
-        var planner = new SessionPlanner(new ScreenTickets(TimeProvider.System), terminals, new TrustWriter(null!, null!, null!, NullLogger<TrustWriter>.Instance));
+        var planner = new SessionPlanner(new ScreenTickets(TimeProvider.System), terminals, new TrustWriter(null!, null!, null!, null!, NullLogger<TrustWriter>.Instance));
         var user = Guid.NewGuid();
         var session = Guid.NewGuid();
         var caller = new Caller(user, "user", "alice", "en", "auto", null, session, "token", false);

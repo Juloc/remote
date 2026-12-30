@@ -64,7 +64,7 @@ public sealed class VncTrustTests
         await removed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(server.PasswordAccepted);
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]

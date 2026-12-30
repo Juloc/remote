@@ -18,6 +18,7 @@ import { askExists } from './file-ask.js';
 import { filesUrl, fmtSize, joinPath, planUpload } from './files-logic.js';
 import { createDeviceSide } from './file-device.js';
 import { sign } from './session-signs.js';
+import { createZipWatch } from './zip-watch.js';
 
 const KEPT = 'rs.files';
 
@@ -46,6 +47,7 @@ export function createFilesPanel(o) {
   let servers = [], writes = true, loaded = false, fetching = null;
 
   const client = createFileCopy();
+  const zipWatch = createZipWatch({ say: o.say });
   const askBox = el('div', 'f-asks');
   /** The question stands in the panel; when the panel cannot open (a form in it has changes), it is a dialog. */
   const question = (info) => askExists({ ...info, host: o.sheet.open() ? askBox : null });
@@ -155,7 +157,8 @@ export function createFilesPanel(o) {
   }
 
   async function download(item) {
-    const a = el('a'); a.href = filesUrl(item.conn, item.isDirectory ? 'zip' : 'get', item.path); a.download = ''; a.rel = 'noopener';
+    const url = filesUrl(item.conn, item.isDirectory ? 'zip' : 'get', item.path);
+    const a = el('a'); a.href = item.isDirectory ? zipWatch(url) : url; a.download = ''; a.rel = 'noopener';
     document.body.append(a); a.click(); a.remove();
   }
   function menu(list, items, anchor) {
