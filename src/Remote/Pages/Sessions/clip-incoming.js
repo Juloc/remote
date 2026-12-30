@@ -1,5 +1,5 @@
 /* =====================================================================
- * What the remote machine copied, as the clipboard sheet offers it to this device (W3, docs/PARITY-0.37.md): a picture (preview, save, copy to this device) or files and folders (name, size, save; a folder or several
+ * What the remote machine copied, as the clipboard sheet offers it to this device (decision 24): a picture (preview, save, copy to this device) or files and folders (name, size, save; a folder or several
  * entries as a ZIP through the download door), a progress line while one downloads, and the offer that waits for this device. Moved from JulOS 0.37 (app.js: renderRemoteItem, downloadRemote, onFileState, retryDevice;
  * clip.js: topLevel, pngFromBytes; clip-sync.js: pendingStep). The state lives in the page, so it outlives a reconnect; what the server held is checked again (see resumed / restarted).
  * The browser parts (a picture's conversion, the download link, the clipboard) are given in, so the decisions run in node: tests/frontend/session/clip-incoming.test.mjs.

@@ -1,5 +1,5 @@
 /* =====================================================================
- * While a session covers the page (docs/USER-TEST-2026-12-12.md fault 17), the page behind it - the base's top bar, the bottom navigation, everything that is not the session - gets
+ * While a session covers the page, the page behind it - the base's top bar, the bottom navigation, everything that is not the session - gets
  * the attribute `inert`: nothing of it takes the focus or a tap, and a screen reader does not read it. Leaving the page, or a page that comes back from the browser's cache, puts it right.
  * Works on the elements along the way from the session element up to the body: every sibling of one of them is the page behind. No DOM globals are needed (tests: tests/frontend/session/cover.test.mjs).
  * ===================================================================== */

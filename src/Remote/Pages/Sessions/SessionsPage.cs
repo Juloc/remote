@@ -5,7 +5,7 @@ using Remote.Connections;
 namespace Remote.Sessions;
 
 /// <summary>
-/// The open machines side by side (docs/PLAN-TABS.md): a strip of tabs over frames of this server's own session pages, so switching loads nothing and every machine stays connected. The script keeps which are open;
+/// The open machines side by side: a strip of tabs over frames of this server's own session pages, so switching loads nothing and every machine stays connected. The script keeps which are open;
 /// the page itself knows none and asks no service. Without script it is the way back to the connections, whose links lead to the sessions one by one (PAGE-01).
 /// </summary>
 [Page("/sessions", RemotePermissions.Use, Workspace = Workspace.Remote)]

@@ -6,7 +6,7 @@ using Remote.Integrations.JulOs;
 namespace Remote.Sessions;
 
 /// <summary>
-/// The agent of the machine a connection belongs to, for the window bar of a picture session: health (is there one), the windows, activate, minimize, close, the programs and their start (docs/PLAN-OLD-FEEL.md, step 6).
+/// The agent of the machine a connection belongs to, for the window bar of a picture session: health (is there one), the windows, activate, minimize, close, the programs and their start (decision 15).
 /// The page names the connection, never a machine or a path: the server reads the connection for its machine and builds the path from the short list of <see cref="AgentPaths"/> (numeric window ids only). An Execute
 /// service: the data is in JulOS.
 /// </summary>

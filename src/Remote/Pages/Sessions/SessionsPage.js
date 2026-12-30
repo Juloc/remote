@@ -1,5 +1,5 @@
 /* =====================================================================
- * The open machines side by side (docs/PLAN-TABS.md): the base's FrameTabs over the session pages of this app; the start tab is the list of connections. On a phone there is no strip, the height belongs to the
+ * The open machines side by side: the base's FrameTabs over the session pages of this app; the start tab is the list of connections. On a phone there is no strip, the height belongs to the
  * picture: the name in the bar of a session leads to the others.
  * ===================================================================== */
 import { createFrameTabs } from '../c/FrameTabs.js';

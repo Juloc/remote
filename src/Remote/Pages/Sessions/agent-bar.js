@@ -1,5 +1,5 @@
 /* =====================================================================
- * The machine's agent behind both session pages (docs/PLAN-SESSION-UI.md, "Version 2"): the window bar (the taskbar of a computer, the chips of a phone) and the load poll (the three bars of the info line).
+ * The machine's agent behind both session pages (decision 16): the window bar (the taskbar of a computer, the chips of a phone) and the load poll (the three bars of the info line).
  * A connection that has a machine with an agent gets both, the pinned programs of the person (bar-pins.js, a computer only), whether it is a picture or a terminal; without an agent nothing shows. Written once, used by SessionPage.js and TerminalPage.js.
  * ===================================================================== */
 import { door } from './session-core.js';

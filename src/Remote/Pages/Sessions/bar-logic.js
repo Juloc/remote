@@ -1,5 +1,5 @@
 /* =====================================================================
- * The decisions of the program bar (docs/GAPS-0.37.md row 24): what a program's button says it is, what its menu holds, what the middle button does and
+ * The decisions of the program bar: what a program's button says it is, what its menu holds, what the middle button does and
  * where a dragged pin lands. Computing only, no DOM (tests/frontend/session/bar-logic.test.mjs). bar-programs.js draws, bar-pins.js keeps the pins.
  * A "program" is a group of remote-apps.js groupWindows: { key, appId?, name, windows: [{ id, title, active, minimized }], pinned, running }.
  * ===================================================================== */

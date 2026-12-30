@@ -224,7 +224,7 @@ dialog.rs-sheet::backdrop { background: var(--scrim); }
 .vt-toasts { z-index: 80; }
 .vt-toasts.top { bottom: auto; }
 
-/* ---- the session of a picture, version 2 (docs/PLAN-SESSION-UI.md): three bands, nothing lasting over the picture; built from the base kit like docs/mockups/session-ui.html. Sizes only here, every colour is a kit variable ---- */
+/* ---- the session of a picture, version 2 (decision 16): three bands, nothing lasting over the picture; built from the base kit like the mockup of that day. Sizes only here, every colour is a kit variable ---- */
 .rs2 { background: var(--bg); color: var(--text); display: flex; flex-direction: column; border-radius: 0; }
 .rs2 [hidden] { display: none !important; }
 .rs2 .rs-top, .rs2 .rs-bot { flex: none; background: var(--surface); position: relative; z-index: 5; }

@@ -5,7 +5,7 @@ using Remote.Sessions;
 
 namespace Remote.Tests.Engine.StreamTests;
 
-/// <summary>The audit of the transfers (docs/PARITY-0.37.md): one line per transfer through the base's history, direction, connection, number of files, bytes and result; never a name, a path or a content.</summary>
+/// <summary>The audit of the transfers: one line per transfer through the base's history, direction, connection, number of files, bytes and result; never a name, a path or a content.</summary>
 public sealed class TransferAuditTests
 {
     private static readonly Guid Conn = Guid.Parse("11111111-2222-3333-4444-555555555555");

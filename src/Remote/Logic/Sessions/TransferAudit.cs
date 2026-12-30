@@ -5,7 +5,7 @@ using Remote.Integrations;
 namespace Remote.Sessions;
 
 /// <summary>
-/// The audit log of the transfers of files and pictures (docs/PARITY-0.37.md, "Audit log of transfers"; JulOS 0.37 had <c>FileAuditStore</c>): every transfer between a device and a machine writes one line into the history of the person's account
+/// The audit log of the transfers of files and pictures (one line a transfer; JulOS 0.37 had <c>FileAuditStore</c>): every transfer between a device and a machine writes one line into the history of the person's account
 /// (<see cref="AuditStore"/> of the base, AUTH-10: who, what, when, from where), through the same table as every other event, no table of its own. The event is <see cref="Upload"/> (device to machine) or <see cref="Download"/> (machine to device); the
 /// detail holds the connection, the number of files, the bytes, the way and the result as words: <c>conn=&lt;guid&gt; files=3 bytes=1234 via=clipboard result=ok</c>. Never a file name, a path or a content. The newest 2000 lines of the history stay (the base's trim).
 /// A line is written without waiting for it: the engine calls from a reading thread, and a transfer must not wait for the database; a failed write is logged and nothing else.

@@ -53,7 +53,7 @@ function TerminalSession(rootEl) {
   const layoutQuery = matchMedia(layoutQueryOf(MEDIA_QUERY, inDeskWindow(readDeskPage())));
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
-  const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null; a terminal goes on in the back
+  const host = tabHost();                      // the page of tabs around this one (SessionsPage.cs), or null; a terminal goes on in the back
   const toConnections = () => { if (host) host.start(); else location.href = '/connections'; };
   // like the desktop session: the session fills the whole viewport and the page behind it takes no focus (faults 10 and 17)
   rootEl.classList.add('full-window', 'rs2');
@@ -288,7 +288,7 @@ function TerminalSession(rootEl) {
   });
   top.sessions.onPut((message) => actions.receive(message));
 
-  /* ---------- tabs and panes (docs/PARITY-0.37.md, term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
+  /* ---------- tabs and panes (term-layout.js): every pane is its own shell with its own ticket and socket and its own tmux session on the target (the number `num` is the tab of the ticket) ---------- */
   const tabsEl = el('div', 'term-tabs'); tabsEl.hidden = true; frame.top.after(tabsEl);
   const cur = () => layout.tabs[layout.current];
   const focusPane = () => panes.get(cur().focus);

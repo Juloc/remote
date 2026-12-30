@@ -90,7 +90,7 @@ function RemoteSession(rootEl) {
   const layoutQuery = matchMedia(layoutQueryOf(MEDIA_QUERY, inDeskWindow(readDeskPage())));
   let phone = isPhone(layoutQuery);              // the layout now: it follows the width and a turn of the device (relayout below)
   const frame = buildSessionFrame(rootEl, { phone }); keepPageSize();
-  const host = tabHost();                      // the page of tabs around this one (docs/PLAN-TABS.md), or null
+  const host = tabHost();                      // the page of tabs around this one (SessionsPage.cs), or null
   let inBack = false;                          // another tab is in front: this one pauses its picture and is silent, but stays connected
   const unseen = () => document.hidden || inBack;
   const sid = newSid();

@@ -1,6 +1,6 @@
 /* =====================================================================
  * The info of the session bands, without a DOM (tests/frontend/session/info.test.mjs): the load of the machine from the answer of the server, the levels of a bar, the level of the connection dot and
- * the text of the connection. docs/PLAN-SESSION-UI.md, "Info". The server already cut the source down (MachineLoad); what is not a number is dropped here too.
+ * the text of the connection. The server already cut the source down (MachineLoad); what is not a number is dropped here too.
  * ===================================================================== */
 export const WARN_AT = 75, DANGER_AT = 90, STALE_MS = 16_000, SYS_POLL_MS = 5000, SYS_PAUSE_MS = 30_000, SLOW_MS = 300, RECENT_MS = 5 * 60_000;
 

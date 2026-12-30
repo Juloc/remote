@@ -11,7 +11,7 @@ Remote opens your machines in the browser: a desktop or a terminal, from your ph
 - **Files both ways.** Copy text, pictures, files and whole folders between your device and the machine, with progress; a folder arrives as a ZIP.
 - **A terminal in the browser.** Tabs and split panes, copy, paste, search and font size, with the extra keys a phone keyboard lacks. A terminal in tmux comes back by itself after the line drops, and the files of the machine can be browsed and downloaded.
 - **Your login stays on the server.** The browser gets a one-time ticket, never a password. A connection can also ask for the password each time; it is then used once and not stored. No connection can reach the server itself or its own networks, unless an administrator allows a network.
-- **Trust is asked for once.** The key of an SSH host and the certificate of a desktop are remembered at the first use; a change is shown with both values before anything is sent.
+- **Trust is asked for once.** The key of an SSH host and the certificate of a desktop are remembered at the first use; a change is shown with both values before anything is sent. A desktop that was remembered and stops encrypting is not signed in to unless you say so.
 - **Use it like an app.** Install it on the home screen; it follows your light or dark setting and speaks German and English.
 
 ## How it looks

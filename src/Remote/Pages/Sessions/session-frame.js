@@ -1,5 +1,5 @@
 /* =====================================================================
- * The frame of a picture session, version 2 (docs/PLAN-SESSION-UI.md): a top band, the picture, a bottom band. Nothing lasting lies over the picture: what used to float over it (a note, the zoom percentage, a transfer, "reconnecting")
+ * The frame of a picture session, version 2 (decision 16): a top band, the picture, a bottom band. Nothing lasting lies over the picture: what used to float over it (a note, the zoom percentage, a transfer, "reconnecting")
  * goes to the message line that sits in the top band. Only the box that asks for a login, the certificate question and the connect/disconnect box (when there is no picture) are in the stage, and the sheets and menus the person opened.
  * ===================================================================== */
 import { el } from './session-core.js';

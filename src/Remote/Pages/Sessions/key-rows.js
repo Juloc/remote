@@ -1,5 +1,5 @@
 /* =====================================================================
- * The keys of the picture on a phone (RDP, VNC), version 2 (docs/PLAN-SESSION-UI.md): the bottom row that is always there (Esc, Strg, Tab, zoom out, zoom in, the menu, the unfold) and one grid of the useful keys that
+ * The keys of the picture on a phone (RDP, VNC), version 2 (decision 16): the bottom row that is always there (Esc, Strg, Tab, zoom out, zoom in, the menu, the unfold) and one grid of the useful keys that
  * unfolds above it, with "Tasten bearbeiten" at its end. A key is a combination ("ctrl+c"), a shortcut (a row of combinations), a text snippet, a hold key (Ctrl, Alt, Shift, Win: tap once = the next key or click, twice = held, again = off;
  * keys-sticky.js) or an action of the page. In edit mode a tap opens the editor (change, delete, move) and the "+" adds a key. Moved from JulOS (app.js, "Tasten"); written as DOM nodes (SEC-05).
  *

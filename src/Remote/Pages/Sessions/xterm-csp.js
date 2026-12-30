@@ -3,7 +3,7 @@
  * a <style> element it fills with text (the scrollbar, the character sizes, the theme of the DOM renderer) and the attribute style="..." set with setAttribute (the cells of the DOM renderer).
  * Both only work through the CSSOM here, which the policy allows: the text of such a style element goes into a constructable stylesheet of the document (adoptedStyleSheets), and a style
  * attribute is applied as element.style.cssText. xterm.js itself stays unchanged (the vendored file). Call install() once, before xterm.js is imported.
- * Docs: docs/USER-TEST-2026-12-12.md fault 3 (eight console errors on the terminal page).
+ * Why: without it the terminal page logged eight errors in the console.
  * ===================================================================== */
 
 let installed = false;

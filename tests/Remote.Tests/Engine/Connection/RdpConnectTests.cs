@@ -5,7 +5,7 @@ using Remote.Integrations.Display.Rdp;
 namespace Remote.Tests.Engine.ConnectionTests;
 
 /// <summary>
-/// The connect sequence of the RDP client against a small server (docs/reviews/2026-12-13-rdp-connection.md): what is sent when the server
+/// The connect sequence of the RDP client against a small server: what is sent when the server
 /// picks a weaker protocol than the one the client offered, the one time limit for the whole connect, and the order of the finishing messages.
 /// </summary>
 public sealed class RdpConnectTests

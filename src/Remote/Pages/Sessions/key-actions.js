@@ -1,5 +1,5 @@
 /* =====================================================================
- * The actions a key of the key editor can run, with names a person reads (docs/USER-TEST-2026-12-12.md fault 6). Pure logic, no DOM:
+ * The actions a key of the key editor can run, with names a person reads. Pure logic, no DOM:
  * the editor shows a select of readable names, never the internal words. The texts are keys of Texts/de.txt and en.txt.
  * Tests: tests/frontend/session/key-actions.test.mjs.
  * ===================================================================== */

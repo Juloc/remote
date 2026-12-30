@@ -6,7 +6,7 @@ using Remote.Tests.Connections;
 
 namespace Remote.Tests.Sessions;
 
-/// <summary>The agent door of a picture session (docs/PLAN-OLD-FEEL.md, step 6): only the old list of paths, numeric window ids, a cleaned window list, and "no agent" is an answer, not an error.</summary>
+/// <summary>The agent door of a picture session (decision 15): only the old list of paths, numeric window ids, a cleaned window list, and "no agent" is an answer, not an error.</summary>
 public sealed class AgentDoorTests
 {
     private static readonly Guid Conn = Guid.NewGuid(), Host = Guid.Parse("00000000-0000-7000-8000-0000000000b1");

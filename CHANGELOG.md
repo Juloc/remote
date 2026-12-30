@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A VNC computer whose certificate is remembered is only reached encrypted; if it no longer offers that, the page says so and you decide whether to forget the certificate
+- A screen larger than about two 4K screens is not shown; the page names its size
+- A desktop session that meets an unexpected error ends with a message and frees its place
+- A folder as a ZIP says when something is missing: the list is inside the archive and the page tells you; a folder with too many entries or levels is not packed at all
 - A page no longer fails now and then right after somebody clicked on; the newest shared parts
 - On a phone the picture stays where it is while you type
 - On a phone the picture stays where it is while you type; it moved up with every letter until only white was left

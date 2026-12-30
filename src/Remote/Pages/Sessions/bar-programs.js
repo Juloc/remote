@@ -1,5 +1,5 @@
 /* =====================================================================
- * The programs of the machine in the taskbar of a computer (docs/GAPS-0.37.md row 24, moved from JulOS 0.37 desktop-remote-apps.js): a button per program,
+ * The programs of the machine in the taskbar of a computer (moved from JulOS 0.37 desktop-remote-apps.js): a button per program,
  * the list of its windows (after a short rest of the mouse, or a click), a menu (right click, the menu key), the middle button, and the pinned ones in an order
  * the person drags. The buttons stay when the windows are asked again (focus and hover stay); what it decides is in bar-logic.js. A list opened by the mouse
  * goes when the mouse leaves it, so it never stays over the picture; one opened by the keys goes when the focus leaves it or with Escape.
