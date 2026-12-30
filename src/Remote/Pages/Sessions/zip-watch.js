@@ -10,13 +10,13 @@ const NOT_THERE_TRIES = 60, LOST_TRIES = 5;          // the server signs in on t
 
 /**
  * @param {{say: (text: string, ms?: number) => void, fetch?: Function, sleep?: (ms: number) => Promise<void>, id?: () => string}} o
- * Returns (address) => address with the report's number; the watching runs on by itself.
+ * Returns (address, made?) => address with the report's number; the watching runs on by itself. made() is called when the archive was made (also with entries left out), never for a refused or broken one.
  */
 export function createZipWatch(o) {
   const doFetch = o.fetch || ((...a) => fetch(...a));
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
 
-  async function watch(id) {
+  async function watch(id, made) {
     for (let unknown = 0, lost = 0; unknown < NOT_THERE_TRIES && lost < LOST_TRIES;) {
       await sleep(POLL_MS);
       let r, data;
@@ -28,13 +28,14 @@ export function createZipWatch(o) {
       if (data.state === 'failed') return o.say(t('rs.err.' + (data.error || 'files.zip_failed')), SAY_MS);
       const n = (data.leftOut || 0) + (data.links || 0);
       if (n) o.say(t('rs.js.f.zip_left_out', { n }), SAY_MS);
+      made?.();
       return;
     }
   }
 
-  return (address) => {
+  return (address, made) => {
     const id = (o.id || newSid)();
-    watch(id);
+    watch(id, made);
     return address + '&report=' + id;
   };
 }

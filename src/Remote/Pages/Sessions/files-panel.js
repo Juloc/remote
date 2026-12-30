@@ -156,10 +156,12 @@ export function createFilesPanel(o) {
     if (plan.action === 'copy') startCopy(source.items, source.conn, target.conn, target.folder);
   }
 
-  async function download(item) {
+  /** saved() when what was asked for is on its way to this device: a file at once, a folder only once its ZIP was made (a refused one is no arrival). */
+  async function download(item, saved) {
     const url = filesUrl(item.conn, item.isDirectory ? 'zip' : 'get', item.path);
-    const a = el('a'); a.href = item.isDirectory ? zipWatch(url) : url; a.download = ''; a.rel = 'noopener';
+    const a = el('a'); a.href = item.isDirectory ? zipWatch(url, saved) : url; a.download = ''; a.rel = 'noopener';
     document.body.append(a); a.click(); a.remove();
+    if (!item.isDirectory) saved?.();
   }
   function menu(list, items, anchor) {
     const from = list.server().id, single = items.length === 1 ? items[0] : null, copyable = items.filter((i) => !i.isLink), rows = [];
@@ -202,7 +204,7 @@ export function createFilesPanel(o) {
     list = createFileList({
       server, folder, mouse, actions, writes: () => writes, onName: more.onName, onDrop,
       onProblem: (code, at) => (code === 'files.host_key' ? linkButton('term', 'rs.js.fm.open_terminal', `/session/${encodeURIComponent(at.id)}/terminal`) : null),
-      onMenu: (items, anchor) => menu(list, items, anchor), onFetch: (item) => { download({ ...item, conn: list.server().id }); arrived(item.name + (item.isDirectory ? '.zip' : ''), t(o.phone() ? 'rs.js.fm.phone' : 'rs.js.fm.device'), item.isDirectory ? 0 : item.size); },
+      onMenu: (items, anchor) => menu(list, items, anchor), onFetch: (item) => { download({ ...item, conn: list.server().id }, () => arrived(item.name + (item.isDirectory ? '.zip' : ''), t(o.phone() ? 'rs.js.fm.phone' : 'rs.js.fm.device'), item.isDirectory ? 0 : item.size)); },
       onFolder: (path) => { kept.folders[list.server().id] = path; remember(); },
     });
     return list;
