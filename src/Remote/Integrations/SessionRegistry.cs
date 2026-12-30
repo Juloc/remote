@@ -74,6 +74,14 @@ public sealed class SessionRegistry(int maxPerUser = SessionRegistry.DefaultMaxP
         return mine;
     }
 
+    /// <summary>Stops every open session of the person, the one that still connects too: each is told as if it were to be replaced, and ends; it gives its place back itself.</summary>
+    public void EndAll(Guid userId)
+    {
+        Lease[] theirs;
+        lock (_gate) theirs = [.. _open.Where(p => p.Key.User == userId).Select(p => p.Value)];
+        foreach (var lease in theirs) lease.Stop();
+    }
+
     private void Release(Lease lease)
     {
         lock (_gate)
@@ -92,6 +100,11 @@ public sealed class SessionRegistry(int maxPerUser = SessionRegistry.DefaultMaxP
         public void Replace()
         {
             Replaced = true;
+            Stop();
+        }
+
+        public void Stop()
+        {
             try { onReplaced(); }
             catch (ObjectDisposedException) { /* die alte Sitzung war schon zu Ende */ }
         }

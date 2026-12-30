@@ -151,6 +151,20 @@ public sealed class HeldSessions(ILogger log, TimeSpan? keep = null, TimeProvide
         return ended;
     }
 
+    /// <summary>Ends every session of the person, watched or waiting. From this call on none can be taken up again; closing what runs behind them goes on by itself.</summary>
+    public void EndByOwner(Guid owner)
+    {
+        KeptLive[] theirs;
+        lock (_gate) theirs = [.. Distinct().Where(l => l.Owner == owner)];
+        foreach (var live in theirs) _ = CloseQuietlyAsync(live);
+    }
+
+    private async Task CloseQuietlyAsync(KeptLive live)
+    {
+        try { await EndAsync(live).ConfigureAwait(false); }
+        catch (Exception e) when (e is not OutOfMemoryException) { log.LogWarning("A session did not close cleanly: {Type}", e.GetType().Name); }
+    }
+
     // ---- one browser at a time ----
 
     public enum Claimed { Locked, Superseded, Cancelled, Gone, Overtaken }

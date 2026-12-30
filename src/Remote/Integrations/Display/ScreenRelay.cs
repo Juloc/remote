@@ -83,6 +83,13 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     /// <summary>Beendet eine erhaltene Sitzung dieser Person (die Seite zeigt "beendet", der Desktop am Ziel wird getrennt). Gibt sie zurueck, wenn es sie gab und sie der Person gehoerte.</summary>
     public Task<KeptSession?> EndKeptAsync(Guid owner, string handle) => _list.EndByHandleAsync(owner, handle);
 
+    /// <summary>Ends what this person has here: the kept sessions (the terminals of the same list too) and the downloads that wait.</summary>
+    public void EndAllOf(Guid owner)
+    {
+        _list.EndByOwner(owner);
+        Downloads.DropOf(owner);
+    }
+
     /// <summary>Beendet alle erhaltenen Sitzungen, die diese App-Sitzung zuletzt hatte (Abmelden an diesem Geraet).</summary>
     public Task<IReadOnlyList<(Guid Owner, KeptSession Session)>> EndByAppSessionAsync(Guid appSession) => _list.EndByAppSessionAsync(appSession);
 

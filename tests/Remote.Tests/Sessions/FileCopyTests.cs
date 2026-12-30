@@ -14,7 +14,7 @@ namespace Remote.Tests.Sessions;
 /// <summary>
 /// The doors that write to a computer (docs/DECISIONS.md 40) against the app in memory (BASE_TEST_DB), with computers in memory: who may, what arrives, what the history keeps, and what happens to a copy that stops.
 /// </summary>
-public sealed class FileCopyTests
+public sealed partial class FileCopyTests
 {
     private const string Password = "made-up-secret-pw", A = "192.0.2.11", B = "192.0.2.12";
 

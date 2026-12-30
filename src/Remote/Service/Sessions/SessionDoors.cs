@@ -152,7 +152,8 @@ public static class SessionDoors
         ctx.Response.Headers.ContentDisposition = ContentDisposition(download.FileName);
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
         if (download.Length >= 0) ctx.Response.ContentLength = download.Length;
-        try { await download.RunAsync(ctx.Response.Body, ctx.RequestAborted); }
+        using var stop = Transfer(ctx, caller.UserId);
+        try { await download.RunAsync(ctx.Response.Body, stop.Token); }
         catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException)
         {
             // data went out already: break the connection, so the browser sees a fault and does not take an incomplete archive for a whole one
@@ -177,10 +178,11 @@ public static class SessionDoors
         using var place = SftpFiles.TryEnter(caller.UserId);        // a few requests at a time per person: each holds a login on the target
         if (place is null) { await HttpErrors.WriteAsync(ctx, new Error(ErrorKind.TooMany, SftpFiles.TooMany, "Too many file requests at once.", RetryAfter: 5)); return; }
         await scope.Sql.ReleaseAsync();         // the login on the target and the transfer are slow: no read connection is held meanwhile
+        using var stop = Transfer(ctx, caller.UserId);
         var opened = await files.OpenAsync(caller.UserId, id, ctx.RequestAborted);
         if (!opened.Ok) { await HttpErrors.WriteAsync(ctx, opened.Error!); return; }
         using var login = opened.Value;
-        var ct = ctx.RequestAborted;
+        var ct = stop.Token;
         if (op == "list")
         {
             var listing = await files.ListAsync(login, path, ct);
@@ -298,7 +300,7 @@ public static class SessionDoors
         var folder = SftpPaths.Resolve(query["path"].ToString(), login.Source.Home);
         if (folder is null) { await HttpErrors.WriteAsync(ctx, Error.Invalid(SftpFiles.BadPath, "This path is not allowed.")); return; }
 
-        using var cap = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+        using var cap = Transfer(ctx, caller.UserId);
         cap.CancelAfter(SftpFiles.ZipMaxTime);
         var ct = cap.Token;
         var writer = new SftpWriter(login.Source, async again => await files.OpenAsync(caller.UserId, id, again) is { Ok: true } o ? o.Value.Source : null);
@@ -337,6 +339,10 @@ public static class SessionDoors
                     new TransferRecord(TransferDirection.Up, login.ConnectionId, result == "ok" ? 1 : 0, bytes, result, "sftp"), CancellationToken.None);
         }
     }
+
+    /// <summary>What a transfer runs under: it ends with the request, or when the person's access ends.</summary>
+    private static CancellationTokenSource Transfer(HttpContext ctx, Guid person) =>
+        CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, ctx.RequestServices.GetRequiredService<PersonStops>().Of(person));
 
     /// <summary>Content-Disposition for a download: an ASCII name to fall back on and the name in UTF-8 (RFC 6266), without characters that could disturb the header.</summary>
     internal static string ContentDisposition(string name, string disposition = "attachment")

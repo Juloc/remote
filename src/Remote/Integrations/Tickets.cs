@@ -37,6 +37,13 @@ public class Tickets<T>(TimeProvider time, Action<T>? dropped = null) where T : 
         return null;
     }
 
+    /// <summary>Takes away the person's tickets that wait.</summary>
+    public void DropOf(Guid userId)
+    {
+        foreach (var (key, e) in _tickets)
+            if (e.UserId == userId && _tickets.TryRemove(key, out var gone)) dropped?.Invoke(gone.Payload);
+    }
+
     public int Sweep()
     {
         var now = time.GetUtcNow();

@@ -111,6 +111,8 @@ public static class RemoteHost
         services.AddSingleton<SftpFiles>();
         services.AddSingleton<CopyJobs>();
         services.AddSingleton<ZipReports>();
+        services.AddSingleton<PersonStops>();
+        services.AddSingleton<IAccessEnding, AccessEnds>();     // a person whose access ends loses what runs and waits here (C-32)
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

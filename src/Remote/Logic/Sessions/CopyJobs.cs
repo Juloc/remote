@@ -88,6 +88,12 @@ public sealed class CopyJobs
     /// <summary>The person's own job; another person's and an unknown id answer alike.</summary>
     public CopyJob? Find(Guid userId, Guid id) => _jobs.TryGetValue(id, out var job) && job.UserId == userId ? job : null;
 
+    /// <summary>Stops every copy of the person that runs.</summary>
+    public void StopOf(Guid userId)
+    {
+        foreach (var job in _jobs.Values.Where(j => j.UserId == userId)) job.Stop();
+    }
+
     public CopyJob Start(CopyOrder order, IDisposable place)
     {
         var now = _time.GetUtcNow();
