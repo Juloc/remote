@@ -22,7 +22,7 @@ public sealed record FileServersQuery(Guid Connection = default);
 [NoTool("the connections of the person (TOOL-04)")]
 public sealed class ListFileServers(IJulOsLink link, ConnectionBook book, SessionSettings settings, SshRelay terminals) : Service<FileServersQuery, FileServers>
 {
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { ReadsOnly = true };
 
     protected override async ValueTask<Result<FileServers>> Run(Call<FileServersQuery> c)
     {

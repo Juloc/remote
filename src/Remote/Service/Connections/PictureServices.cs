@@ -100,7 +100,7 @@ public sealed class ListMachineTiles(IJulOsLink link, ConnectionBook book, DataS
 {
     private const int Shown = 8;
 
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { ReadsOnly = true };
 
     protected override async ValueTask<Result<MachineTiles>> Run(Call<None> c)
     {

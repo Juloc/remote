@@ -88,7 +88,7 @@ public sealed class StartFileCopy(SftpFiles files, CopyJobs jobs, SessionSetting
 [NoTool("it names files of the person (TOOL-04)")]
 public sealed class ReadFileCopy(CopyJobs jobs) : Service<CopyRef, CopyState>
 {
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { ReadsOnly = true };
 
     protected override ValueTask<Result<CopyState>> Run(Call<CopyRef> c) =>
         ValueTask.FromResult<Result<CopyState>>(jobs.Find(c.UserId, c.In.Id) is { } job ? job.State : Error.NotFound(CopyCodes.Gone, "This copy is not there any more."));
@@ -102,7 +102,7 @@ public sealed record ZipRef(string Id);
 [NoTool("it tells about a transfer of the person (TOOL-04)")]
 public sealed class ReadZipReport(ZipReports reports) : Service<ZipRef, ZipReport>
 {
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { ReadsOnly = true };
 
     protected override ValueTask<Result<ZipReport>> Run(Call<ZipRef> c) =>
         ValueTask.FromResult<Result<ZipReport>>(reports.Find(c.UserId, c.In.Id) is { } report ? report : Error.NotFound("files.zip_unknown", "There is no report of this download."));

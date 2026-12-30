@@ -45,7 +45,7 @@ public sealed class OpenSession(IJulOsLink link, ConnectionBook book, SessionPla
 [NoTool("it lists open logins of the person (TOOL-04)")]
 public sealed class ListKept(ScreenRelay relay) : Service<KeptQuery, KeptList>
 {
-    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use) { ReadsOnly = true };
 
     protected override Error? Validate(KeptQuery input) => input.Check();
 
