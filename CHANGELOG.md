@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Whoever loses access loses it here at once: terminals, desktops, transfers and waiting questions
 - Who loses access loses it at once: running and waiting desktops and terminals end, copies, uploads and downloads stop
 - A remembered certificate is never left out, a folder as a ZIP says what is missing, several accounts on one computer
 - A VNC computer whose certificate is remembered is only reached encrypted; if it no longer offers that, the page says so and you decide whether to forget the certificate
