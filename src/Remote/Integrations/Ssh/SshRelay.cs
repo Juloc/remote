@@ -15,7 +15,7 @@ namespace Remote.Integrations.Ssh;
 /// (Pruefung alle 60 s).
 /// Eine gewoehnliche Shell (ohne tmux) lebt, wenn das Erhalten eingeschaltet ist, ohne Browser weiter (docs/SESSION-KEEP.md): ihre Ausgabe steht in einem begrenzten Ring, ein neuer Browser haengt sich an.
 /// </summary>
-public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null, KeptSessions? kept = null)
+public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null, HeldSessions? kept = null)
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
@@ -30,7 +30,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ISshSession, (Guid Owner, Guid Connection)> _live = new();
-    private readonly KeptSessions _list = kept ?? new KeptSessions(log);          // without one (tests) nothing is kept
+    private readonly HeldSessions _list = kept ?? new HeldSessions(log);          // without one (tests) nothing is kept
 
     /// <summary>How long a resumed shell is given before the second size that makes a full-screen program draw again.</summary>
     private static readonly TimeSpan NudgeGap = TimeSpan.FromMilliseconds(120);
@@ -197,9 +197,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         using var claim = new CancellationTokenSource();
         switch (await _list.ClaimAsync(live, claim, viaHandle, ct).ConfigureAwait(false))
         {
-            case KeptSessions.Claimed.Cancelled: return;
-            case KeptSessions.Claimed.Superseded or KeptSessions.Claimed.Overtaken: await FinishAsync(a.Ws, Taken(), ct).ConfigureAwait(false); return;
-            case KeptSessions.Claimed.Gone: await FinishAsync(a.Ws, Gone(), ct).ConfigureAwait(false); return;
+            case HeldSessions.Claimed.Cancelled: return;
+            case HeldSessions.Claimed.Superseded or HeldSessions.Claimed.Overtaken: await FinishAsync(a.Ws, Taken(), ct).ConfigureAwait(false); return;
+            case HeldSessions.Claimed.Gone: await FinishAsync(a.Ws, Gone(), ct).ConfigureAwait(false); return;
         }
 
         log.LogInformation("Terminal wieder aufgenommen nach {Seconds} s", (Environment.TickCount64 - live.Started) / 1000);
@@ -215,7 +215,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         var ws = a.Ws;
         using var attach = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var takenAway = new CancellationTokenSource();          // another browser takes the shell: the old one is told, then let go
-        if (KeptSessions.BeginAttach(live, takenAway, claim)) takenAway.Cancel();
+        if (HeldSessions.BeginAttach(live, takenAway, claim)) takenAway.Cancel();
         var flow = new Flow();
         var sink = new Sink(ws, flow, attach.Token);
         var outcome = Outcome.BrowserGone;
@@ -336,7 +336,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         {
             Leave(live, sink);
             files?.Abort();
-            KeptSessions.EndAttach(live, takenAway);
+            HeldSessions.EndAttach(live, takenAway);
             live.AttachLock.Release();
         }
     }

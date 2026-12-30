@@ -21,18 +21,18 @@ namespace Remote.Integrations.Display;
 /// Ende des fernen Rechners, ein Ablosen im selben Slot, eine abgemeldete App-Sitzung und der Ablauf beenden sie wirklich. Ohne <paramref name="keep"/>
 /// (null oder 0) endet sie mit dem WebSocket wie frueher.
 /// </summary>
-public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null, TimeProvider? time = null, KeptSessions? kept = null) : IDisposable
+public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, SessionRegistry? registry = null, EncoderSelector? encoders = null, TimeSpan? keep = null, TimeSpan? linkDeadAfter = null, TimeProvider? time = null, HeldSessions? kept = null) : IDisposable
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
 
     /// <summary>So oft wird bei einer wartenden Sitzung nachgesehen, ob die App-Sitzung noch lebt (Abmeldung beendet sie).</summary>
-    public static readonly TimeSpan WaitCheck = KeptSessions.WaitCheck;
+    public static readonly TimeSpan WaitCheck = HeldSessions.WaitCheck;
 
     /// <summary>So lange ohne Browser lebt eine Sitzung, wenn nichts anderes eingestellt ist (REMOTE_STREAM_KEEP_SECONDS).</summary>
     public const int DefaultKeepSeconds = 300;
 
     /// <summary>Hoechstens so lange darf der Erhalt eingestellt werden; ein Tippfehler soll keine Sitzung tagelang offen halten.</summary>
-    public const int MaxKeepSeconds = KeptSessions.MaxKeepSeconds;
+    public const int MaxKeepSeconds = HeldSessions.MaxKeepSeconds;
 
     // Statuscodes der Fehlermeldungen (die Seite uebersetzt sie in Texte, siehe statusText in app.js)
     public const int ErrorBusy = 513, ErrorTimeout = 514, ErrorConnectFailed = 515, ErrorUnreachable = 520, ErrorOwnNetwork = 521, ErrorNotAllowed = 522, ErrorLogonFailed = 769, ErrorCredentialsMissing = 770, ErrorUserNameMissing = 771, ErrorUserNameRejected = 772;
@@ -48,7 +48,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     private const int ReceiveBuffer = 256;
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry(int.MaxValue);   // ohne Angabe (Tests): keine Obergrenze, aber Ablosen je Slot
-    private readonly KeptSessions _list = kept ?? new KeptSessions(log, keep, time);       // the one list of kept sessions; the terminal relay shares it
+    private readonly HeldSessions _list = kept ?? new HeldSessions(log, keep, time);       // the one list of kept sessions; the terminal relay shares it
 
     /// <summary>Die vorbereiteten Downloads aus der Zwischenablage der fernen Rechner, die der Browser noch abholen kann (30 s, einmal, nur der Benutzer der Sitzung).</summary>
     public ClipDownloads Downloads { get; } = new(time ?? TimeProvider.System);
@@ -66,7 +66,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     public int DetachedCount => _list.DetachedCount;
 
     /// <summary>Hoechstens so viele Sitzungen einer Person warten ohne Browser; die aelteste wartende endet, wenn eine weitere dazukommt.</summary>
-    public const int MaxUnwatchedPerUser = KeptSessions.MaxUnwatchedPerUser;
+    public const int MaxUnwatchedPerUser = HeldSessions.MaxUnwatchedPerUser;
 
     /// <summary>Wird gerufen, wenn der Server selbst eine wartende Sitzung beendet, um Platz zu schaffen (Grund "limit"); der Verlauf der Sicherheit haengt sich hier ein. Fehler darin stoppen nichts.</summary>
     public Func<KeptSession, string, Task>? KeptEnded { get => _list.Ended; set => _list.Ended = value; }
@@ -322,14 +322,14 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         using var claim = new CancellationTokenSource();
         switch (await _list.ClaimAsync(live, claim, viaHandle, ct).ConfigureAwait(false))
         {
-            case KeptSessions.Claimed.Cancelled:
+            case HeldSessions.Claimed.Cancelled:
                 return;
-            case KeptSessions.Claimed.Superseded or KeptSessions.Claimed.Overtaken:
+            case HeldSessions.Claimed.Superseded or HeldSessions.Claimed.Overtaken:
                 // Eine neuere Wiederaufnahme hat den Platz bekommen: dieser Browser erfaehrt es, statt auf "verbinden" stehenzubleiben
                 await FinishAsync(ws, ScreenProtocol.Taken(), ct).ConfigureAwait(false);
                 await CloseAsync(ws).ConfigureAwait(false);
                 return;
-            case KeptSessions.Claimed.Gone:
+            case HeldSessions.Claimed.Gone:
                 await FinishAsync(ws, ScreenProtocol.ResumeFailed(), ct).ConfigureAwait(false);
                 await CloseAsync(ws).ConfigureAwait(false);
                 return;
@@ -357,7 +357,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         // Dann sagt der Server dem alten Browser "uebernommen" und schliesst sauber.
         using var takenAway = new CancellationTokenSource();
         Action<TransferRecord>? audited = null;      // the audit call of this browser; taken off the stream when it leaves, so a later transfer is not written under its name
-        if (KeptSessions.BeginAttach(live, takenAway, claim))
+        if (HeldSessions.BeginAttach(live, takenAway, claim))
         {
             takenAway.Cancel();          // eine neuere Wiederaufnahme kam zwischen Sperre und hier: sie wartet, also gleich weitergeben
         }
@@ -506,7 +506,7 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         }
         finally
         {
-            KeptSessions.EndAttach(live, takenAway);
+            HeldSessions.EndAttach(live, takenAway);
 
             if (audited is not null && ReferenceEquals(live.Stream.TransferLog, audited))
             {

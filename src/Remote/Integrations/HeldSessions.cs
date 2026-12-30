@@ -50,7 +50,7 @@ public abstract class KeptLive
 /// The one list of the sessions that are kept (pictures and terminals): tokens and handles, one browser at a time, the time a session waits, the limits per person, and the ways it ends. Everything is per person; unknown,
 /// ended and foreign give the same answer.
 /// </summary>
-public sealed class KeptSessions(ILogger log, TimeSpan? keep = null, TimeProvider? time = null)
+public sealed class HeldSessions(ILogger log, TimeSpan? keep = null, TimeProvider? time = null)
 {
     public static readonly TimeSpan WaitCheck = TimeSpan.FromSeconds(10);      // how often a waiting session looks whether the app session still holds (signing out ends it)
     public const int MaxKeepSeconds = 3600;

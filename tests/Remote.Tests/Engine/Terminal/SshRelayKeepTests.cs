@@ -11,7 +11,7 @@ namespace Remote.Tests.Engine.Terminal;
 
 /// <summary>
 /// A kept shell (docs/SESSION-KEEP.md): it lives on without a browser, its output waits in a capped ring, one browser at a time and only its person's; unknown and foreign answer alike; it ends by the person, the shell,
-/// the time or the limit. The same list as the pictures (<see cref="KeptSessions"/>). The computer is in memory.
+/// the time or the limit. The same list as the pictures (<see cref="HeldSessions"/>). The computer is in memory.
 /// </summary>
 public sealed class SshRelayKeepTests
 {
@@ -29,14 +29,14 @@ public sealed class SshRelayKeepTests
     private sealed class World
     {
         public readonly List<FakeSshSession> Computers = [];
-        public readonly KeptSessions List;
+        public readonly HeldSessions List;
         public readonly ScreenRelay Screens;
         public readonly SshRelay Relay;
         public readonly Lines Log = new();
 
         public World(TimeSpan? keep = null, bool off = false, FakeSshSession? first = null)
         {
-            List = new KeptSessions(NullLogger.Instance, off ? null : keep ?? TimeSpan.FromMinutes(5));
+            List = new HeldSessions(NullLogger.Instance, off ? null : keep ?? TimeSpan.FromMinutes(5));
             var registry = new SessionRegistry();
             Screens = new ScreenRelay(NullLogger<ScreenRelay>.Instance, registry: registry, kept: List);
             Relay = new SshRelay(Log, () => { var c = Computers.Count == 0 && first is not null ? first : new FakeSshSession(); Computers.Add(c); return c; }, registry: registry, kept: List);
