@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A page no longer fails now and then right after somebody clicked on; the newest shared parts
 - On a phone the picture stays where it is while you type
 - On a phone the picture stays where it is while you type; it moved up with every letter until only white was left
 - A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version
