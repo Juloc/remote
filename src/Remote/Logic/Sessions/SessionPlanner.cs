@@ -46,7 +46,9 @@ public sealed class SessionPlanner(ScreenTickets screens, SshTickets terminals, 
         }
 
         if (!ScreenStream.IsAvailable) return new Error(ErrorKind.Unavailable, NoPicture, "The picture is not available on this server.");
-        var certificate = new CertificateTrust(c.CertFingerprint, body.AcceptCert, trust.ForCertificate(caller, c.Id));
+        // forgetting is for VNC only: an RDP computer is always reached through TLS
+        var certificate = new CertificateTrust(c.CertFingerprint, body.AcceptCert, trust.ForCertificate(caller, c.Id),
+            c.Kind == ConnectionKinds.Vnc ? body.ForgetCert : null, trust.ForForgetting(caller, c.Id));
         var layout = KeyboardLayouts.ClientKey(c.Layout);
         var fixedSize = ParseResolution(c.Resolution);
         var width = fixedSize?.W ?? Math.Clamp(body.Width ?? 900, 400, 4096);

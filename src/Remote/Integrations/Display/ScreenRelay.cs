@@ -468,6 +468,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             log.LogWarning("Zertifikat des Ziels hat sich geändert: Verbindung nicht aufgebaut, nichts gesendet");
             last = ScreenProtocol.CertificateChanged(e.CertificateFingerprint, live.Target.Trust?.Stored);
         }
+        catch (RdpException e) when (e.IsEncryptionGone)
+        {
+            log.LogWarning("Das Ziel bietet keine Verschlüsselung mehr an, obwohl ein Zertifikat gemerkt ist: Verbindung nicht aufgebaut, nichts gesendet");
+            last = ScreenProtocol.EncryptionGone(live.Target.Trust?.Stored);
+        }
         catch (RdpException e) when (e.CertificateToTrust is not null)
         {
             log.LogInformation("Zertifikat des Ziels ist neu und das Ziel meldet nicht vor der Sitzung an: die Person wird gefragt, nichts gesendet");

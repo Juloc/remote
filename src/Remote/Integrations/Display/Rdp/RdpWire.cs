@@ -25,6 +25,9 @@ public sealed class RdpException : Exception
     // Set when the connection was stopped because the server's certificate is not the one that was trusted (the fingerprint it showed).
     public string? CertificateFingerprint { get; init; }
 
+    // Set (VNC) when a certificate of the computer is remembered and it offers no way through TLS any more: nothing was sent, the person may forget the certificate.
+    public bool IsEncryptionGone { get; init; }
+
     // Set when the server chose plain TLS (no sign-in before the session), a password was to go out and the certificate is a first use:
     // nothing was sent, the fingerprint is what the person is asked to trust (decision 29).
     public string? CertificateToTrust { get; init; }

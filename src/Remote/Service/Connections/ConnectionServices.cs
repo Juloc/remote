@@ -193,6 +193,19 @@ public sealed class RememberCertificate(IJulOsLink link, ConnectionBook book) : 
     }
 }
 
+/// <summary>Forgets the remembered certificate of a VNC computer that offers no encryption any more (the session asked the person, who said so).</summary>
+[NoTool("it changes what a login trusts (TOOL-04)")]
+public sealed class ForgetCertificate(IJulOsLink link, ConnectionBook book) : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, RemotePermissions.Use);
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        var access = await link.OpenAsync(c.UserId, c.Ct);
+        return access.Ok ? await book.RememberTrustAsync(access.Value, c.In, TrustKind.Certificate, null, c.Ct) : access.Error!;
+    }
+}
+
 /// <summary>Which item of the person's vault belongs to a connection: the connection and the item's id (null or empty: none).</summary>
 public sealed record VaultItemInput(Guid Connection, string? Item = null)
 {

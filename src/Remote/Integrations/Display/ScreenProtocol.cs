@@ -177,6 +177,11 @@ public static class ScreenProtocol
 
     public static byte[] CertificateUnknown(string presented) => Error(ErrorCertificateUnknown, presented);
 
+    // 802: a certificate of the computer is remembered and it offers no way through TLS any more: nothing was sent, the text is the remembered fingerprint (to forget).
+    public const int ErrorEncryptionGone = 802;
+
+    public static byte[] EncryptionGone(string? stored) => Error(ErrorEncryptionGone, stored ?? "");
+
     public static byte[] Clipboard(string text)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);

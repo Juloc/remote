@@ -378,6 +378,8 @@ export class StreamClient {
         const [fingerprint, previous] = code === 800 ? message.split('\n') : [];
         // 801: das Ziel meldet nicht vor der Sitzung an und sein Zertifikat ist neu; nichts wurde gesendet (Text: der Fingerabdruck, dem die Person vertrauen soll)
         if (code === 801) { if (this.onerror) this.onerror({ code, message, fingerprint: message }); break; }
+        // 802: a certificate is remembered and the computer offers no encryption any more; nothing was sent (the text is the remembered fingerprint)
+        if (code === 802) { if (this.onerror) this.onerror({ code, message: '', previous: message }); break; }
         if (this.onerror) this.onerror(code === 800 ? { code, message: t('stream.certChanged'), fingerprint, previous } : { code, message: serverMsg(message) });
         break;
       }

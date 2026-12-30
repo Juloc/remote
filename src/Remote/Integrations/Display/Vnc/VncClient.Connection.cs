@@ -73,9 +73,14 @@ public sealed partial class VncClient
         var types = ReadSecurityTypes(reader, minor);
         var hasPassword = _options.Password.Length > 0;
         var hasUser = _options.UserName.Length > 0;
-        var type = ChooseSecurity(types, hasPassword, avoidVeNCrypt, hasUser);
+        if (RequireCertificate && !types.Contains((byte)SecurityVeNCrypt))
+        {
+            throw EncryptionGone();
+        }
+
+        var type = RequireCertificate ? SecurityVeNCrypt : ChooseSecurity(types, hasPassword, avoidVeNCrypt, hasUser);
         // VeNCrypt that turns out to have no certificate may be left for the password method, if the server offered it (the first attempt only)
-        _canFallBack = hasPassword && !avoidVeNCrypt && minor >= 7 && (types.Contains((byte)SecurityVnc) || (hasUser && types.Contains((byte)SecurityApple)));
+        _canFallBack = !RequireCertificate && hasPassword && !avoidVeNCrypt && minor >= 7 && (types.Contains((byte)SecurityVnc) || (hasUser && types.Contains((byte)SecurityApple)));
         if (minor >= 7)
         {
             stream.WriteByte((byte)type);
@@ -268,7 +273,13 @@ public sealed partial class VncClient
             subtypes.Add(reader.I32());
         }
 
-        if (_canFallBack && !subtypes.Any(t => t is VeNCryptX509None or VeNCryptX509Vnc or VeNCryptX509Plain))
+        var certificateTypes = subtypes.Any(t => t is VeNCryptX509None or VeNCryptX509Vnc or VeNCryptX509Plain);
+        if (RequireCertificate && !certificateTypes)
+        {
+            throw EncryptionGone();
+        }
+
+        if (_canFallBack && !certificateTypes)
         {
             throw new VncFallbackException();
         }
@@ -381,6 +392,9 @@ public sealed partial class VncClient
 
         throw new RdpException("The VNC server offers VeNCrypt only without a certificate (types " + string.Join(", ", offered) + "), which Remote does not support. Turn on the X509 variants (X509Vnc or X509Plain) on the server, or use the plain VNC password.");
     }
+
+    private static RdpException EncryptionGone() =>
+        new("The VNC computer no longer offers the encrypted way its remembered certificate belongs to. Nothing was sent.") { IsEncryptionGone = true };
 
     // Raised inside VeNCrypt when the server offers no certificate-based TLS but also the VNC password method; ConnectAsync answers it with one reconnect.
     private sealed class VncFallbackException : Exception;

@@ -65,6 +65,9 @@ public sealed partial class VncClient : IScreenSource
 
     public int SecuritySubType { get; private set; }
 
+    /// <summary>A certificate of this computer was remembered: only a way through TLS is taken (VeNCrypt with a certificate), and nothing is sent over any other.</summary>
+    public bool RequireCertificate { get; init; }
+
     // Called on the read loop with text the remote side copied.
     public Action<string>? ClipboardReceived { get; set; }
 

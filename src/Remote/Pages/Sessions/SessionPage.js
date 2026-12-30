@@ -102,9 +102,9 @@ function RemoteSession(rootEl) {
   let cutTb = null;       // the machine's own panel cut out of the picture (a computer)
   let k = 1, lastSent = { w: 0, h: 0 }, gate = new SizeGate({ settleMs: SETTLE_MS }), connectedAt = 0, frameSeen = false, fixedAsked = false, followed = false;
   let login = { password: undefined, username: undefined, domain: undefined };
-  const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800, 801), so it is typed once
+  const spentLogin = createLoginKeeper();      // the typed login after the ticket took it: given back when the ticket ends in a certificate question (800 to 802), so it is typed once
   let wantSound = spec.sound;          // what the person chose last; kept in the connection
-  let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, quality = 'auto', retryTimer = 0, generation = 0;
+  let everConnected = false, intentional = false, fatal = false, loginTries = 0, acceptCert = null, forgetCert = null, quality = 'auto', retryTimer = 0, generation = 0;
   const clipDiag = new ClipDiag();
   let startedAt = 0, lostForGood = false, freshTries = 0;          // when the last try began; the kept session is gone and nobody tries any more; how often a new one was tried
   let keptAsked = false, reconnecting = false, reconnectedAt = 0;
@@ -752,8 +752,8 @@ function RemoteSession(rootEl) {
     else {
       const size = stageSize(); lastSent = size; askedArea = areaNow();
       connectedWith = { sound: stored.sound, performance: stored.performance }; reconnectPending = false;
-      const got = await postTicket(ticketRequest({ connection: spec.id, sid, login, size, acceptCert, quality }));
-      acceptCert = null;
+      const got = await postTicket(ticketRequest({ connection: spec.id, sid, login, size, acceptCert, forgetCert, quality }));
+      acceptCert = forgetCert = null;
       if (gen !== generation) return;
       if (!got.ok) {
         if (got.status === 401) { clipboard.share.signOut(); return frame.message(got.message, [back()]); }
@@ -827,10 +827,11 @@ function RemoteSession(rootEl) {
     if (code === 520 && everConnected && resume.usable()) return;                   // the line broke: the close of the socket plans the next try
     // everything else is an end with a reason (signed out there, taken by another device, a refused sign-in): the try planned by the close before it must not start a new session by itself
     clearTimeout(retryTimer); resume.reset(); reconnecting = false; frame.msg.release('reconnect'); clipboard.wire.sessionEnded();
-    if (code === 800 || code === 801) login = spentLogin.restore(login);         // "Trust" makes a new ticket: the person does not type the password again
+    if (code >= 800 && code <= 802) login = spentLogin.restore(login);            // "Trust" and "Forget" make a new ticket: the person does not type the password again
     else spentLogin.clear();
     if (code === 800) { fatal = true; return certWarning(err); }
     if (code === 801) { fatal = true; return certAsk(err); }
+    if (code === 802) { fatal = true; return certGone(err); }
     if (isLoginError(code)) return askLogin(err.message, code);
     // 778 says the target ended the session: only when the server names the other connection as the reason is it "given to another connection"; otherwise the line to the machine was lost (fault 16)
     const gaveAway = code === 778 && err && err.message === TAKEN_OVER;
@@ -854,6 +855,14 @@ function RemoteSession(rootEl) {
       title: t('app.certNewTitle'), text: t('app.certNewText'), before: '', now: err.fingerprint, hint: t('app.certNewHint'), trustLabel: t('app.certNewTrust'),
       onTrust: (fp) => { acceptCert = fp; fatal = false; start(); },
       onCancel: () => { spentLogin.clear(); login.password = undefined; end(t('app.certNewCancelled')); },
+    });
+  }
+  // A certificate is remembered and the computer offers no encryption any more: nothing was sent; only "Forget" connects again, without it.
+  function certGone(err) {
+    trustWarning(frame, {
+      title: t('app.certGoneTitle'), text: t('app.certGoneText'), before: err.previous, now: '', hint: t('app.certGoneHint'), trustLabel: t('app.certGoneForget'),
+      onTrust: () => { forgetCert = err.previous; fatal = false; start(); },
+      onCancel: () => { spentLogin.clear(); login.password = undefined; end(t('app.certGoneCancelled')); },
     });
   }
   function askLogin(text, code) {

@@ -407,6 +407,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         var vnc = new VncClient(options, scaled, message => _log?.LogDebug("VNC: {Message}", message))
         {
             ClipboardReceived = text => _events.Writer.TryWrite(new ScreenClipboardText(text)),
+            RequireCertificate = !string.IsNullOrEmpty(_trust?.Stored),       // a remembered certificate is never traded for a way without TLS
         };
         scaled.Attach(vnc);
         _scaled = scaled;

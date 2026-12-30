@@ -48,11 +48,15 @@ public static class CertificateFingerprint
 /// Was fuer eine RDP-Verbindung ueber das Zertifikat des Ziels bekannt ist: der gemerkte Fingerabdruck (null: erste Verbindung) und der, den der
 /// Benutzer nach einer Warnung ausdruecklich bestaetigt hat. <see cref="Check"/> laeuft im TLS-Handshake, bevor Zugangsdaten gesendet werden;
 /// <see cref="CommitAsync"/> schreibt einen neuen oder bestaetigten Fingerabdruck, wenn die Anmeldung geklappt hat (die Bibliothek kennt die Datenbank nicht).
+/// <paramref name="forget"/>: the person chose to forget exactly the remembered fingerprint (VNC, the computer offers no TLS any more); this session asks for none, and
+/// <see cref="CommitAsync"/> takes it out of the store (<paramref name="remove"/>) once the sign-in worked.
 /// </summary>
-public sealed class CertificateTrust(string? stored, string? accepted, Func<string, CancellationToken, Task> save)
+public sealed class CertificateTrust(string? stored, string? accepted, Func<string, CancellationToken, Task> save, string? forget = null, Func<CancellationToken, Task>? remove = null)
 {
+    private bool _forgetting = !string.IsNullOrEmpty(stored) && string.Equals(stored, forget, StringComparison.Ordinal);
+
     /// <summary>Der gemerkte Fingerabdruck dieser Verbindung (null: noch keiner).</summary>
-    public string? Stored { get; private set; } = stored;
+    public string? Stored { get; private set; } = !string.IsNullOrEmpty(stored) && string.Equals(stored, forget, StringComparison.Ordinal) ? null : stored;
 
     /// <summary>Der Fingerabdruck, den das Ziel zuletzt gezeigt hat.</summary>
     public string? Presented { get; private set; }
@@ -72,11 +76,18 @@ public sealed class CertificateTrust(string? stored, string? accepted, Func<stri
 
     /// <summary>Der Text fuer das Log, wenn ein Zertifikat gemerkt wurde: "gemerkt" (erste Nutzung, auch die ausdruecklich bestaetigte) oder "ersetzt" (ein anderes als das gemerkte).</summary>
     public static string Describe(CertificateDecision? decision) =>
-        decision is CertificateDecision.FirstUse or CertificateDecision.TrustedFirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)";
+        decision is null ? "vergessen (vom Benutzer bestätigt)" : decision is CertificateDecision.FirstUse or CertificateDecision.TrustedFirstUse ? "gemerkt" : "ersetzt (vom Benutzer bestätigt)";
 
     /// <summary>Merkt das gezeigte Zertifikat, wenn es neu oder bestaetigt war. True, wenn etwas geschrieben wurde.</summary>
     public async Task<bool> CommitAsync(CancellationToken ct)
     {
+        if (_forgetting && Presented is null && remove is not null)
+        {
+            await remove(ct).ConfigureAwait(false);
+            _forgetting = false;
+            return true;
+        }
+
         if (Presented is null || Decision is not (CertificateDecision.FirstUse or CertificateDecision.TrustedFirstUse or CertificateDecision.AcceptedChange))
         {
             return false;

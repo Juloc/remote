@@ -198,9 +198,9 @@ public sealed class ConnectionBook(IJulOsDoors doors, QuickConnections? quick = 
 
     /// <summary>
     /// Remembers what the person trusted at a connection: the host key of a terminal or the certificate of a picture connection (trust on first use; the person may also replace it after a warning). Only that field changes, read again and written with the
-    /// version just read, so a change that came in between (a save of the form) is not lost: it tries again.
+    /// version just read, so a change that came in between (a save of the form) is not lost: it tries again. A null fingerprint forgets it.
     /// </summary>
-    public async ValueTask<Result<None>> RememberTrustAsync(JulOsAccess access, Guid id, TrustKind kind, string fingerprint, CancellationToken ct)
+    public async ValueTask<Result<None>> RememberTrustAsync(JulOsAccess access, Guid id, TrustKind kind, string? fingerprint, CancellationToken ct)
     {
         for (var attempt = 0; attempt < TrustTries; attempt++)
         {
