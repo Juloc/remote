@@ -1,6 +1,6 @@
 # Remote: rules of this repository
 
-Opens the person's machines in the browser, a desktop or a terminal, from phone or computer, with their logins stored encrypted in the app. Built on the shared framework. base version: **2.0.1-dev.186**
+Opens the person's machines in the browser, a desktop or a terminal, from phone or computer, with their logins stored encrypted in the app. Built on the shared framework. base version: **2.0.1-dev.188**
 
 `base/` is a copy and is never edited here; a fault or a missing part is mended in the base repository. How an app is built: [base/START.md](base/START.md). What runs and what is open: [docs/STATE.md](docs/STATE.md).
 
