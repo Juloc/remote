@@ -164,6 +164,12 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 await ServeAsync(ws, live, sessionAlive, ct, sessionCheck ?? SessionCheck, transferLog: transferLog).ConfigureAwait(false);
             }
         }
+        catch (Exception e) when (live is null && e is not OperationCanceledException)
+        {
+            LogUnexpected(e);          // the session could not even start
+            await FinishAsync(ws, Failed(), ct).ConfigureAwait(false);
+            await CloseAsync(ws).ConfigureAwait(false);
+        }
         finally
         {
             if (live is null)
@@ -222,15 +228,26 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             return null;
         }
 
-        var stream = target.Vnc is { } vnc
-            ? new ScreenStream(vnc, target.MaxKilobitsPerSecond, log, encoders, clientCodecs, target.Trust)
-            : new ScreenStream(target.Options, target.MaxKilobitsPerSecond, log, encoders, clientCodecs, target.Trust, drive: target.Drive);
-        log.LogInformation("Bildschirm-Verbindung offen ({Protocol}; der Browser kann {Codecs})", target.Vnc is null ? "RDP" : "VNC", clientCodecs);
-        var live = new Live
+        Live live;
+        try
         {
-            Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _list.Now,
-            Run = stream.RunAsync(stop.Token), Alive = sessionAlive, AppSession = appSession, Info = target.Info, Ends = EndedLiveAsync,
-        };
+            var stream = target.Vnc is { } vnc
+                ? new ScreenStream(vnc, target.MaxKilobitsPerSecond, log, encoders, clientCodecs, target.Trust)
+                : new ScreenStream(target.Options, target.MaxKilobitsPerSecond, log, encoders, clientCodecs, target.Trust, drive: target.Drive);
+            log.LogInformation("Bildschirm-Verbindung offen ({Protocol}; der Browser kann {Codecs})", target.Vnc is null ? "RDP" : "VNC", clientCodecs);
+            live = new Live
+            {
+                Owner = owner, Stream = stream, Stop = stop, Lease = lease, Target = target, Started = Environment.TickCount64, StartedAt = _list.Now,
+                Run = ObserveAsync(stream.RunAsync(stop.Token)), Alive = sessionAlive, AppSession = appSession, Info = target.Info, Ends = EndedLiveAsync,
+            };
+        }
+        catch
+        {
+            lease.Dispose();
+            stop.Dispose();
+            throw;
+        }
+
         if (Keep is not null)
         {
             _list.Add(live);          // nur Sitzungen mit Info (nicht Quick Connect) stehen in der Liste und lassen sich nehmen
@@ -241,10 +258,30 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         return live;
     }
 
+    // ---- errors nobody expected ----
+
+    // What a session is known to end with; anything else is a fault of ours or of what the computer sent, and ends the session too.
+    private static bool Expected(Exception e) => e is OperationCanceledException or RdpException or SocketException or IOException or TimeoutException or WebSocketException or ObjectDisposedException;
+
+    private void LogUnexpected(Exception e) => log.LogError(e, "Bildschirm: unerwarteter Fehler, die Sitzung wird beendet");
+
+    private static byte[] Failed() => ScreenProtocol.Error(ErrorConnectFailed, "Die Verbindung zum Ziel ist fehlgeschlagen.");
+
+    // The one place an unexpected error of the session itself is written to the log, with or without a browser on it.
+    private async Task ObserveAsync(Task run)
+    {
+        try { await run.ConfigureAwait(false); }
+        catch (Exception e) when (!Expected(e))
+        {
+            LogUnexpected(e);
+            throw;
+        }
+    }
+
     private async Task AfterRunAsync(Live live)
     {
         try { await live.Run.ConfigureAwait(false); }
-        catch (Exception e) when (e is not OutOfMemoryException) { /* ServeAsync liest das Ergebnis */ }
+        catch (Exception) { /* ServeAsync liest das Ergebnis */ }
         if (live.Detached)
         {
             log.LogInformation("Wartende Sitzung: der ferne Rechner hat sie beendet.");
@@ -329,6 +366,8 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
         var outcome = Outcome.BrowserGone;
         var attachedAt = Environment.TickCount64;
         var gone = "unbekannt";       // nur fuers Log: warum die Leitung zum Browser endete (Abriss, Schliessen durch den Browser, Ablosung)
+        var failed = false;           // an error nobody expected: the session ends, it is not kept
+        var settled = false;          // the session was kept or ended
         try
         {
             try
@@ -367,7 +406,15 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                     first = live.Run;
                 }
 
-                if (live.Lease.Replaced)
+                // a part of the line to the browser that failed in a way nobody expected ends the session, not just this browser
+                var broken = first != live.Run && first.Exception?.GetBaseException() is { } fault && !LineFault(fault, ws) ? fault : null;
+                if (broken is not null)
+                {
+                    failed = true;
+                    LogUnexpected(broken);
+                    last = Failed();
+                }
+                else if (live.Lease.Replaced)
                 {
                     outcome = Outcome.Replaced;
                     last = ScreenProtocol.Taken();
@@ -418,9 +465,14 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 foreach (var task in new[] { send, receive, watch, silent })
                 {
                     try { await task.ConfigureAwait(false); }
-                    catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException or RdpException)
+                    catch (Exception e) when (LineFault(e, ws))
                     {
                         log.LogDebug("Bildschirm-Ende: {Type} {Message}", e.GetType().Name, e.Message);
+                    }
+                    catch (Exception e)
+                    {
+                        if (!failed) LogUnexpected(e);
+                        failed = true;
                     }
                 }
             }
@@ -431,9 +483,16 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 log.LogDebug("Bildschirm: {Type} {Message}", e.GetType().Name, e.Message);
                 await attach.CancelAsync().ConfigureAwait(false);
             }
+            catch (Exception e)
+            {
+                failed = true;
+                LogUnexpected(e);
+                await attach.CancelAsync().ConfigureAwait(false);
+                await FinishAsync(ws, Failed(), ct).ConfigureAwait(false);
+            }
 
             // Die Leitung riss ab, und es gibt etwas zu erhalten: warten. Alles andere beendet die Sitzung wirklich.
-            if (outcome == Outcome.BrowserGone && Keep is { } keepIt && !live.Run.IsCompleted && !live.Ended)
+            if (!failed && outcome == Outcome.BrowserGone && Keep is { } keepIt && !live.Run.IsCompleted && !live.Ended)
             {
                 _list.Detach(live, keepIt, gone, (Environment.TickCount64 - attachedAt) / 1000);
             }
@@ -442,6 +501,8 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
                 await _list.EndAsync(live).ConfigureAwait(false);
                 log.LogInformation("Bildschirm-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - live.Started) / 1000, live.Lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
             }
+
+            settled = true;
         }
         finally
         {
@@ -453,6 +514,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             }
 
             live.AttachLock.Release();
+            if (!settled)
+            {
+                await _list.EndAsync(live).ConfigureAwait(false);          // whatever happened, its place is given back
+            }
+
             await CloseAsync(ws).ConfigureAwait(false);
         }
     }
@@ -494,6 +560,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
             last = ScreenProtocol.Error(e is TimeoutException ? ErrorTimeout : ErrorUnreachable,
                 e is TimeoutException ? "Zeitüberschreitung beim Verbinden." : "Das Ziel ist nicht erreichbar.");
         }
+        catch (Exception e)
+        {
+            log.LogDebug("Bildschirm-Ende: {Type}", e.GetType().Name);       // written to the log where the session runs (ObserveAsync)
+            last = Failed();
+        }
 
         if (last is null && live.EndedElsewhere)
         {
@@ -530,6 +601,11 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
     /// <summary>Ein Platz in der Obergrenze der Person; ist sie erreicht, endet zuerst die aelteste wartende Sitzung (die neue wird nicht abgelehnt, solange es eine gibt).</summary>
     internal Task<SessionLease?> OpenLeaseAsync(Guid owner, string? slot, Action onReplaced) => _list.OpenLeaseAsync(_sessions, owner, slot, onReplaced);
 
+    // How a part of the line to the browser ends when the browser or the line is gone.
+    private static bool LineFault(Exception e, WebSocket ws) =>
+        e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException or RdpException
+        || (e is InvalidOperationException && ws.State != WebSocketState.Open);
+
     /// <summary>Der Grund, warum die erste der Aufgaben der Leitung zum Browser endete, als kurzer Text fuers Log (keine Inhalte).</summary>
     private static string WhyBrowserGone(string leg, Task first, WebSocket ws) =>
         first.IsFaulted ? $"Leitung abgerissen beim {leg} ({first.Exception?.GetBaseException().GetType().Name})"
@@ -551,22 +627,32 @@ public sealed class ScreenRelay(ILogger<ScreenRelay> log, int maxSessions = 16, 
 
     private async Task EndedLiveAsync(Live live)
     {
-        try { await live.Run.ConfigureAwait(false); }
-        catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException or RdpException or SocketException or TimeoutException)
+        try
         {
-            log.LogDebug("Bildschirm-Ende: {Type} {Message}", e.GetType().Name, e.Message);
-        }
+            try { await live.Run.ConfigureAwait(false); }
+            catch (Exception e)
+            {
+                log.LogDebug("Bildschirm-Ende: {Type} {Message}", e.GetType().Name, e.Message);       // an unexpected one is in the log already (ObserveAsync)
+            }
 
-        if (live.Drain is { } drain)
+            if (live.Drain is { } drain)
+            {
+                try { await drain.ConfigureAwait(false); }
+                catch (OperationCanceledException) { /* gewollt */ }
+            }
+
+            await live.Stream.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception e)
         {
-            try { await drain.ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* gewollt */ }
+            LogUnexpected(e);
         }
-
-        await live.Stream.DisposeAsync().ConfigureAwait(false);
-        live.Lease.Dispose();
-        live.Stop.Dispose();
-        _slots.Release();
+        finally
+        {
+            live.Lease.Dispose();
+            live.Stop.Dispose();
+            _slots.Release();
+        }
     }
 
     /// <summary>Beendet alle Sitzungen (Server faehrt herunter): die RDP-Verbindungen werden getrennt.</summary>
