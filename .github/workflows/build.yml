@@ -31,6 +31,9 @@ jobs:
           node-version: 26
       - name: Script tests
         run: node --import ./tests/frontend/kit-resolve.mjs --test "tests/frontend/**/*.test.mjs"
+      # The encoder library the image carries, from the runner's own packages: without it the tests that code a picture are skipped
+      - name: OpenH264 for the tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libopenh264-7
       # The same check a builder runs locally (TEST-03); it starts its own throwaway PostgreSQL with Docker.
       - name: The quick check (build, rules, tests, page budgets)
         run: base/tools/check.sh --quick

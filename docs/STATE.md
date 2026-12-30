@@ -13,7 +13,6 @@ As of 30 Dec 2026.
 - Several monitors: the engine does them, the page does not (a clickable draft lies with the owner).
 - An agent of our own, Windows help first; "own login" once JulOS has a door for the host login; a graph of the connection once base has one ([wishes](PLAN-WISHES-2026-12-22.md)).
 - Sharing a terminal with an AI ([IDEAS.md](IDEAS.md)).
-- The app's memory limit against large screens: to be decided.
 
 ## Known faults and gaps
 
@@ -21,5 +20,5 @@ As of 30 Dec 2026.
 - Copies between computers do not keep owner, mode and dates.
 - Seen on 23 Dec, not looked at since: a file from the machine takes three presses; in a tab on a computer the picture is lower than in JulOS 0.37; in a JulOS window full screen, clipboard and microphone depend on the desk's frame.
 - Small: a phone terminal stayed black in a dev browser; closed terminal tabs leave tmux sessions on the target.
-- Tests that need OpenH264 or a real xrdp or VNC server are skipped on GitHub.
+- Tests that need a real xrdp or VNC server are skipped on GitHub.
 - Not looked at: a real phone, Mac, Windows, Vaultwarden, two devices, Firefox.
