@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- On a phone the picture stays where it is while you type; it moved up with every letter until only white was left
 - A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version
 - Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
 - New framework 2.0.1-dev.174; the session page is unchanged
