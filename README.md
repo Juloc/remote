@@ -1,56 +1,64 @@
-# Remote
+<p align="center"><img src="docs/pictures/head.webp" alt="Remote: your computer's screen, in any browser"></p>
 
-Remote opens your machines in the browser: a desktop or a terminal, from your phone or any computer. It works on its own: your connections and their logins are stored encrypted in the app. With JulOS connected, the machines and connections from there are added to the same list.
+<p align="center">
+  <a href="https://github.com/Juloc/remote/releases"><img src="https://img.shields.io/github/v/release/Juloc/remote?include_prereleases&display_name=release&label=release&color=6a48e8" alt="Newest release"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512bd4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" alt="Runs in Docker">
+  <a href="https://github.com/Juloc/JulOS"><img src="https://img.shields.io/badge/part_of-JulOS-8b6fe0" alt="Part of JulOS"></a>
+</p>
 
-![A remote desktop open in the browser, with the View menu open: zoom, fit to the window, resolution and frame rate](docs/screenshots/session-menu-wide-light.png)
+<p align="center">
+  <a href="#install-it">Install</a> ·
+  <a href="https://github.com/Juloc/remote/releases">What is new</a> ·
+  <a href="https://github.com/Juloc/JulOS">JulOS</a> ·
+  <a href="https://github.com/Juloc/remote/issues">Something is wrong?</a>
+</p>
 
-## What it does
+## Sit at home, from anywhere
 
-- **One list of your machines.** Every connection in one place, grouped by machine or by your own folders, with its state (online or offline), a search, your own icon and order, and a button for a new one. A quick connect opens a machine without saving anything.
-- **A desktop in the browser.** Picture, sound, clipboard, keys such as Ctrl+Alt+Del, a choice of resolution and full screen, all keys go to the session (in full screen also Esc and Alt+Tab), its own window if you like. A session that loses its line is taken up again, and one you left can be taken back on another device.
-- **Files both ways.** Copy text, pictures, files and whole folders between your device and the machine, with progress; a folder arrives as a ZIP.
-- **A terminal in the browser.** Tabs and split panes, copy, paste, search and font size, with the extra keys a phone keyboard lacks. A terminal in tmux comes back by itself after the line drops, and the files of the machine can be browsed and downloaded.
-- **Your login stays on the server.** The browser gets a one-time ticket, never a password. A connection can also ask for the password each time; it is then used once and not stored. No connection can reach the server itself or its own networks, unless an administrator allows a network.
-- **Trust is asked for once.** The key of an SSH host and the certificate of a desktop are remembered at the first use; a change is shown with both values before anything is sent. A desktop that was remembered and stops encrypting is not signed in to unless you say so.
-- **Use it like an app.** Install it on the home screen; it follows your light or dark setting and speaks German and English.
+Open your PC in the browser, with sound, full screen and every key.
 
-## How it looks
+![The desktop of a computer in the browser](docs/pictures/desktop.webp)
 
-Your connections, on a computer and on a phone:
+## A terminal that waits for you
 
-![The list of connections](docs/screenshots/list-wide-light.png)
+Lose the connection, come back, and go on where you were.
 
-![The list of connections on a phone](docs/screenshots/list-phone-light.png)
+![A terminal in the browser](docs/pictures/terminal.webp)
 
-Adding a connection: the form shows only the fields of the kind you choose. A stored password or key is never shown again.
+## Drag a file in, take a file out
 
-![The form for a new connection, dark](docs/screenshots/new-wide-dark.png)
+Copy and paste works too, in both directions.
 
-A terminal, and the menu of a desktop session on a phone:
+![The files of this device and of the computer side by side](docs/pictures/files.webp)
 
-![A terminal session](docs/screenshots/terminal-wide-light.png)
+## Even on the phone
 
-![The menu of a desktop session on a phone](docs/screenshots/session-sheet-phone-light.png)
+With the keys a phone is missing.
 
-## Install
+<img src="docs/pictures/desktop-phone.webp" width="49%" alt="A desktop on a phone with extra keys"> <img src="docs/pictures/terminal-phone-dark.webp" width="49%" alt="A terminal on a phone with extra keys">
 
-You need Docker with Compose. In the folder of this repository:
+## At home in JulOS
+
+<a href="https://github.com/Juloc/JulOS"><img src="docs/pictures/julos.webp" alt="Part of JulOS: your own desk in the browser, one sign-in for all your apps"></a>
+
+Remote opens in a window on your JulOS desk, next to your mail, your files and everything else. You sign in once. It also runs fine on its own.
+
+## Install it
+
+Open the store in [JulOS](https://github.com/Juloc/JulOS), choose Remote and press Install.
+
+Without JulOS, all you need is Docker and one file:
 
 ```bash
-docker compose up -d --build
+curl -O https://raw.githubusercontent.com/Juloc/remote/main/docker-compose.yml
+docker compose up -d
 docker compose logs app
 ```
 
-Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account (password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Then add your first connection: that is all it needs.
+Open `http://localhost:8080` and type in the setup code from the last command.
 
-**With JulOS (optional):** connect it in Settings, Connect, with the rights `vault`, `hosts` and `agent` ticked. Your JulOS machines and connections join the list, and new connections are saved there. The ones you made before stay in the app.
+To update, run `docker compose pull` and then `docker compose up -d` again.
 
-**Backup:** save the volumes `data` and `db` together. The logins are encrypted with a key in `data`; without it nobody can open them.
-
-For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies). The desktop picture needs HTTPS (or localhost) in the browser.
-
-**If nobody can sign in**, create an empty file `emergency` in the data folder and restart the app: `docker compose exec app touch /data/emergency && docker compose restart app`. Read the emergency code in the log, open `/emergency` within 30 minutes and make a new administrator.
-
-## More
-
-See [docs/](docs/) for notes for developers, [CHANGELOG.md](CHANGELOG.md) for what changed, and [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) for the third-party parts.
+JulOS connection, a reverse proxy and backups: [docs/INSTALL.md](docs/INSTALL.md).

@@ -14,5 +14,60 @@
     }
   ],
   "data_volume": "data",
-  "data_user": 1654
+  "data_user": 1654,
+  "category": "Computer",
+  "icon": "docs/pictures/icon.svg",
+  "homepage": "https://github.com/Juloc/remote",
+  "labels": {
+    "de": "Remote",
+    "en": "Remote"
+  },
+  "description": {
+    "de": "Der Bildschirm deines Rechners, in jedem Browser.",
+    "en": "Your computer's screen, in any browser."
+  },
+  "features": [
+    {
+      "de": "Ganzer Bildschirm, mit Ton und allen Tasten",
+      "en": "Full screen, with sound and every key"
+    },
+    {
+      "de": "Terminal, das auf dich wartet",
+      "en": "A terminal that waits for you"
+    },
+    {
+      "de": "Dateien und Text in beide Richtungen",
+      "en": "Files and text both ways"
+    },
+    {
+      "de": "Geht auch am Handy",
+      "en": "Works on your phone too"
+    },
+    {
+      "de": "Passwörter bleiben auf deinem Server",
+      "en": "Passwords stay on your server"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "store/pictures/rechner.webp",
+      "caption": "Deine Rechner"
+    },
+    {
+      "src": "store/pictures/bildschirm.webp",
+      "caption": "Ein Bildschirm im Browser"
+    },
+    {
+      "src": "store/pictures/terminal.webp",
+      "caption": "Das Terminal"
+    },
+    {
+      "src": "store/pictures/dateien.webp",
+      "caption": "Dateien hin und her"
+    },
+    {
+      "src": "store/pictures/handy.webp",
+      "caption": "Am Handy"
+    }
+  ]
 }

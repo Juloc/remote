@@ -30,6 +30,6 @@ Look up when needed: [DECISIONS](docs/DECISIONS.md) (by number), [KEYS](docs/KEY
 
 ## Run and check
 
-- Run: `docker compose up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- Run: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - Test what you changed: `devq nice -n 10 dotnet test --project tests/Remote.Tests/Remote.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set; the script tests as in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). All checks run on GitHub on every push to `dev`.
 - Tests that code a picture need OpenH264 2.4.1 (`libopenh264.so.7`, also via `LD_LIBRARY_PATH`); without it they are skipped (GitHub installs it).
